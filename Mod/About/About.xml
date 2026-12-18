@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetadata xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Name>Miller's Tide</Name>
+  <Author>Miller's Tide</Author>
+  <Version>0.3.9</Version>
+  <ModID>local.millerstide</ModID>
+  <ModSide>Both</ModSide>
+  <IsBetaProgramMod>false</IsBetaProgramMod>
+  <WorkshopHandle>3853645585</WorkshopHandle>
+  <Description><![CDATA[Miller's Tide is free, and I'm not asking for donations. If you're enjoying the mod, please give it a thumbs-up on Steam. It helps other players discover it.
+
+[url=https://steamcommunity.com/sharedfiles/filedetails/discussions/3853645585/]Report a bug[/url] → Choose [b]Start a New Discussion[/b]. Tell me what happened and how to reproduce it. You can also leave a comment below.
+
+[url=https://github.com/nickcapretta4737-beep/MillersTide]Source code on GitHub[/url]
+
+Build an island base under Gargantua, survive the sunset wave and fly to Miller's Moon. Mine in lunar gravity while your crew runs the island, all in one save.
+
+[b]Upgrading?[/b] Back up your save. Match server and client versions. Disable Lunar Test and duplicate copies. Cancel any terrain reset prompt and check your files.
+
+[h2]Settle the Moon[/h2]
+[list]
+[*]Start on Miller's Moon or opt in during Round Robin. Each arrival gets supplies. Both Brutal tiers include food, water and potato seeds here.
+[*]Fly toward X 1152, Y 2592, Z -1152 in EVA or a piloted shuttle. For rockets, build your own Launch Mount on Miller and select an available lunar mount. Finish the Moon’s starter fitting before launching from it.
+[*]Mine coal and polar ice. Collect temporary cobalt after asteroid showers every 6 to 10 days. A powered Lunar Defense Laser protects threatened structures within 25 m. Keep batteries ready for solar storms.
+[*]Share power and data between a Ground Microwave Pylon on Miller and an Orbital Microwave Pylon on the Moon. Keep the sky clear above each. See MOON.md for routes, supply drops and setup.
+[/list]
+
+[h2]Survive the sunset[/h2]
+[list]
+[*][b]Land at night.[/b] At default speed, a new world gives you about 18m 50s at Landing Shelf before the first crest.
+[*][b]Watch the sky.[/b] Full and new moons bring 210 m crests. Half moons bring 150 m crests. Other nights reach 180 m. The sea retreats 100 seconds before impact.
+[*][b]Brace for the crest.[/b] The wave changes direction nightly. It can throw you 60 m. It destroys loose gear and exposed machinery. Lockers spill their contents.
+[*][b]Seal the hangar.[/b] The crest destroys exposed rockets, launch equipment, trading pads and trader shuttles. Runways, taxiways and waypoints survive.
+[*][b]Protect cables.[/b] Wire touching a face, edge or corner of an intact airtight frame survives. Overhangs can break.
+[*][b]Build a watertight base.[/b] Support walls and cladding with full frames. Weld frames airtight. Use reinforced windows or two padded windows on opposite sides of one face. Damaged walls, frames and doors can leak. Optional saltwater corrosion starts off.
+[*][b]Catch wave water.[/b] Use an open welded basin and a Passive Liquid Inlet to collect wave water.
+[*][b]Seal doors early.[/b] Wave water rushes in at 46 m/s. Drain trapped water at the lowest point. Warm, dry air clears puddles.
+[*][b]Protect your power and air supply.[/b] Close Composite Roll Covers over small devices and wiring. Keep larger machines dry behind a seal.
+[*][b]Store tanks indoors.[/b] Wave water bursts exposed canisters and portable tanks, even on connectors.
+[*][b]Automate your gates.[/b] Weather Stations give 30 seconds of warning and survive waves. Protect their power lines. Use a second station to track rain or wind during the wave.
+[/list]
+
+[h2]Make a living on the coast[/h2]
+[list]
+[*][b]Plan around the weather.[/b] Days reach 150 °C, nights drop to 10 °C, and the air contains acid. Watch for dense fog. Electrical superstorms can switch off exposed equipment. Protect it with roofs or lightning rods.
+[*][b]Dawn Gale.[/b] Every 6–8 days, expect lightning, 10 °C air and 36–60 m/s winds. Land before gusts throw you downwind. Stow gear and retract Large Extendable Radiators.
+[*][b]Power.[/b] Aim panels at Gargantua's disk. Use the HUD wind compass to align opposite turbine bay vents. Crosswinds reduce output. Seal the bay before wave water destroys your turbines.
+[*][b]Harvest lightning.[/b] A 6 m rod protects a 50 m-wide area in rain. During a Dawn Gale, half the bolts aimed at a rod can miss.
+[*][b]Harvest the tide.[/b] Store water two frames above a Tidal Backup Turbine for up to 900 W. Purify runoff for drinking or fuel. After a wave, look for crates, switchgrass, potatoes and ferns on beaches.
+[*][b]Treat your water.[/b] Vents heat seawater locally. Every 100 L you collect contains 10 L of Water and 90 L of Polluted Water. Stock up on charcoal for the Water Purifier.
+[*][b]Swim after dark.[/b] Stars shimmer on nearby water. Glowing plankton bloom at new moon and the night before full moon. Watch for changing currents.
+[*][b]Dive for salvage.[/b] Swim offshore and follow the [b]Dive signal[/b] on your HUD to a stocked orange locker within 600 m. Explore sunken three-room labs near bubbling vents.
+[*][b]Pick a landing site.[/b] Choose an island, Nightfall asteroid or the Moon. Round Robin rotates through five islands. Community gives each island arrival a supply drop.
+[*][b]Island kits.[/b] Standard includes 60 steel frames. Brutal gives 30 and six cereal bars. Brutal Brutal gives water and no food.
+[/list]
+
+[h2]Mine and explore[/h2]
+[list]
+[*][b]Dig beneath the islands.[/b] Mine surface veins and use the Deep Miner for cobalt in all four basins. Plan for Pollutant when smelting ore.
+[*][b]Mark your tunnels.[/b] The wave fills exposed digs as it passes. Place a frame in a tunnel to keep its covered passages and entrance open. Mined ore stays depleted and your earthworks stay in place.
+[*][b]Build a crew module.[/b] Search for Crew in the Rocket Manufactory. Print the chair separately.
+[*][b]Make a home in orbit.[/b] Deploy your own Orbital Launch Mount. Visit Endurance by EVA or shuttle. Explore 48 asteroids and use the Deep Miner Cartridge to check ore mixes on broad upper faces.
+[*][b]Fly in zero gravity.[/b] Steer with the mouse, roll with Q/E and thrust with WASD and Space/C. Hold Alt first to use the usual hand actions. Asteroids have 5% Earth gravity nearby.
+[*][b]Ice.[/b] All nine types occur on every asteroid. The Deep Miner Cartridge lists the three you can drill for there. Each batch yields ice 25% of the time and Dirty Ore otherwise.
+[*][b]Chart the system.[/b] Fly crewed rocket routes to the orbits of Mann's and Edmunds' planets, or head through the wormhole toward Saturn.
+[/list]
+
+[h2]IC10 example • Read the weather[/h2]
+Assign a powered outdoor Weather Station to [b]d0[/b]. By default the local wave takes priority from the warning through the wake. This loop works with any filter.
+[code]loop:
+yield
+l r0 d0 Mode
+l r1 d0 NextWeatherHash
+l r2 d0 NextWeatherEventTime
+s db Setting r0
+j loop[/code]
+[list]
+[*][b]r0[/b] is 0 for clear, 1 for incoming and 2 for active.
+[*][b]r1[/b] identifies the event. Compare it with HASH("Wave"), HASH("MillerTideDawnGale"), HASH("MillerTideSuperstorm"), HASH("Rain") or HASH("MillerTideOceanFog").
+[*][b]r2[/b] counts down in seconds and goes negative after the event starts. All three readings return to zero when clear.
+[/list]
+For example, 20 seconds before the wave hits, the housing shows [b]1[/b], r1 matches HASH("Wave") and r2 reads [b]20[/b].
+
+[b]Separate alarms[/b] • Assign three stations and run once. Filters persist across saves and restarts.
+[code]s d0 Setting HASH("Wave")
+s d1 Setting HASH("Rain")
+s d2 Setting HASH("MillerTideDawnGale")[/code]
+Use [b]s d0 Setting 0[/b] to restore the default on d0. Search Stationpedia for [b]Miller's Tide Weather[/b] for a wave warning light.
+
+[b]Old door scripts[/b] • Replace scripts that read alert bits from Setting. It now holds only the filter.
+
+Requires BepInEx 5.4 and [url=https://github.com/StationeersLaunchPad/StationeersLaunchPad#installation]StationeersLaunchPad[/url]. Enable Miller's Tide in LaunchPad, then select it under [b]New World[/b].]]></Description>
+  <ChangeLog><![CDATA[[h3]0.3.9 • Wave flooding[/h3]
+[list]
+[*]Wave water sweeps through open doors at 46 m/s. A moving foam line shows where the surge has reached.
+[*]Wind turbines can now break when the wave floods their bay through an opening. Keep them dry behind closed doors.
+[*]Reduced the work needed to draw the sky, ocean, spray, wet windows and waterfalls and to simulate draining rooms.
+[/list]
+
+[h3]0.3.8 • Continuous waterfalls[/h3]
+[list]
+[*]Fixed a raised tank alternating between a flowing waterfall and an empty opening while water was still pouring out.
+[*]Water already falling through the air joins the stream. Closing a door stops discharge immediately, and a hatch below catches the water.
+[/list]
+
+[h3]0.3.7 • Waterfalls from raised tanks[/h3]
+[list]
+[*]Water pours through missing frames and open floors, even when the space outside was dry. Trace amounts of condensed acid no longer stall drainage.
+[*]Look for a moving sheet of water, spray and foam where it lands. Closing the outlet stops the stream.
+[/list]
+
+[h3]0.3.6 • Floodwater and doorways[/h3]
+[list]
+[*]Open a door and water rushes toward the lower side, then slows as the levels even out. Look for moving foam where the water drops.
+[*]Wave water surges in through breaches. Stand clear of the incoming stream or it can knock you deeper into the room.
+[*]Closing the last opening cuts off the supply. Water already inside stays there until it can drain or evaporate.
+[/list]
+
+[h3]0.3.5 • Frame support and wave damage[/h3]
+[list]
+[*]Steel frames, stairs and stair landings withstand waves, including lit and unlit Advanced Airtight Frames versions.
+[*]Exposed thin walls and cladding need frame support. Reinforced shells and paired padded windows keep their protection.
+[/list]
+
+[h3]0.3.4 • Player-built launch sites[/h3]
+[list]
+[*]Build your own Launch Mount on Miller. The beach starter and its four support frames no longer spawn. Existing mounts and the Moon’s first landing are unchanged.
+[/list]
+
+[h3]0.3.3 • Waves and steel frames[/h3]
+[list]
+[*]The wave hides the part of Gargantua below its crest, even at the horizon.
+[*]Steel frames withstand waves as soon as you place them. Weld the open faces to keep water out.
+[/list]
+
+[h3]0.3.2 • Wind power and Structure Thermodynamics[/h3]
+[list]
+[*]Outdoor wind turbines ignore the Moon and asteroids when checking for overhead shelter. Nearby roofs, flooding and walls still affect airflow.
+[*]A failed airflow reading now retries on that turbine alone. Reloading a world refreshes the turbine list.
+[*]With Structure Thermodynamics enabled, the host handles room heat transfer and room scans run one at a time.
+[/list]
+
+[h3]0.3.1 • Low Orbit and Endurance[/h3]
+[list]
+[*]Endurance now has an open EVA walkway. Its original launch mount retires once clear of rockets and flight plans. Player-built mounts stay in place.
+[*]Orbital payloads avoid the station and custom terrain. Rocket approaches account for the Moon overhead. The full Low Orbit area, 48 asteroids and higher lunar flight ceiling remain available.
+[/list]
+
+[h3]0.3.0 • Miller's Moon[/h3]
+[list]
+[*]Start on the Moon, choose it in Round Robin or reach it by EVA, shuttle or rocket. Look south-southwest from the plateau for a view of Miller.
+[*]Explore a 2,000 × 2,000 m lunar surface with 0.165 g, polar ice, coal and deep mining. Impact cobalt erodes over two planetary days.
+[*]Prepare for solar storms and asteroid showers. Build a Lunar Defense Laser to intercept rocks headed for your structures.
+[*]Use first-landing mounts, plan a return flight and send delivery payloads to lunar coordinates. Finish a starter mount before taking off.
+[*]Connect both bases with microwave pylons. Track the same rocket from two uplinks. Low Orbit recipes keep their native order.
+[*]Reduced repeated work when drawing the horizon, clipping waves around rooms, refreshing the coast and checking impact sites.
+[/list]
+[b]Save upgrade[/b] Back up your world before upgrading. Disable Lunar Test. Use one copy of Miller's Tide and match the version on all clients and the server. Cancel any terrain reset prompt.]]></ChangeLog>
+  <Tags>
+    <Tag>World Settings</Tag>
+    <Tag>Mineables</Tag>
+  </Tags>
+</ModMetadata>

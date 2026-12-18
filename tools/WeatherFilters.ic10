@@ -1,0 +1,26 @@
+# Assign three powered outdoor Weather Stations to d0, d1 and d2.
+# Each setting persists. Write 0 to restore standard weather readings.
+alias wave d0
+alias rain d1
+alias gale d2
+
+s wave Setting HASH("Wave")
+s rain Setting HASH("Rain")
+s gale Setting HASH("MillerTideDawnGale")
+
+read:
+    yield
+    # Each mode is 0 clear, 1 incoming or 2 active.
+    # Clear stations return three zeroes. Active timers go negative.
+    l r0 wave Mode
+    l r1 rain Mode
+    l r2 gale Mode
+    l r3 wave NextWeatherEventTime
+    l r4 rain NextWeatherEventTime
+    l r5 gale NextWeatherEventTime
+    l r6 wave NextWeatherHash
+    l r7 rain NextWeatherHash
+    l r8 gale NextWeatherHash
+    # Show the local wave mode on the housing.
+    s db Setting r0
+    j read

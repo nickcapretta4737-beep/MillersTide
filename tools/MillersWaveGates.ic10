@@ -1,0 +1,62 @@
+# Miller's Tide | Wave gates
+# One outdoor Tide Sensor, default or Wave filter. No pins.
+# Housing Setting 0 clear, 1 wave, 2 sensor fault.
+define Sensor HASH("StructureWeatherStation")
+define SensorName HASH("Tide Sensor")
+define GateName HASH("Tide Gate")
+define HornName HASH("Wave Horn")
+define Horn HASH("StructureKlaxon")
+define Wave HASH("Wave")
+
+alias gateOpen r0
+alias hornOn r1
+alias status r2
+alias reading r3
+alias clearPolls r4
+
+move clearPolls 0
+loop:
+move gateOpen 0
+move hornOn 0
+move status 2
+# Require exactly one matching station.
+lbn reading Sensor SensorName PrefabHash Sum
+bne reading Sensor shut
+lbn reading Sensor SensorName Power Maximum
+bne reading 1 shut
+lbn reading Sensor SensorName On Maximum
+bne reading 1 shut
+lbn reading Sensor SensorName Setting Maximum
+beqz reading monitor
+bne reading Wave shut
+
+monitor:
+# Output follows the whole crossing. The gates use the local event.
+lbn hornOn Sensor SensorName Output Maximum
+lbn reading Sensor SensorName Time Maximum
+bltz reading shut
+lbn reading Sensor SensorName NextWeatherHash Maximum
+move status 1
+beq reading Wave shut
+
+# Ignore other storms. Confirm three clear readings before opening.
+move status 0
+add clearPolls clearPolls 1
+min clearPolls clearPolls 3
+seq gateOpen clearPolls 3
+j send
+
+shut:
+move clearPolls 0
+send:
+sbn HASH("StructureAirlock") GateName Open gateOpen
+sbn HASH("StructureAirlockWide") GateName Open gateOpen
+sbn HASH("StructureBlastDoor") GateName Open gateOpen
+sbn HASH("StructureAirlockGate") GateName Open gateOpen
+sbn HASH("StructureMediumHangerDoor") GateName Open gateOpen
+sbn HASH("StructureLargeHangerDoor") GateName Open gateOpen
+sbn Horn HornName SoundAlert Sound.Alarm1
+sbn Horn HornName On hornOn
+s db Setting status
+yield
+j loop

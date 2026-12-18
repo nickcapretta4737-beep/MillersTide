@@ -1,0 +1,508 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GameData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <StartCondition Id="MillerTideStandard">
+    <Name Key="MillerTideStandardName" />
+    <Description Key="MillerTideStandardDescription" />
+    <PreviewButton Path="Interface/button_starting_standard.png" Format="RGB24" />
+    <Spawn Id="HardsuitNewPlayer" Event="NewPlayerKit" />
+    <Spawn Id="HardsuitRespawnPlayer" Event="RespawnPlayerKit" />
+    <Spawn Id="LanderCapsuleSmall" Event="NewPlayer" />
+    <Spawn Id="LanderCapsuleSmallRespawn" Event="RespawnPlayer" />
+    <Spawn Id="MillerTideLander" Event="NewWorld" />
+    <Spawn Id="MillerTideStarterAutolathe" Event="NewWorld" />
+  </StartCondition>
+
+  <StartCondition Id="MillerTideBrutal" IsBrutal="true">
+    <Name Key="MillerTideBrutalName" />
+    <Description Key="MillerTideBrutalDescription" />
+    <PreviewButton Path="Interface/button_starting_brutal.png" Format="RGB24" />
+    <Spawn Id="MillerTideBrutalCrate" Event="NewWorld" />
+    <Spawn Id="MillerTideBrutalLandingCapsule" Event="NewPlayer" />
+    <Spawn Id="LanderCapsuleSmallRespawn" Event="RespawnPlayer" />
+    <Spawn Id="MillerTideBrutalNewPlayer" Event="NewPlayerKit" />
+    <Spawn Id="DefaultRespawnPlayer" Event="RespawnPlayerKit" />
+  </StartCondition>
+
+  <!-- Use the native first-arrival event. Respawns retain the ordinary capsule and suit only. -->
+  <StartCondition Id="MillerTideStandardCommunity">
+    <Name Key="MillerTideStandardCommunityName" />
+    <Description Key="MillerTideStandardCommunityDescription" />
+    <PreviewButton Path="Interface/button_starting_standard.png" Format="RGB24" />
+    <Spawn Id="HardsuitNewPlayer" Event="NewPlayerKit" />
+    <Spawn Id="HardsuitRespawnPlayer" Event="RespawnPlayerKit" />
+    <Spawn Id="LanderCapsuleSmall" Event="NewPlayer" />
+    <Spawn Id="LanderCapsuleSmallRespawn" Event="RespawnPlayer" />
+    <Spawn Id="MillerTideCommunityLander" Event="NewPlayer" />
+  </StartCondition>
+
+  <StartCondition Id="MillerTideBrutalCommunity" IsBrutal="true">
+    <Name Key="MillerTideBrutalCommunityName" />
+    <Description Key="MillerTideBrutalCommunityDescription" />
+    <PreviewButton Path="Interface/button_starting_brutal.png" Format="RGB24" />
+    <Spawn Id="MillerTideBrutalCrate" Event="NewPlayer" />
+    <Spawn Id="MillerTideBrutalLandingCapsule" Event="NewPlayer" />
+    <Spawn Id="LanderCapsuleSmallRespawn" Event="RespawnPlayer" />
+    <Spawn Id="MillerTideBrutalNewPlayer" Event="NewPlayerKit" />
+    <Spawn Id="DefaultRespawnPlayer" Event="RespawnPlayerKit" />
+  </StartCondition>
+
+  <StartCondition Id="MillerTideBrutalBrutal" IsBrutal="true">
+    <Name Key="MillerTideBrutalBrutalName" />
+    <Description Key="MillerTideBrutalBrutalDescription" />
+    <PreviewButton Path="Interface/button_starting_brutal.png" Format="RGB24" />
+    <Spawn Id="MillerTideBrutalBrutalCrate" Event="NewWorld" />
+    <Spawn Id="MillerTideBrutalBrutalLandingCapsule" Event="NewPlayer" />
+    <Spawn Id="LanderCapsuleSmallRespawn" Event="RespawnPlayer" />
+    <Spawn Id="MillerTideBrutalNewPlayer" Event="NewPlayerKit" />
+    <Spawn Id="MillerTideNoFoodRespawn" Event="RespawnPlayerKit" />
+  </StartCondition>
+
+  <StartCondition Id="MillerTideBrutalBrutalCommunity" IsBrutal="true">
+    <Name Key="MillerTideBrutalBrutalCommunityName" />
+    <Description Key="MillerTideBrutalBrutalCommunityDescription" />
+    <PreviewButton Path="Interface/button_starting_brutal.png" Format="RGB24" />
+    <Spawn Id="MillerTideBrutalBrutalCrate" Event="NewPlayer" />
+    <Spawn Id="MillerTideBrutalBrutalLandingCapsule" Event="NewPlayer" />
+    <Spawn Id="LanderCapsuleSmallRespawn" Event="RespawnPlayer" />
+    <Spawn Id="MillerTideBrutalNewPlayer" Event="NewPlayerKit" />
+    <Spawn Id="MillerTideNoFoodRespawn" Event="RespawnPlayerKit" />
+  </StartCondition>
+
+  <!-- Stock Easy respawns put a cereal bar in the jumpsuit. Keep those replacements food-free too. -->
+  <Spawn Id="MillerTideNoFoodRespawn">
+    <Spawn Id="MillerTideBrutalHuman"><Species Id="Human" /><Difficulty Id="Easy" Compare="EqualOrLess" /></Spawn>
+    <Spawn Id="DefaultRobot"><Species Id="Robot" /><Difficulty Id="Easy" Compare="EqualOrLess" /></Spawn>
+    <Spawn Id="MillerTideBrutalZrilian"><Species Id="Zrilian" /><Difficulty Id="Easy" Compare="EqualOrLess" /></Spawn>
+    <Spawn Id="EmergencyRespawnHuman"><Species Id="Human" /><Difficulty Id="Normal" Compare="Equal" /></Spawn>
+    <Spawn Id="EmergencyRespawnZrilian"><Species Id="Zrilian" /><Difficulty Id="Normal" Compare="Equal" /></Spawn>
+    <Spawn Id="EmergencyRespawnHuman"><Species Id="Human" /><Difficulty Id="Stationeer" Compare="Equal" /></Spawn>
+    <Spawn Id="EmergencyRespawnZrilian"><Species Id="Zrilian" /><Difficulty Id="Stationeer" Compare="Equal" /></Spawn>
+    <Spawn Id="EmergencyRespawnRobot"><Species Id="Robot" /><Difficulty Id="Normal" Compare="Equal" /></Spawn>
+    <Spawn Id="EmergencyRespawnRobot"><Species Id="Robot" /><Difficulty Id="Stationeer" Compare="Equal" /></Spawn>
+  </Spawn>
+
+  <Spawn Id="MillerTideBrutalBrutalLandingCapsule" StartScreenHeader="Landing Capsule">
+    <DynamicThing Id="LanderCapsuleSmall" ExpandInStartScreen="true">
+      <Name Key="SpawnDataLanderCapsule" />
+      <SpawnPosition Rule="Radial" />
+      <Gas Type="Oxygen" Moles="4.1" Celsius="20" />
+      <DynamicThing Id="LanderCapsuleSmallDoor" SlotIndex="0" HideInStartScreen="true">
+        <Name Key="SpawnDataCapsuleDoor" />
+      </DynamicThing>
+      <Spawn Id="WaterBottleBag" />
+      <Item Id="ItemWasteBagEmpty"><Quantity Value="10" /></Item>
+      <MovePlayer SlotIndex="1" />
+      <Interaction Type="Mode" Value="1"><Delay Seconds="0" /></Interaction>
+      <Interaction Type="Powered" Value="1"><Delay Seconds="0" /></Interaction>
+    </DynamicThing>
+  </Spawn>
+
+  <Spawn Id="MillerTideBrutalBrutalCrate">
+    <DynamicThing Id="DynamicCrate" ShowDeepStartScreenTooltip="true">
+      <SpawnPosition Rule="Radial" />
+      <Name Key="SpawnDataMinimumSupplies" />
+      <Color Id="Yellow" />
+      <Item Id="ItemSteelFrames"><Quantity Value="30" /></Item>
+      <Item Id="ItemSteelSheets"><Quantity Value="50" /></Item>
+      <Item Id="ItemSteelSheets"><Quantity Value="10" /></Item>
+      <Item Id="CardboardBox">
+        <Name Key="MillerTideBrutalHatchSuppliesName" />
+        <Item Id="ItemKitDoor"><Quantity Value="1" /></Item>
+        <Item Id="ItemIronSheets"><Quantity Value="1" /></Item>
+      </Item>
+      <Spawn Id="MillerTideBrutalPowerPackage" />
+      <Item Id="ItemActiveVent"><Quantity Value="1" /></Item>
+      <Spawn Id="ProductionPackage" />
+      <Spawn Id="WaterBottlePackage" />
+    </DynamicThing>
+    <Item Id="ItemWreckageSteelPanel0" HideInStartScreen="true" />
+    <Item Id="ItemWreckageSteelPanel1" HideInStartScreen="true" />
+    <Item Id="ItemWreckageSteelPieceMedium" HideInStartScreen="true" />
+    <Item Id="ItemWreckageSteelFragmentMedium" HideInStartScreen="true" />
+    <Item Id="ItemWreckageArcFurnace" HideInStartScreen="true" />
+    <Item Id="ItemWreckageSteelStrip0" HideInStartScreen="true" />
+    <Item Id="ItemWreckageSteelStrip1" HideInStartScreen="true" />
+    <Item Id="ItemWreckageSolarPanelFragment" HideInStartScreen="true" />
+    <Item Id="ItemWreckageHalfSteelBumper" HideInStartScreen="true" />
+    <Item Id="ItemWreckageElevatorLevelFront1" HideInStartScreen="true" />
+    <Item Id="ItemWreckageCoalGenerator1" HideInStartScreen="true" />
+  </Spawn>
+
+  <Spawn Id="MillerTideBrutalNewPlayer">
+    <Spawn Id="MillerTideBrutalHuman"><Species Id="Human" /></Spawn>
+    <Spawn Id="MillerTideBrutalRobot"><Species Id="Robot" /></Spawn>
+    <Spawn Id="MillerTideBrutalZrilian"><Species Id="Zrilian" /></Spawn>
+  </Spawn>
+
+  <Spawn Id="MillerTideBrutalHuman">
+    <Spawn Id="MillerTideBrutalJumpsuit" />
+    <Item Id="ItemDuctTape" SlotIndex="1" />
+    <Item Id="ItemSpaceHelmet" SlotId="Helmet" />
+    <Item Id="ItemEvaSuit" SlotId="Suit">
+      <Item Id="ItemGasCanisterSmart" SlotId="AirTank">
+        <Name Key="SpawnDataOxygenCanister" />
+        <Color Id="White" />
+        <!-- At 10 C, 489.33356 moles in the stock 64 L canister give 18 MPa. -->
+        <Gas Type="Oxygen" Moles="489.33356" Celsius="10" />
+      </Item>
+      <Item Id="ItemGasFilterCarbonDioxide" SlotId="Filter" />
+      <Item Id="ItemGasFilterCarbonDioxide" SlotId="Filter" />
+      <Item Id="ItemGasFilterCarbonDioxide" SlotId="Filter" />
+      <Item Id="ItemGasCanisterEmpty" SlotId="WasteTank" />
+      <Item Id="ItemBatteryCellLarge" SlotId="LifeSupport"><Charge State="Full" /></Item>
+    </Item>
+    <Spawn Id="DefaultJetpack" />
+    <Spawn Id="MillerTideBrutalToolbelt" />
+  </Spawn>
+
+  <Spawn Id="MillerTideBrutalRobot">
+    <Item Id="ItemBatteryCellLarge" SlotId="Battery"><Charge State="Full" /></Item>
+    <Spawn Id="DefaultJetpack" />
+    <Spawn Id="MillerTideBrutalToolbelt" />
+  </Spawn>
+
+  <Spawn Id="MillerTideBrutalZrilian">
+    <Spawn Id="MillerTideBrutalJumpsuit" />
+    <Item Id="ItemDuctTape" SlotIndex="1" />
+    <Item Id="ItemSpaceHelmet" SlotId="Helmet" />
+    <Item Id="ItemEvaSuit" SlotId="Suit">
+      <Item Id="ItemGasCanisterEmpty" SlotId="AirTank">
+        <Name Key="SpawnDataMethaneCanister" />
+        <Color Id="Red" />
+        <Gas Type="Volatiles" Moles="150" Celsius="20" />
+      </Item>
+      <Item Id="ItemGasFilterNitrousOxide" SlotId="Filter" />
+      <Item Id="ItemGasFilterNitrousOxide" SlotId="Filter" />
+      <Item Id="ItemGasFilterNitrousOxide" SlotId="Filter" />
+      <Item Id="ItemGasCanisterEmpty" SlotId="WasteTank" />
+      <Item Id="ItemBatteryCellLarge" SlotId="LifeSupport"><Charge State="Full" /></Item>
+    </Item>
+    <Spawn Id="DefaultJetpack" />
+    <Spawn Id="MillerTideBrutalToolbelt" />
+  </Spawn>
+
+  <Spawn Id="MillerTideBrutalToolbelt">
+    <Item Id="ItemToolBelt" SlotId="Belt">
+      <Item Id="ItemWrench" SlotId="Tool" />
+      <Item Id="ItemCrowbar" SlotId="Tool" />
+      <Item Id="ItemDrill" SlotId="Tool">
+        <Item Id="ItemBatteryCell" SlotId="Battery"><Charge State="Full" /></Item>
+      </Item>
+      <Item Id="ItemWireCutters" SlotId="Tool" />
+      <Item Id="ItemArcWelder" SlotId="Tool">
+        <Item Id="ItemBatteryCellLarge" SlotId="Battery"><Charge State="Full" /></Item>
+      </Item>
+      <Item Id="ItemScrewdriver" SlotId="Tool" />
+      <Item Id="ItemAngleGrinder" SlotId="Tool">
+        <Item Id="ItemBatteryCell" SlotId="Battery"><Charge State="Full" /></Item>
+      </Item>
+      <Item Id="ItemCableCoil" SlotId="Tool"><Quantity Value="50" /></Item>
+    </Item>
+  </Spawn>
+
+  <Spawn Id="MillerTideBrutalJumpsuit">
+    <Item Id="UniformOrangeJumpSuit" SlotId="Uniform">
+      <Item Id="ItemWaterBottle"><Percent Value="100" /></Item>
+      <Item Id="ItemCreditCard" SlotId="CreditCard"><Quantity Value="200" /></Item>
+    </Item>
+  </Spawn>
+
+  <Spawn Id="MillerTideBrutalLandingCapsule" StartScreenHeader="Landing Capsule">
+    <DynamicThing Id="LanderCapsuleSmall" ExpandInStartScreen="true">
+      <Name Key="SpawnDataLanderCapsule" />
+      <SpawnPosition Rule="Radial" />
+      <Gas Type="Oxygen" Moles="4.1" Celsius="20" />
+      <DynamicThing Id="LanderCapsuleSmallDoor" SlotIndex="0" HideInStartScreen="true">
+        <Name Key="SpawnDataCapsuleDoor" />
+      </DynamicThing>
+      <Spawn Id="WaterBottleBag" />
+      <Spawn Id="CerealBarBag" />
+      <Item Id="ItemWasteBagEmpty"><Quantity Value="10" /></Item>
+      <MovePlayer SlotIndex="1" />
+      <Interaction Type="Mode" Value="1"><Delay Seconds="0" /></Interaction>
+      <Interaction Type="Powered" Value="1"><Delay Seconds="0" /></Interaction>
+    </DynamicThing>
+  </Spawn>
+
+  <Spawn Id="MillerTideLander">
+    <DynamicThing Id="LanderMkII" ExpandInStartScreen="true">
+      <SpawnPosition Rule="Radial" />
+      <Spawn Id="OxygenTankInsulated" />
+      <Spawn Id="MillerTideConstructionSupplies" />
+      <Spawn Id="MillerTideElectricalSupplies" />
+      <Spawn Id="MillerTideAirlockSupplies" />
+      <Spawn Id="AtmosphericsSuppliesVulcan" />
+      <Spawn Id="MillerTideSurvivalSupplies" />
+      <Spawn Id="MillerTideHydroponicsSupplies" />
+    </DynamicThing>
+  </Spawn>
+
+  <Spawn Id="MillerTideCommunityLander">
+    <DynamicThing Id="LanderMkII" ExpandInStartScreen="true">
+      <SpawnPosition Rule="Radial" />
+      <Spawn Id="OxygenTankInsulated" />
+      <Spawn Id="MillerTideCommunityConstructionSupplies" />
+      <Spawn Id="MillerTideElectricalSupplies" />
+      <Spawn Id="MillerTideAirlockSupplies" />
+      <Spawn Id="AtmosphericsSuppliesVulcan" />
+      <Spawn Id="MillerTideSurvivalSupplies" />
+      <Spawn Id="MillerTideHydroponicsSupplies" />
+    </DynamicThing>
+  </Spawn>
+
+  <!-- Orbital arrivals use the selected player's cargo only. Vacuum rules out wind power on the Moon. -->
+  <Spawn Id="MillerTideMoonLander">
+    <DynamicThing Id="LanderMkII" ExpandInStartScreen="true">
+      <SpawnPosition Rule="Radial" />
+      <Spawn Id="OxygenTankInsulated" />
+      <Spawn Id="MillerTideCommunityConstructionSupplies" />
+      <Spawn Id="MillerTideMoonElectricalSupplies" />
+      <Spawn Id="MillerTideAirlockSupplies" />
+      <Spawn Id="AtmosphericsSuppliesVulcan" />
+      <Spawn Id="MillerTideSurvivalSupplies" />
+      <Spawn Id="MillerTideHydroponicsSupplies" />
+    </DynamicThing>
+  </Spawn>
+
+  <Spawn Id="MillerTideMoonElectricalSupplies">
+    <DynamicThing Id="CrateMkII">
+      <Name Key="SpawnDataElectricalSupplies" />
+      <Color Id="Orange" />
+      <Item Id="ItemBatteryChargerSmall" />
+      <Item Id="ItemKitSolarPanelBasic"><Quantity Value="3" /></Item>
+      <Item Id="ItemKitSolarPanelBasic"><Quantity Value="3" /></Item>
+      <Item Id="ItemCableCoil"><Quantity Value="50" /></Item>
+      <Item Id="ItemAreaPowerControl"><Quantity Value="2" /></Item>
+      <Item Id="ItemBatteryCellLarge"><Charge State="Full" /></Item>
+      <Item Id="ItemBatteryCellLarge"><Charge State="Full" /></Item>
+      <Spawn Id="PortableGeneratorPackage" />
+      <Item Id="CardboardBox">
+        <Name Key="MillerTideStationBatterySupplies" />
+        <Item Id="ItemKitBattery" />
+        <Item Id="ItemSteelSheets"><Quantity Value="2" /></Item>
+      </Item>
+      <Item Id="ItemCableCoilHeavy"><Quantity Value="25" /></Item>
+    </DynamicThing>
+  </Spawn>
+
+  <Spawn Id="MillerTideMoonBrutalCrate">
+    <DynamicThing Id="DynamicCrate" ShowDeepStartScreenTooltip="true">
+      <SpawnPosition Rule="Radial" />
+      <Name Key="SpawnDataMinimumSupplies" />
+      <Color Id="Yellow" />
+      <Item Id="ItemSteelFrames"><Quantity Value="30" /></Item>
+      <Item Id="ItemSteelSheets"><Quantity Value="50" /></Item>
+      <Item Id="ItemSteelSheets"><Quantity Value="10" /></Item>
+      <Item Id="CardboardBox">
+        <Name Key="MillerTideBrutalHatchSuppliesName" />
+        <Item Id="ItemKitDoor"><Quantity Value="1" /></Item>
+        <Item Id="ItemIronSheets"><Quantity Value="1" /></Item>
+      </Item>
+      <Spawn Id="MillerTideMoonBrutalPowerPackage" />
+      <Item Id="ItemActiveVent"><Quantity Value="1" /></Item>
+      <Spawn Id="ProductionPackage" />
+      <Spawn Id="WaterBottlePackage" />
+      <Item Id="SeedBag_Potato"><Quantity Value="3" /></Item>
+    </DynamicThing>
+  </Spawn>
+
+  <Spawn Id="MillerTideMoonBrutalPowerPackage">
+    <Item Id="ItemPortablesPackage">
+      <Name Key="MillerTideMoonBrutalPowerPackageName" />
+      <Item Id="ItemAreaPowerControl"><Quantity Value="1" /></Item>
+      <Item Id="ItemBatteryCell"><Charge State="Full" /></Item>
+      <Item Id="ItemBatteryChargerSmall" />
+      <Item Id="ItemKitSolarPanelBasic"><Quantity Value="1" /></Item>
+    </Item>
+  </Spawn>
+
+  <Spawn Id="MillerTideStarterAutolathe">
+    <Structure Id="StructureAutolathe">
+      <Name Key="MillerTideStarterAutolatheName" />
+      <SpawnPosition Rule="Explicit"><Offset x="24" y="20.5" z="-10" /></SpawnPosition>
+      <BuildState Index="1" />
+    </Structure>
+  </Spawn>
+
+  <Spawn Id="MillerTideConstructionSupplies">
+    <DynamicThing Id="CrateMkII">
+      <Name Key="SpawnDataConstructionSupplies" />
+      <Color Id="Yellow" />
+      <Spawn Id="MillerTideConstructionItems" />
+    </DynamicThing>
+  </Spawn>
+
+  <Spawn Id="MillerTideCommunityConstructionSupplies">
+    <DynamicThing Id="CrateMkII">
+      <Name Key="SpawnDataConstructionSupplies" />
+      <Color Id="Yellow" />
+      <!-- Each player can place their own printer without sharing a fixed spawn point. -->
+      <Item Id="ItemKitAutolathe" />
+      <Item Id="ItemIronSheets"><Quantity Value="2" /></Item>
+      <Spawn Id="MillerTideConstructionItems" />
+    </DynamicThing>
+  </Spawn>
+
+  <Spawn Id="MillerTideConstructionItems">
+    <Item Id="ItemKitArcFurnace" />
+    <Item Id="ItemSteelFrames"><Quantity Value="30" /></Item>
+    <Item Id="ItemSteelFrames"><Quantity Value="30" /></Item>
+    <!-- The battery box and airlock crate carry the other six steel sheets. -->
+    <Item Id="ItemSteelSheets"><Quantity Value="50" /></Item>
+    <Item Id="ItemSteelSheets"><Quantity Value="50" /></Item>
+    <Item Id="ItemSteelSheets"><Quantity Value="44" /></Item>
+    <Item Id="ItemPlasticSheets"><Quantity Value="50" /></Item>
+    <Item Id="ItemGlassSheets"><Quantity Value="50" /></Item>
+  </Spawn>
+
+  <Spawn Id="MillerTideBrutalCrate">
+    <DynamicThing Id="DynamicCrate" ShowDeepStartScreenTooltip="true">
+      <SpawnPosition Rule="Radial" />
+      <Name Key="SpawnDataMinimumSupplies" />
+      <Color Id="Yellow" />
+      <Item Id="ItemSteelFrames"><Quantity Value="30" /></Item>
+      <Item Id="ItemSteelSheets"><Quantity Value="50" /></Item>
+      <Item Id="ItemSteelSheets"><Quantity Value="10" /></Item>
+      <Item Id="CardboardBox">
+        <Name Key="MillerTideBrutalHatchSuppliesName" />
+        <Item Id="ItemKitDoor"><Quantity Value="1" /></Item>
+        <Item Id="ItemIronSheets"><Quantity Value="1" /></Item>
+      </Item>
+      <Spawn Id="MillerTideBrutalPowerPackage" />
+      <Item Id="ItemActiveVent"><Quantity Value="1" /></Item>
+      <Spawn Id="ProductionPackage" />
+      <Spawn Id="WaterBottlePackage" />
+      <Item Id="SeedBag_Potato"><Quantity Value="3" /></Item>
+    </DynamicThing>
+    <Item Id="ItemWreckageSteelPanel0" HideInStartScreen="true" />
+    <Item Id="ItemWreckageSteelPanel1" HideInStartScreen="true" />
+    <Item Id="ItemWreckageSteelPieceMedium" HideInStartScreen="true" />
+    <Item Id="ItemWreckageSteelFragmentMedium" HideInStartScreen="true" />
+    <Item Id="ItemWreckageArcFurnace" HideInStartScreen="true" />
+    <Item Id="ItemWreckageSteelStrip0" HideInStartScreen="true" />
+    <Item Id="ItemWreckageSteelStrip1" HideInStartScreen="true" />
+    <Item Id="ItemWreckageSolarPanelFragment" HideInStartScreen="true" />
+    <Item Id="ItemWreckageHalfSteelBumper" HideInStartScreen="true" />
+    <Item Id="ItemWreckageElevatorLevelFront1" HideInStartScreen="true" />
+    <Item Id="ItemWreckageCoalGenerator1" HideInStartScreen="true" />
+  </Spawn>
+
+  <Spawn Id="MillerTideBrutalPowerPackage">
+    <Item Id="ItemPortablesPackage">
+      <Name Key="MillerTideBrutalPowerPackageName" />
+      <Item Id="ItemAreaPowerControl"><Quantity Value="1" /></Item>
+      <Item Id="ItemBatteryCell"><Charge State="Full" /></Item>
+      <Item Id="ItemBatteryChargerSmall" />
+      <Item Id="ItemKitUprightWindTurbine"><Quantity Value="1" /></Item>
+    </Item>
+  </Spawn>
+
+  <Spawn Id="MillerTideElectricalSupplies">
+    <DynamicThing Id="CrateMkII">
+      <Name Key="SpawnDataElectricalSupplies" />
+      <Color Id="Orange" />
+      <Item Id="ItemBatteryChargerSmall" />
+      <Item Id="ItemKitUprightWindTurbine"><Quantity Value="3" /></Item>
+      <Item Id="ItemKitUprightWindTurbine"><Quantity Value="3" /></Item>
+      <Item Id="ItemCableCoil"><Quantity Value="50" /></Item>
+      <Item Id="ItemAreaPowerControl"><Quantity Value="2" /></Item>
+      <Item Id="ItemBatteryCellLarge"><Charge State="Full" /></Item>
+      <Item Id="ItemBatteryCellLarge"><Charge State="Full" /></Item>
+      <Spawn Id="PortableGeneratorPackage" />
+      <Item Id="CardboardBox">
+        <Name Key="MillerTideStationBatterySupplies" />
+        <Item Id="ItemKitBattery" />
+        <Item Id="ItemSteelSheets"><Quantity Value="2" /></Item>
+      </Item>
+      <Item Id="ItemCableCoilHeavy"><Quantity Value="25" /></Item>
+    </DynamicThing>
+  </Spawn>
+
+  <Spawn Id="MillerTideAirlockSupplies">
+    <DynamicThing Id="CrateMkII">
+      <Name Key="SpawnDataAdvancedAirlockSupplies" />
+      <Color Id="Khaki" />
+      <Item Id="ItemActiveVent"><Quantity Value="2" /></Item>
+      <Item Id="ItemKitConsole" />
+      <Item Id="ItemKitAirlock"><Quantity Value="2" /></Item>
+      <Item Id="CircuitboardAdvAirlockControl" />
+      <Item Id="ItemPassiveVent"><Quantity Value="2" /></Item>
+      <Item Id="ItemKitPipe"><Quantity Value="20" /></Item>
+      <Item Id="ItemKitSensor" />
+      <Item Id="ItemLabeller">
+        <Item Id="ItemBatteryCell"><Charge State="Full" /></Item>
+      </Item>
+      <Item Id="ItemSteelSheets"><Quantity Value="4" /></Item>
+      <Item Id="ItemPlasticSheets"><Quantity Value="4" /></Item>
+    </DynamicThing>
+  </Spawn>
+
+  <Spawn Id="MillerTideHydroponicsSupplies">
+    <DynamicThing Id="CrateMkII">
+      <Name Key="SpawnDataHydroponicsSupplies" />
+      <Color Id="Green" />
+      <Item Id="SeedBag_Switchgrass"><Quantity Value="5" /></Item>
+      <Item Id="SeedBag_Soybean"><Quantity Value="5" /></Item>
+      <Item Id="ItemKitGrowLight" />
+      <Item Id="ItemHydroponicTray"><Quantity Value="5" /></Item>
+      <Item Id="ItemHydroponicTray"><Quantity Value="5" /></Item>
+      <Item Id="ItemKitPipeUtilityLiquid"><Quantity Value="1" /></Item>
+      <Item Id="ItemKitPipeLiquid"><Quantity Value="20" /></Item>
+      <Spawn Id="WaterCanisterPackaged" />
+      <Item Id="ItemKitPortablesConnector"><Quantity Value="2" /></Item>
+      <Item Id="ItemKitWaterBottleFiller"><Quantity Value="1" /></Item>
+    </DynamicThing>
+  </Spawn>
+
+  <Spawn Id="MillerTideSurvivalSupplies">
+    <DynamicThing Id="CrateMkII">
+      <Name Key="SpawnDataSurvivalSupplies" />
+      <Color Id="Red" />
+      <Spawn Id="WaterBottlePackage" />
+      <Spawn Id="CerealBarBox" />
+      <Spawn Id="CerealBarBox" />
+      <Item Id="ItemBeacon">
+        <Item Id="ItemBatteryCell" SlotId="Battery"><Charge State="Full" /></Item>
+      </Item>
+      <Item Id="ItemReusableFireExtinguisher">
+        <Item Id="ItemLiquidCanisterEmpty">
+          <Name Key="SpawnDataLiquidCO2Canister" />
+          <Color Id="Gray" />
+          <Gas Type="LiquidCarbonDioxide" Litres="12" Celsius="-40" />
+        </Item>
+      </Item>
+      <Item Id="ItemFlagSmall"><Quantity Value="10" /></Item>
+      <Spawn Id="MillerTidePortableScrubberPackage" />
+      <Spawn Id="ResidentialSuppliesPackage" />
+      <Spawn Id="MiningSuppliesPackage" />
+      <Spawn Id="MillerTidePortableAcPackage" />
+    </DynamicThing>
+  </Spawn>
+
+  <!-- The stock cooler package also supplies 12 L of liquid nitrogen. -->
+  <Spawn Id="MillerTidePortableAcPackage">
+    <Item Id="ItemPortablesPackage">
+      <Name Key="SpawnDataPortableACPackage" />
+      <Item Id="ItemDynamicAirCon" />
+      <Item Id="ItemBatteryCell"><Charge State="Full" /></Item>
+      <Item Id="ItemInsulatedCanisterPackage">
+        <Item Id="ItemLiquidCanisterEmpty">
+          <Name Key="SpawnDataCoolantCanister" />
+          <Color Id="Green" />
+        </Item>
+      </Item>
+    </Item>
+  </Spawn>
+
+  <Spawn Id="MillerTidePortableScrubberPackage">
+    <Item Id="ItemPortablesPackage">
+      <Name Key="SpawnDataPortableScrubberPackage" />
+      <Item Id="ItemDynamicScrubber" />
+      <Item Id="ItemBatteryCell"><Charge State="Full" /></Item>
+      <Item Id="ItemGasFilterPollutants" />
+      <Item Id="ItemGasFilterVolatiles" />
+      <Item Id="ItemGasFilterHCl" />
+      <Item Id="ItemGasFilterOzone" />
+    </Item>
+  </Spawn>
+</GameData>

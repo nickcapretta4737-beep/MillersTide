@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.dat binary
+*.png binary
+*.jpg binary
+*.mesh binary
+*.ogg binary

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GameData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <AutolatheRecipes>
+    <RecipeData>
+      <PrefabName>ItemMillerTideTidalTurbineKit</PrefabName>
+      <Recipe>
+        <Copper>1</Copper>
+        <Steel>3</Steel>
+        <Time>3</Time>
+        <Energy>1200</Energy>
+      </Recipe>
+    </RecipeData>
+  </AutolatheRecipes>
+</GameData>

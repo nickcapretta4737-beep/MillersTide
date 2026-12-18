@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GameData>
+  <!-- Authored orbital roots use these definitions directly. Drop bounds match stock underground veins per mineral. The native integer roll excludes the upper bound. -->
+  <OreVein Id="MillerTideAsteroidIron" Type="Iron" Weight="0" MaxSize="8" MaxDepth="3" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1.4">
+    <Direction X="1" Y="-1" Z="1" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidCopper" Type="Copper" Weight="0" MaxSize="7" MaxDepth="3" MinDropQuantity="3" MaxDropQuantity="5" MiningTime="1.5">
+    <Direction X="1" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSilicon" Type="Silicon" Weight="0" MaxSize="8" MaxDepth="3" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1.5">
+    <Direction X="0" Y="-1" Z="1" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidNickel" Type="Nickel" Weight="0" MaxSize="5" MaxDepth="3" MinDropQuantity="5" MaxDropQuantity="10" MiningTime="1.8">
+    <Direction X="1" Y="-1" Z="1" Value="0.52" /><BranchAttempts Value="3" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidCobalt" Type="Cobalt" Weight="0" MaxSize="4" MaxDepth="2" MinDropQuantity="3" MaxDropQuantity="5" MiningTime="2.2">
+    <Direction X="0" Y="-1" Z="1" Value="0.52" /><BranchAttempts Value="3" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidGold" Type="Gold" Weight="0" MaxSize="5" MaxDepth="3" MinDropQuantity="2" MaxDropQuantity="4" MiningTime="1.9">
+    <Direction X="1" Y="-1" Z="0" Value="0.52" /><BranchAttempts Value="3" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSilver" Type="Silver" Weight="0" MaxSize="4" MaxDepth="2" MinDropQuantity="5" MaxDropQuantity="10" MiningTime="2.0">
+    <Direction X="0" Y="-1" Z="1" Value="0.52" /><BranchAttempts Value="3" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidLead" Type="Lead" Weight="0" MaxSize="5" MaxDepth="3" MinDropQuantity="5" MaxDropQuantity="10" MiningTime="1.8">
+    <Direction X="1" Y="-1" Z="1" Value="0.52" /><BranchAttempts Value="3" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidUranium" Type="Uranium" Weight="0" MaxSize="3" MaxDepth="2" MinDropQuantity="2" MaxDropQuantity="3" MiningTime="2.7">
+    <Direction X="0" Y="-1" Z="1" Value="0.55" /><BranchAttempts Value="2" />
+  </OreVein>
+  <!-- Generated orbital ice veins use native ice visuals. The vein ID selects the exact drop. -->
+  <OreVein Id="MillerTideAsteroidIce" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="15" MaxDropQuantity="20" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidOxite" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="15" MaxDropQuantity="20" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidVolatiles" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="15" MaxDropQuantity="20" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidNitrice" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="15" MaxDropQuantity="16" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace01" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace02" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace03" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace04" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace05" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace06" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace07" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace08" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace09" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace10" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace11" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace12" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace13" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace14" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace15" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace16" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace17" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace18" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace19" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace20" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace21" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace22" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace23" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace24" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace25" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace26" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace27" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace28" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace29" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace30" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace31" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace32" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace33" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace34" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace35" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace36" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace37" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidSpace38" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIce" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceCarbonDioxide" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceNitrogen" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceNitrous" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceOxygen" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIcePollutant" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceVolatiles" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidCarbonDioxide" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidNitrogen" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidNitrous" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidOxygen" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidPollutant" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidVolatiles" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceSteam" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceHydrogen" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidHydrogen" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIcePollutedWater" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceHydrazine" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidHydrazine" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidAlcohol" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidSodiumChloride" Type="Ice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceSilanol" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidSilanol" Type="Volatiles" Weight="0" MaxSize="40" MaxDepth="12" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceHydrochloricAcid" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidHydrochloricAcid" Type="Nitrice" Weight="0" MaxSize="30" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceOzone" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideAsteroidPureIceLiquidOzone" Type="Oxite" Weight="0" MaxSize="40" MaxDepth="15" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <Direction X="0" Y="-1" Z="0" Value="0.48" /><BranchAttempts Value="4" />
+  </OreVein>
+</GameData>

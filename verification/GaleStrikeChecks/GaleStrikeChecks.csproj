@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../runtime/TideGroundLightning.cs" />
+    <Compile Include="../../runtime/TideWeatherFront.cs" />
+    <Compile Include="../../runtime/TideLightningRodProtection.cs" />
+    <Compile Include="../../runtime/TideRodStormBudget.cs" />
+  </ItemGroup>
+</Project>

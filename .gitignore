@@ -1,0 +1,20 @@
+/obj/
+/dist/
+**/bin/
+**/obj/
+.vs/
+*.dll
+*.pdb
+*.log
+.env*
+__pycache__/
+/design/
+/UPDATE_QUEUE.md
+/Workshop/COVER-PROMPT.txt
+
+# The playable world, artwork, audio and model ship through Steam.
+*.dat
+*.png
+*.jpg
+*.mesh
+*.ogg

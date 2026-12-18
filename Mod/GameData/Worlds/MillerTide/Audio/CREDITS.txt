@@ -1,0 +1,13 @@
+ThunderCrack, ThunderDouble, and ThunderRumble are excerpts from Storm thunderbolts by stephan (recorded by Jc Guan and released through PDSounds). The recording is in the public domain.
+https://commons.wikimedia.org/wiki/File:Storm_thunderbolts.ogg
+
+ThunderRoll is an excerpt from Rain and thunder by Wikimedia Commons user Caesar. The recording is in the public domain.
+https://commons.wikimedia.org/wiki/File:Rain_and_thunder.ogg
+
+The excerpts were trimmed, faded, filtered, and level matched for the game.
+
+WaveStructureImpact is an original synthesized sound created for Miller's Tide using filtered noise and resonant tones.
+
+CoastalSurf and TidalApproach are original continuous loops created for Miller's Tide using procedural noise, wave envelopes, and filters.
+
+MenuShore is an original stereo shoreline loop created for the Miller's Tide start screen with layered filtered noise, rolling breakers and synthesized bubbles.

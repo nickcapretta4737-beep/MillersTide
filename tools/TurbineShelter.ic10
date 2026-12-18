@@ -1,0 +1,28 @@
+# Name an outdoor Weather Station Tide Sensor and powered airlocks on
+# opposite ends of the turbine bay Tide Gate. Turn them on and connect
+# them to the IC Housing's network. Keep the controls on battery power.
+# The turbine needs a dry path through both open sides of the bay.
+# Use a default or Wave station. The bay stays open during a gale.
+# For a blast door, change StructureAirlock to StructureBlastDoor.
+define SensorType HASH("StructureWeatherStation")
+define SensorName HASH("Tide Sensor")
+define GateType HASH("StructureAirlock")
+define GateName HASH("Tide Gate")
+define Wave HASH("Wave")
+
+loop:
+yield
+move r0 0
+lbn r1 SensorType SensorName Power Maximum
+bne r1 1 send
+lbn r1 SensorType SensorName On Maximum
+bne r1 1 send
+lbn r1 SensorType SensorName Setting Maximum
+beqz r1 monitor
+bne r1 Wave send
+monitor:
+lbn r1 SensorType SensorName NextWeatherHash Maximum
+sne r0 r1 Wave
+send:
+sbn GateType GateName Open r0
+j loop

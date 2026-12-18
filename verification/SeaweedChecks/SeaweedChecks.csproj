@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../runtime/TideSeaweed.cs" />
+    <Compile Include="../../runtime/TideSeaweedBloom.cs" />
+    <Compile Include="../../runtime/TideSeaweedSites.cs" />
+  </ItemGroup>
+</Project>

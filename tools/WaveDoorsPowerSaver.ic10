@@ -1,0 +1,80 @@
+# d0 Weather Station, d1 optional warning light
+define Gate HASH("Tide Gate")
+define Horn HASH("StructureKlaxon")
+define Siren HASH("Wave Horn")
+move r8 0
+
+loop:
+yield
+bdns d0 fault
+l r7 d0 PrefabHash
+bne r7 HASH("StructureWeatherStation") fault
+l r7 d0 Power
+bne r7 1 fault
+l r7 d0 On
+bne r7 1 fault
+
+l r0 d0 Mode
+l r1 d0 NextWeatherHash
+l r2 d0 NextWeatherEventTime
+l r7 d0 Time
+bltz r7 fault
+s db Setting r0
+l r6 d0 Output
+
+seq r3 r1 HASH("Wave")
+sgtz r4 r0
+and r3 r3 r4
+sle r4 r7 30
+or r3 r3 r4
+bnez r3 hold
+beq r1 HASH("Wave") hold
+add r8 r8 1
+min r8 r8 3
+seq r5 r8 3
+j send
+
+fault:
+s db Setting -1
+move r3 0
+move r6 0
+hold:
+move r8 0
+move r5 0
+
+send:
+move r11 HASH("StructureAirlockGate")
+jal hangar
+move r11 HASH("StructureMediumHangerDoor")
+jal hangar
+move r11 HASH("StructureLargeHangerDoor")
+jal hangar
+sbn HASH("StructureAirlock") Gate Open r5
+sbn HASH("StructureAirlockWide") Gate Open r5
+sbn HASH("StructureBlastDoor") Gate Open r5
+sbn Horn Siren SoundAlert Sound.Alarm1
+sbn Horn Siren On r6
+bdns d1 loop
+bdnvs d1 On loop
+l r7 d1 PrefabHash
+beq r7 HASH("StructureWeatherStation") loop
+s d1 On r3
+j loop
+
+hangar:
+# Power down only when every matching piece is open and idle.
+beqz r5 wake
+lbn r10 r11 Gate Open Minimum
+bne r10 1 wake
+lbn r10 r11 Gate Idle Minimum
+bne r10 1 wake
+sbn r11 Gate On 0
+j ra
+
+wake:
+# If all pieces are off, let them switch on before moving.
+lbn r10 r11 Gate On Maximum
+sbn r11 Gate On 1
+blez r10 ra
+sbn r11 Gate Open r5
+j ra

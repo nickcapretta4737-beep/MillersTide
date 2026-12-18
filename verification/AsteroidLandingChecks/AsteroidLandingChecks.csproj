@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+    <!-- The shared terrain reader also includes unused drill scene fields. -->
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+    <GamePath Condition="'$(GamePath)' == ''">$(MSBuildProgramFiles32)\Steam\steamapps\common\Stationeers</GamePath>
+    <Managed>$(GamePath)\rocketstation_Data\Managed</Managed>
+    <Managed Condition="!Exists('$(Managed)\Assembly-CSharp.dll')">$(GamePath)\rocketstation_DedicatedServer_Data\Managed</Managed>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../runtime/TideAsteroidLanding.cs" />
+    <Compile Include="../../runtime/TideAsteroidLayout.Generated.cs" />
+    <Compile Include="../../runtime/TideLunarSite.cs;../../runtime/TideLunarLayout.Generated.cs" />
+    <Compile Include="../AsteroidDeepMiningChecks/Scene.cs" Link="TerrainScene.cs" />
+    <Reference Include="$(Managed)\Assembly-CSharp.dll" />
+    <Reference Include="$(Managed)\UnityEngine.CoreModule.dll" />
+    <Reference Include="$(Managed)\UnityEngine.PhysicsModule.dll" />
+  </ItemGroup>
+</Project>

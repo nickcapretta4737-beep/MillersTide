@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../runtime/TideOceanTemperature.cs" />
+    <Compile Include="../../runtime/TideSeawater.cs" />
+    <Compile Include="../../runtime/TideTerrainShelter.cs" />
+    <Compile Include="../../runtime/TideSchedule.cs" />
+    <Compile Include="../../runtime/WaveImpact.cs" />
+    <Compile Include="../../runtime/TideFrameProtection.cs" />
+    <Compile Include="../../runtime/PlayerWaveImpact.cs" />
+    <Compile Include="../../runtime/RocketWaveImpact.cs" />
+    <Compile Include="../../runtime/TradeWaveImpact.cs" />
+    <Compile Include="../../runtime/TideWaveDevices.cs" />
+    <Compile Include="../../runtime/TideRollCover.cs" />
+    <Compile Include="../../runtime/WaveVesselImpact.cs" />
+    <Compile Include="../../runtime/EquipmentWaveImpact.cs" />
+    <Compile Include="../../runtime/LockerWaveImpact.cs" />
+  </ItemGroup>
+</Project>

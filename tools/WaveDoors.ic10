@@ -1,0 +1,43 @@
+# Assign an outdoor Weather Station to d0, unfiltered or set to Wave.
+# The doors only close for the local wave. Horns cover the full crossing.
+# The housing shows signed wave time, 0 when clear or -1 on sensor loss.
+define GateName HASH("Tide Gate")
+define HornName HASH("Wave Horn")
+define Klaxon HASH("StructureKlaxon")
+define Wave HASH("Wave")
+
+loop:
+move r0 0
+move r1 0
+move r2 -1
+bdns d0 send
+l r3 d0 PrefabHash
+bne r3 HASH("StructureWeatherStation") send
+l r3 d0 Power
+bne r3 1 send
+l r3 d0 On
+bne r3 1 send
+l r3 d0 Setting
+beqz r3 monitor
+bne r3 Wave send
+
+monitor:
+l r1 d0 Output
+move r2 0
+l r3 d0 NextWeatherHash
+sne r0 r3 Wave
+bnez r0 send
+l r2 d0 NextWeatherEventTime
+
+send:
+sbn HASH("StructureAirlock") GateName Open r0
+sbn HASH("StructureAirlockWide") GateName Open r0
+sbn HASH("StructureBlastDoor") GateName Open r0
+sbn HASH("StructureAirlockGate") GateName Open r0
+sbn HASH("StructureMediumHangerDoor") GateName Open r0
+sbn HASH("StructureLargeHangerDoor") GateName Open r0
+sbn Klaxon HornName SoundAlert Sound.Alarm1
+sbn Klaxon HornName On r1
+s db Setting r2
+yield
+j loop

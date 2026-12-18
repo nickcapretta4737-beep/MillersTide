@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GameData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <WorldSettings>
+    <World Id="MillerTide" Priority="8" Hidden="false">
+      <Name Key="MillerTideName" />
+      <Description Key="MillerTideDescription" />
+      <ShortDescription Key="MillerTideShortDescription" />
+      <Rating Key="WorldRatingExtreme" Color="Red" />
+      <PreviewButton Path="GameData/Worlds/MillerTide/Textures/WorldPreview.png" Format="RGB24" />
+      <AmbienceSound>loulan</AmbienceSound>
+      <StartCondition Id="MillerTideStandard" IsDefault="true" />
+      <StartCondition Id="MillerTideBrutal" />
+      <StartCondition Id="MillerTideStandardCommunity" />
+      <StartCondition Id="MillerTideBrutalCommunity" />
+      <StartCondition Id="MillerTideBrutalBrutal" />
+      <StartCondition Id="MillerTideBrutalBrutalCommunity" />
+      <StartLocation Id="MillerTideLandingShelf">
+        <Name Key="MillerTideLandingShelfName" />
+        <Description Key="MillerTideLandingShelfDescription" />
+        <Position x="0" y="0" />
+        <SpawnRadius Value="16" />
+      </StartLocation>
+      <StartLocation Id="MillerTideHighBench">
+        <Name Key="MillerTideHighBenchName" />
+        <Description Key="MillerTideHighBenchDescription" />
+        <Position x="446" y="-278" />
+        <SpawnRadius Value="16" />
+      </StartLocation>
+      <StartLocation Id="MillerTideOuterRidge">
+        <Name Key="MillerTideOuterRidgeName" />
+        <Description Key="MillerTideOuterRidgeDescription" />
+        <Position x="-588" y="305" />
+        <SpawnRadius Value="16" />
+      </StartLocation>
+      <StartLocation Id="MillerTideFarWatch">
+        <Name Key="MillerTideFarWatchName" />
+        <Description Key="MillerTideFarWatchDescription" />
+        <Position x="-1330" y="-1280" />
+        <SpawnRadius Value="16" />
+      </StartLocation>
+      <StartLocation Id="MillerTideLastLight">
+        <Name Key="MillerTideLastLightName" />
+        <Description Key="MillerTideLastLightDescription" />
+        <Position x="1320" y="1330" />
+        <SpawnRadius Value="16" />
+      </StartLocation>
+      <StartLocation Id="MillerTideNightfall">
+        <Name Key="MillerTideNightfallName" />
+        <Description Key="MillerTideNightfallDescription" />
+        <!-- XML only supports surface starts. Keep the native fallback on Landing Shelf.
+             TideAsteroidStart selects a clear pad at orbital altitude for each player. -->
+        <Position x="0" y="0" />
+        <SpawnRadius Value="16" />
+      </StartLocation>
+      <StartLocation Id="MillerTideMoon">
+        <Name Key="MillerTideMoonName" />
+        <Description Key="MillerTideMoonDescription" />
+        <!-- The host selects a clear lunar pad before placing people and their cargo. -->
+        <Position x="0" y="0" />
+        <SpawnRadius Value="16" />
+      </StartLocation>
+      <RandomStartLocation Id="MillerTideRoundRobin">
+        <Name Key="MillerTideRoundRobinName" />
+        <Description Key="MillerTideRoundRobinDescription" />
+        <SpawnRadius Value="16" />
+        <StartLocation Id="MillerTideLandingShelf" />
+        <StartLocation Id="MillerTideHighBench" />
+        <StartLocation Id="MillerTideOuterRidge" />
+        <StartLocation Id="MillerTideFarWatch" />
+        <StartLocation Id="MillerTideLastLight" />
+      </RandomStartLocation>
+      <WorldObjective Id="ManufacturingBasics" />
+      <WorldObjective Id="Stations" />
+      <WorldObjective Id="Trading" />
+      <WorldObjective Id="Concepts" />
+      <SpaceMap Id="MillerTideSpaceMap" />
+      <WeatherEvent Id="MillerTideDawnGale" />
+      <Gravity>-12.75</Gravity>
+      <GlobalAtmosphere>
+        <Temperature>
+          <Key Time="0" Value="423.15" InTangent="0" OutTangent="0" />
+          <!-- Solar angle from the zenith. Ease through 90 degrees on either crossing. -->
+          <Key Time="45" Value="423.15" InTangent="0" OutTangent="0" />
+          <Key Time="135" Value="283.15" InTangent="0" OutTangent="0" />
+          <Key Time="180" Value="283.15" InTangent="0" OutTangent="0" />
+        </Temperature>
+        <Gas>
+          <Gas Type="Nitrogen" Quantity="246.5288" />
+          <Gas Type="Oxygen" Quantity="29.792" />
+          <Gas Type="Steam" Quantity="5.9584" />
+          <Gas Type="CarbonDioxide" Quantity="8.9376" />
+          <Gas Type="HydrochloricAcid" Quantity="1.4896" />
+          <Gas Type="Ozone" Quantity="2.2344" />
+          <Gas Type="Pollutant" Quantity="2.9792" />
+        </Gas>
+      </GlobalAtmosphere>
+      <SkyBoxMaterialName>EuropaSky</SkyBoxMaterialName>
+      <SetSunInSkybox>false</SetSunInSkybox>
+      <SunPrefabName>MimasSun</SunPrefabName>
+      <MaxSunIntensity>0.68</MaxSunIntensity>
+      <Skybox />
+      <CelestialConstants BodyScale="1">
+        <TimeOffset Minutes="12" Seconds="49" />
+      </CelestialConstants>
+      <PrimaryBody Id="MillerTideGargantua" SolarConstant="980">
+        <Name Key="MillerTideGargantuaName" />
+      </PrimaryBody>
+      <PlayableBody Id="MillerTide" Latitude="14" Longitude="-32" />
+      <CelestialBodies>
+        <Body Id="MillerTide" Parent="MillerTideGargantua">
+          <SynodicRotation x="0.015" y="0.99989" z="0" Days="1" />
+        </Body>
+      </CelestialBodies>
+      <Stars>
+        <Star FadeHeight="480" />
+        <Star FadeHeight="480" />
+      </Stars>
+      <AmbientLighting>
+        <Sky r="0.19" g="0.23" b="0.26" />
+        <Equator r="0.14" g="0.18" b="0.20" />
+        <Ground r="0.075" g="0.09" b="0.10" />
+      </AmbientLighting>
+      <AtmosphericScattering>false</AtmosphericScattering>
+      <Minables Id="MillerTideShoreDeposits" OreDensity="1.1">
+        <Surface Value="true" />
+      </Minables>
+      <!-- Shelf veins stay at their seed depth. Shallow rock shares a 32 m cluster with the surface. -->
+      <Minables Id="MillerTideShelfDeposits" OreDensity="0.9" />
+      <RegionSet Id="MillerTideDeepRegions">
+        <Texture Path="GameData/Worlds/MillerTide/Textures/DeepRegions.png" Format="RGB24" LoadType="OnRequest" />
+        <Region Id="MillerTideIronBasin" R="214" G="93" B="22">
+          <Name Value="Iron Basin" />
+        </Region>
+        <Region Id="MillerTideSulphideBasin" R="43" G="166" B="125">
+          <Name Value="Sulphide Basin" />
+        </Region>
+        <Region Id="MillerTideDenseBasin" R="120" G="102" B="192">
+          <Name Value="Dense Basin" />
+        </Region>
+        <Region Id="MillerTideCobaltBasin" R="38" G="109" B="220">
+          <Name Value="Cobalt Basin" />
+        </Region>
+      </RegionSet>
+      <DeepMinables Id="MillerTideIronBeds">
+        <Region Id="MillerTideIronBasin" />
+      </DeepMinables>
+      <DeepMinables Id="MillerTideSulphideBeds">
+        <Region Id="MillerTideSulphideBasin" />
+      </DeepMinables>
+      <DeepMinables Id="MillerTideDenseBeds">
+        <Region Id="MillerTideDenseBasin" />
+      </DeepMinables>
+      <DeepMinables Id="MillerTideCobaltBeds">
+        <Region Id="MillerTideCobaltBasin" />
+      </DeepMinables>
+      <DeepMinablesRegionData>
+        <RegionSet Id="MillerTideDeepRegions" />
+      </DeepMinablesRegionData>
+      <RegionSet Id="MillerTidePlayableBounds">
+        <Texture Path="GameData/Worlds/MillerTide/Textures/PlayableBounds.png" Format="RGB24" LoadType="OnRequest" />
+        <Region Id="MillerTideSurveyArea" R="0" G="255" B="0" />
+        <Region Id="MillerTideBoundaryWarning" R="0" G="0" B="255" />
+        <Region Id="MillerTideBeyondSurvey" R="255" G="0" B="0" />
+      </RegionSet>
+      <PlayableArea Id="MillerTideLeavingArea" Rule="Warning">
+        <Region Id="MillerTideBoundaryWarning" />
+      </PlayableArea>
+      <PlayableArea Id="MillerTideInvalidArea" Rule="Invalid">
+        <Region Id="MillerTideBeyondSurvey" />
+      </PlayableArea>
+      <GeographicRegionData>
+        <DefaultRegionName Value="Miller's Tide" />
+        <RegionSet Id="MillerTideDeepRegions" />
+      </GeographicRegionData>
+      <TerrainSettings Path="GameData/Worlds/MillerTide/Terrain" WorldSize="4096">
+        <Curvature Value="0.00015" />
+        <MiniMap Path="GameData/Worlds/MillerTide/Textures/Minimap.png" Format="DXT1" LoadType="OnRequest" />
+        <MaterialSettings>
+          <Macro>
+            <MacroTextureBlend Value="0.96" />
+            <Albedo Path="GameData/Worlds/MillerTide/Textures/ShelfMacro.png" Format="BC7" LoadType="OnRequest" />
+            <Normal Path="GameData/Worlds/MillerTide/Textures/ShelfNormal.png" LoadType="OnRequest" Value="0.28" />
+          </Macro>
+          <!-- Grain and sand ripples use native normal maps. Terrain displacement stays disabled. -->
+          <Detail UVScale="0.58" DetailFadeStart="46" DetailFadeEnd="132" FractalDepthScale="0" LodMin="2" MipmapBias="-0.22" BlendSharpness="14">
+            <GroupOne>
+              <Albedo Path="GameData/Worlds/MillerTide/Textures/Shale.png" Format="DXT1" LoadType="OnRequest" />
+              <Normal Path="GameData/Worlds/MillerTide/Textures/GrainNormal.png" LoadType="OnRequest" Value="0.52" />
+              <Roughness Path="GameData/Worlds/MillerTide/Textures/GrainRoughness.png" Format="BC4" LoadType="OnRequest" Value="0.40" />
+              <Displacement Path="GameData/Worlds/MillerTide/Textures/GrainHeight.png" Format="BC4" LoadType="OnRequest" Value="0" />
+            </GroupOne>
+            <GroupTwo>
+              <Albedo Path="GameData/Worlds/MillerTide/Textures/Silt.png" Format="DXT1" LoadType="OnRequest" />
+              <Normal Path="GameData/Worlds/MillerTide/Textures/SiltNormal.png" LoadType="OnRequest" Value="0.39" />
+              <Roughness Path="GameData/Worlds/MillerTide/Textures/SiltRoughness.png" Format="BC4" LoadType="OnRequest" Value="0.34" />
+              <Displacement Path="GameData/Worlds/MillerTide/Textures/GrainHeight.png" Format="BC4" LoadType="OnRequest" Value="0" />
+            </GroupTwo>
+          </Detail>
+        </MaterialSettings>
+      </TerrainSettings>
+    </World>
+  </WorldSettings>
+</GameData>

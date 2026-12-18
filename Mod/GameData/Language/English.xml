@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Language xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Name>English</Name>
+  <Code>EN</Code>
+  <Font>font_english</Font>
+  <Interface>
+    <Record><Key>MillerTideName</Key><Value>Miller's Tide</Value></Record>
+    <Record><Key>MillerTideDawnGaleName</Key><Value>Dawn Gale</Value></Record>
+    <Record><Key>MillerTideShortDescription</Key><Value>A shallow sea, a relentless tide, and a black hole above the horizon.</Value></Record>
+    <Record><Key>MillerTideStandardName</Key><Value>Standard (Miller's Tide)</Value></Record>
+    <Record><Key>MillerTideBrutalName</Key><Value>Brutal (Miller's Tide)</Value></Record>
+    <Record><Key>MillerTideStandardCommunityName</Key><Value>Standard Community (Miller's Tide)</Value></Record>
+    <Record><Key>MillerTideBrutalCommunityName</Key><Value>Brutal Community (Miller's Tide)</Value></Record>
+    <Record><Key>MillerTideBrutalBrutalName</Key><Value>Brutal Brutal (Miller's Tide)</Value></Record>
+    <Record><Key>MillerTideBrutalBrutalCommunityName</Key><Value>Brutal Brutal Community (Miller's Tide)</Value></Record>
+    <Record><Key>MillerTideDescription</Key><Value>New worlds begin at night after the wake clears. Bring supplies into airtight shelter before the 210 m wave reaches Landing Shelf at the next sunset. Gargantua's accretion disk gives the surface a dim light. An hour here corresponds to roughly seven years far from the black hole. Days reach 150 °C and nights cool to 10 °C. The outdoor air starts with 10% oxygen, 2% steam, 0.5% hydrochloric acid, 0.75% ozone, 3% carbon dioxide and 1% pollutant. Rain brings stronger winds, lightning and thunder. Collect seawater and split it for fuel. Check the air before opening your helmet. The HARM Suit protects the wearer from the wave.</Value></Record>
+    <Record><Key>MillerTideStandardDescription</Key><Value>Share one Mk II lander with 60 steel frames, 150 steel sheets in total, one Mk II oxygen tank and a 12 L water canister in the green hydroponics crate. The crate also holds five switchgrass seeds and five soybean seeds. Finish the welded starter autolathe near your landing site with cable, plastic and a screwdriver. Move the supplies into an airtight shelter before the first wave. The airlock crate includes two door kits and four steel sheets. The electrical crate includes six upright wind turbine kits, a station battery kit and two steel sheets. The portable AC needs coolant.</Value></Record>
+    <Record><Key>MillerTideStandardCommunityDescription</Key><Value>Each new Stationeer receives a personal Mk II lander with 60 steel frames, 150 steel sheets, one Mk II oxygen tank and a 12 L water canister in the green crate alongside five switchgrass seeds and five soybean seeds. The orange crate includes six upright wind turbine kits. The yellow crate carries an Autolathe kit and two iron sheets for its first weld. The portable AC needs coolant. Respawns do not grant another lander.</Value></Record>
+    <Record><Key>MillerTideBrutalCommunityDescription</Key><Value>Each new Stationeer gets a bag of six cereal bars in their landing capsule and a personal Brutal crate with 30 steel frames, 60 steel sheets, an upright turbine kit, one door kit and one iron sheet for a manual hatch. Your tool belt includes an Arc Welder with a charged large battery. Respawns do not grant another bag or crate.</Value></Record>
+    <Record><Key>MillerTideBrutalDescription</Key><Value>Land with 30 steel frames, 60 steel sheets to weld them airtight, and one upright wind turbine kit. Your landing capsule holds a bag of six cereal bars. Your tool belt includes an Arc Welder with a fully charged large battery installed. The hatch supplies box holds one door kit and the iron sheet needed to finish a manual hatch. The human EVA suit starts with a Smart Gas Canister of oxygen at 18 MPa and 10 °C. Secure your supplies before the first crest.</Value></Record>
+    <Record><Key>MillerTideBrutalPowerPackageName</Key><Value>Wind Power Package</Value></Record>
+    <Record><Key>MillerTideMoonBrutalPowerPackageName</Key><Value>Solar Power Package</Value></Record>
+    <Record><Key>MillerTideBrutalHatchSuppliesName</Key><Value>Manual Hatch Supplies</Value></Record>
+    <Record><Key>MillerTideBrutalBrutalDescription</Key><Value>Drinking water is your only ration. Your landing capsule has four water packets. Find food ashore after a wave. You keep your Brutal suit and tools, with one shared construction crate for the whole crew. Only lunar arrivals get cereal bars and potato seeds.</Value></Record>
+    <Record><Key>MillerTideBrutalBrutalCommunityDescription</Key><Value>Each new player gets Brutal gear, a personal construction crate and drinking water. Look for forage after a wave. Only lunar arrivals get cereal bars and potato seeds. Respawns do not grant another crate.</Value></Record>
+    <Record><Key>MillerTideFarWatchName</Key><Value>Far Watch</Value></Record>
+    <Record><Key>MillerTideFarWatchDescription</Key><Value>An isolated low island 1.85 km from Landing Shelf. The coast is close, but the first wave reaches this end of the sea early. Secure your supplies quickly.</Value></Record>
+    <Record><Key>MillerTideLastLightName</Key><Value>Last Light</Value></Record>
+    <Record><Key>MillerTideLastLightDescription</Key><Value>A long island 1.87 km from Landing Shelf, across the sea from Far Watch. Its raised center gives you a clear view of the approaching crest.</Value></Record>
+    <Record><Key>MillerTideNightfallName</Key><Value>Nightfall</Value></Record>
+    <Record><Key>MillerTideNightfallDescription</Key><Value>Everyone starts on the farthest asteroid in 0.05 g. Each new arrival gets personal supplies for the selected tier, even on shared starts. Standard includes a portable Autolathe kit. If no clear pad remains, you land on Landing Shelf. Respawns give no extra cargo.</Value></Record>
+    <Record><Key>MillerTideMoonName</Key><Value>Miller's Moon</Value></Record>
+    <Record><Key>MillerTideMoonDescription</Key><Value>Land in vacuum on the lunar plateau in 0.165 g. Bring solar power online before your battery runs out. Each arrival gets personal supplies. All lunar Brutal starts include food, water and potato seeds. Build a laser to protect your base from asteroid showers.</Value></Record>
+    <Record><Key>MillerTideRoundRobinName</Key><Value>Round Robin</Value></Record>
+    <Record><Key>MillerTideRoundRobinDescription</Key><Value>New players take turns on five islands, starting at Landing Shelf. Choose Nightfall or Miller's Moon on Start Conditions or Join Server for a personal orbital landing that leaves the next island available. Shared supplies stay at Landing Shelf. Choose Community for supplies on each island. Respawns keep your location unless you set a spawn point.</Value></Record>
+    <Record><Key>MillerTideLandingShelfName</Key><Value>Landing Shelf</Value></Record>
+    <Record><Key>MillerTideLandingShelfDescription</Key><Value>A dry ledge above the calm sea. Build your first shelter here and check the real-time crest countdown. The taller benches still lie below the crest.</Value></Record>
+    <Record><Key>MillerTideHighBenchName</Key><Value>High Bench</Value></Record>
+    <Record><Key>MillerTideHighBenchDescription</Key><Value>A broad, high plateau above the coast. Follow the slopes down to the beach for water and forage. The nightly crest reaches the plateau.</Value></Record>
+    <Record><Key>MillerTideOuterRidgeName</Key><Value>Outer Ridge</Value></Record>
+    <Record><Key>MillerTideOuterRidgeDescription</Key><Value>A remote ridge with a clear view across the sea. Build on the flats and carry supplies back up from the shoreline before the crest.</Value></Record>
+    <Record><Key>MillerTideFrameWeldingSheets</Key><Value>Steel Frame Welding Sheets</Value></Record>
+    <Record><Key>MillerTideStarterAutolatheName</Key><Value>Welded Starter Autolathe</Value></Record>
+    <Record><Key>MillerTideStationBatterySupplies</Key><Value>Station Battery Supplies</Value></Record>
+    <Record><Key>MillerTideGargantuaName</Key><Value>Gargantua</Value></Record>
+    <Record><Key>MillerTideOrbitName</Key><Value>Miller's Tide Orbit</Value></Record>
+    <Record><Key>MillerTideEnduranceName</Key><Value>Endurance Rendezvous</Value></Record>
+    <Record><Key>MillerTideMannOrbitName</Key><Value>Mann's Planet Orbit</Value></Record>
+    <Record><Key>MillerTideMannCondensateName</Key><Value>Mann's Frozen Condensate</Value></Record>
+    <Record><Key>MillerTideGargantuaTransferName</Key><Value>Gargantua Slingshot</Value></Record>
+    <Record><Key>MillerTideEdmundsOrbitName</Key><Value>Edmunds' Planet Orbit</Value></Record>
+    <Record><Key>MillerTideEdmundsSilicatesName</Key><Value>Edmunds' Silicate Fragments</Value></Record>
+    <Record><Key>MillerTideAccretionDebrisName</Key><Value>Gargantua's Outer Debris</Value></Record>
+    <Record><Key>MillerTideAccretionMetalsName</Key><Value>Heavy-Metal Fragments</Value></Record>
+    <Record><Key>MillerTideGargantuaWormholeName</Key><Value>Wormhole - Gargantua Side</Value></Record>
+    <Record><Key>MillerTideSaturnWormholeName</Key><Value>Wormhole - Saturn Side</Value></Record>
+    <Record><Key>MillerTideSaturnRingsName</Key><Value>Saturn Ring Survey</Value></Record>
+    <Record><Key>MillerTideSaturnMetalsName</Key><Value>Saturn Ring Metal Fragments</Value></Record>
+    <Record><Key>MillerTideCooperApproachName</Key><Value>Cooper Station Approach</Value></Record>
+    <Record><Key>MillerTideCooperSalvageName</Key><Value>Cooper Approach Salvage</Value></Record>
+  </Interface>
+  <Things>
+    <RecordThing>
+      <Key>ItemMillerTideLunarDefenseKit</Key>
+      <Value>Kit (Lunar Defense Laser)</Value>
+      <Description>Construction is restricted to Miller's Moon. Print at an Electronics Printer with 6 g steel, 2 g copper, 1 g gold and 1 g silicon. Finish the laser with 4 steel sheets and 4 cable coils.</Description>
+    </RecordThing>
+    <RecordThing>
+      <Key>StructureMillerTideLunarDefense</Key>
+      <Value>Lunar Defense Laser</Value>
+      <Description>Fires only at asteroids whose impact area threatens exposed player structures. Covers a 25 m radius and 25 m above or below the base. Supply 500 W and turn on the orange switch. Keep batteries charged for solar storms. Rocks that reach open ground can leave mineable cobalt.</Description>
+    </RecordThing>
+    <RecordThing>
+      <Key>ItemMillerTideLightningRodKit</Key>
+      <Value>Kit (Lightning Rod)</Value>
+      <Description>A folded steel mast in an orange case. Print one at an {THING:StructureAutolathe} using 2 g of steel. Deploy the kit to build a {THING:StructureMillerTideLightningRod}.</Description>
+    </RecordThing>
+    <RecordThing>
+      <Key>StructureMillerTideLightningRod</Key>
+      <Value>Lightning Rod</Value>
+      <Description>A 6 m steel mast with a copper collector and a cable output at its base. Weld it with 8 steel sheets. Use a screwdriver to install 10 regular cable coils and wire cutters to remove the wiring. A finished rod with an exposed tip protects a 25 m radius in rain. During a Dawn Gale, each bolt has a 50% chance to bypass the rod and strike nearby. Connect it to a {THING:StructureBattery} to collect 5,000 W for one second per strike. All rods on the same grid share three captures per storm.</Description>
+    </RecordThing>
+    <RecordThing>
+      <Key>ItemMillerTideTidalTurbineKit</Key>
+      <Value>Kit (Tidal Backup Turbine)</Value>
+      <Description>A compact marine generator in a teal tool case. Print the kit at an {THING:StructureAutolathe} using 3 g of steel and 1 g of copper. Deploy it to build a {THING:StructureMillerTideTidalTurbine}.</Description>
+    </RecordThing>
+    <RecordThing>
+      <Key>StructureMillerTideTidalTurbine</Key>
+      <Value>Tidal Backup Turbine</Value>
+      <Description>Generates power as water flows downhill. Connect a raised liquid tank to the blue inlet and a lower tank, drain or powered pump to the amber outlet. Wire the front output to a battery or load. Watch the impeller through the bolted port or aim at the steel housing to check flow and power. Rated for up to 10 L/s and 900 W.</Description>
+    </RecordThing>
+  </Things>
+  <HelpPage>
+    <StationpediaPage>
+      <Key>MillerTideWeatherGuide</Key>
+      <Title>Miller's Tide Weather</Title>
+      <DisplayFilter>Guides</DisplayFilter>
+      <Text><![CDATA[Build a {THING:StructureWeatherStation} outdoors near your base. Finish it, switch it on, and keep it powered. For automation, connect the station and your {THING:StructureCircuitHousing} to the same cable network.
+
+<b>IC10 example • Read the weather</b>
+Assign the outdoor Weather Station to d0. A new station reports the local wave first, then any remaining weather after the wake clears. This loop shows the weather mode on the IC housing and works with any filter.
+
+loop:
+yield
+l r0 d0 Mode
+l r1 d0 NextWeatherHash
+l r2 d0 NextWeatherEventTime
+s db Setting r0
+j loop
+
+For example, 20 seconds before the wave hits, the housing shows <b>1</b>, r1 matches HASH("Wave") and r2 reads <b>20</b>.
+
+<b>r0</b> is 0 for clear, 1 for incoming and 2 for active.
+<b>r1</b> identifies the event. Default priority is HASH("Wave"), HASH("MillerTideDawnGale"), HASH("MillerTideSuperstorm"), HASH("Rain"), then HASH("MillerTideOceanFog").
+<b>r2</b> counts down in seconds, reaches zero at the start and goes negative while the event is active. All three readings are zero in clear weather. Check station power before opening gates.
+
+<b>IC10 example • Wave warning light</b>
+Assign a powered light on the same network to d1. Insert these lines immediately before j loop in the example above.
+
+seq r3 r1 HASH("Wave")
+sgtz r4 r0
+and r3 r3 r4
+s d1 On r3
+
+Use a default or wave station for this example. The light turns on 30 seconds before the local crest and stays on through the wake. Rain or wind alone leaves it off.
+
+<b>Optional event filters</b>
+Assign separate powered outdoor Weather Stations to d0, d1 and d2. Run these lines once, using only the lines for the stations you have. Each selection stays with its station across saves and server restarts.
+
+s d0 Setting HASH("Wave")
+s d1 Setting HASH("Rain")
+s d2 Setting HASH("MillerTideDawnGale")
+
+For a separate electrical storm alarm use s d3 Setting HASH("MillerTideSuperstorm") on a fourth station. For a fog alarm use s d4 Setting HASH("MillerTideOceanFog") on a fifth.
+
+Use the same three reads from the first example on each station. A station ignores every event except the one you chose. All three readings are zero when that event is absent. Setting returns the selected hash. Write s d0 Setting 0 to restore the default on d0 alone.
+
+For example, if rain started 12 seconds ago and the wave arrives in 20 seconds, d0 reports Mode 1 with 20 seconds remaining. At the same moment d1 reports Mode 2 with a timer of -12 and d2 reads clear. See Examples/WeatherFilters.ic10.
+
+<b>Upgrading an older controller</b>
+Replace scripts that read wave alert bits from Setting before the next wave. Standard weather scripts can keep their usual reads. The updated WaveDoors.ic10 closes for waves only. WeatherDoorControl.ic10 closes for waves and dawn gales.
+
+<b>Seaweed bloom</b>
+Every tenth sunrise, a sighting notice appears at the top of the screen. Look offshore for green seaweed with amber pods floating on the surface. Equip wire cutters, aim at a clump and press Primary Action. Pick up the stack of 10 switchgrass that drops in front of you.
+
+Each island has up to 15 clumps. The Island harvest counter shows how much of the shared 150 switchgrass everyone has collected here. The bloom ends at the next sunrise and leaves weather station readings unchanged.
+
+<b>Miller's Moon</b>
+Select the Moon at arrival or fly toward X 1152, Y 2592, Z -1152 in EVA or a piloted shuttle. Seat all passengers and secure your cargo. At 100 m from the globe you transfer to a clear spot 76 m above the lunar plateau. Descend to land. Climb more than 108 m above the plateau to return to orbit. Crewed rockets use launch mounts.
+
+Allow for low gravity and vacuum. Asteroid showers return every 6 to 10 days. The first exposed iron or steel frame in each column of a 3 by 3 impact can take up to 20% or 5% damage respectively. Keep the lunar defense laser powered at 500 W. Solar storms can cut panel output by 80% for part of a 90 second storm.
+
+<b>Lunar mining</b>
+Dark seams yield coal. Deep regolith contains 20% hydrocarbon, which a centrifuge separates into coal. The Moon's only local cobalt comes from asteroid impacts on open rock. Mine the clusters before they decay. Each starts with up to five nodes and loses its outer nodes first. The center lasts two planetary days. Defense lasers let harmless rocks land.
+
+<b>Nightly wave</b>
+On your first multiplayer arrival in this save, you, your capsule, lander and starter supplies are protected from wave impacts for 10 planetary hours. Your green <b>WAVE IMMUNITY</b> timer at the top shows the remaining minutes and seconds (08:20 on a 20-minute day). It disappears when protection ends. The clock runs while the world advances, even if you leave. Rejoining, respawning or another player's landing cannot restart it. Shared supplies use the first arrival's timer. Build shelter for anything you place.
+
+The sea begins to retreat 100 seconds before your local crest. Watch for strong currents as it pulls back and again in the wake. Full and new moons bring the largest crests (210 m, 360 psi), half moons the smallest (150 m, 270 psi). Other nights reach 180 m and 315 psi.
+
+The <b>WAVE IN</b> box counts down to the crest at your location in real minutes and seconds. With less than 90 seconds left, the box pulses red every three seconds. At impact it holds at zero, then shows how long the wake will last. Each default Weather Station tracks arrival at its own location in real seconds. Keep exterior doors shut until the station warning clears. For a map-wide klaxon, Output reads 1 throughout the crossing on a default or wave station and 0 otherwise.
+
+The wave wraps around buildings. Standing outside behind a wall leaves you exposed to the full impact at your height. Take shelter in a sealed room, a closed crew module or a tunnel with solid rock overhead and toward the incoming wave.
+
+The curling front can throw you at least 60 m in its direction of travel if nothing blocks your path. Even a HARM Suit cannot keep you in place. Visibility drops to a few metres inside the dark, churning water.
+
+Keep supplies in a dry, sealed room. The crest and wave flooding destroy loose gear, body bags, boxes and even mounted crates, including their contents.
+Exposed lockers break and drop their inventory. Collect those items before the next wave. Orange salvage lockers at dive sites stay intact.
+
+Optional tide measurements on default and wave stations include Time for seconds to the local crest, Horizontal for the source bearing (90 east or 270 west), and Pressure for the maximum exposed load in psi at the station's height. Time reads 0 during the crest and wake. These extra measurements read -1 when unavailable. Walls, terrain and the angle of impact change how much pressure a structure actually takes.
+
+Concrete frames from Advanced Airtight Frames are immune to wave damage at every build stage. Finish sealing them to keep water out.
+
+<b>Keep a tunnel open</b>
+The wave fills exposed ground as it passes over a dig. Place a frame inside a tunnel to protect its covered passages and entrance. Rooms, pipes and cables also protect nearby ground. The wave leaves 4 m of clearance around each player and keeps the way up open. The rest of the mine can still fill. Once the wake clears, unfinished ground waits for the next wave. Dirt you add stays in place, and mined ore stays depleted.
+
+<b>Trading through a wave</b>
+Runways, taxiways, thresholds and approach waypoints survive the wave. Seal the hangar to protect the landing pad and visiting trader. An incoming shuttle can still get caught outside.
+
+<b>Protect your power and air supply</b>
+The crest destroys exposed machines built from {THING:ItemKitAtmospherics}, area power controllers and transformers of every size. Water entering through an open door can destroy them even after the crest passes. Keep the machines on the dry side of a sealed wall. You can also lose batteries and filters left inside them.
+
+Close an intact {THING:CompositeRollCover} before the wave hits. The cover and everything that fits inside survive the crest and active wave flooding. Mount APCs, small or medium transformers and IC housings on the roller side. You can build the cover or the APC first. Open the roller to reach the backing plate and keep the APC inside the opening. Keep every section of the cable run sheltered. Equipment behind the plate or sticking out past the opening gets no protection from the roller.
+
+Keep normal and smart canisters and Mk I and Mk II portable tanks in a sealed, dry room. Direct wave hits and flooding can burst them, even in a storage mount or on a connector. Pressurized containers explode and release their contents. Empty containers pop without blast damage.
+
+<b>Catch water from the wave</b>
+For an open basin, weld the floor and sides airtight and leave the top open to the sky. Steel frames are airtight before the plastic finish. The basin holds water up to the lowest opening. Fit a {THING:StructureFloorDrain} at the bottom and collect the water after the wake.
+
+Build a catch chamber above the calm sea, with a wave-facing door above its floor and an airtight wall between the chamber and your base. Connect a {THING:StructureFloorDrain} at the low point to a liquid tank. Open the intake just before the crest and close it once the chamber floods. Use Time and Horizontal to automate the intake, and close it when either reading is unavailable. Keep the controller and power supply in a dry room.
+
+<b>Check a liquid radiator</b>
+The {THING:StructureMediumRadiatorLiquid} and {THING:StructureMediumConvectionRadiatorLiquid} each have a separate 200 L chamber. Connect an empty radiator to a 20 L loop and about 91% of the water moves into the radiator. Point at it to see the liquid in the chamber and connected pipes. The total includes clean water, polluted water and steam. A pipe loop connected to both ports counts once. Check separate tanks and other radiators individually.
+
+<b>Drain a flooded room</b>
+You can watch the passing wave from behind glass. Its waterline stays outside sealed rooms. Water that entered through a leak or an opening can still collect inside.
+
+At 50% damage, a closed wall, door or frame exposed to water can leak. Repair the damage before pumping out the room. Saltwater corrosion is a separate, optional difficulty setting. Paint slows corrosion on unsealed iron and steel.
+
+Sealing a flooded room traps the water inside, even across several floors. Close every opening to the sea or wave. Connect a {THING:StructureFloorDrain} at the lowest point to a liquid tank. Use a {THING:ItemLiquidVacuum} in inward mode to pick up puddles. Opening a door below sea level lets water back in.
+
+<b>Electrical superstorms</b> give 90 seconds of warning. During the next two minutes, lightning can switch off exposed equipment. Keep it under cover or within 25 m of a working lightning rod. Check the On switch after a strike.
+
+<b>Ocean fog</b> gives 45 seconds of warning and lasts three minutes. You can see the fog through exterior windows and glass doors while the air inside stays clear. Mark a route home before visibility drops.
+
+<b>Sound while digging</b> continues for one second when air pressure drops below 1 kPa. If air fills the new space in time, you keep hearing waves and wind. Suit alerts remain audible even in vacuum.
+
+<b>Underwater exploration</b>
+In a fully flooded room you float at your current depth. Use the ascend and descend controls to swim up or down. A sealed room keeps out ocean currents, but you still need to drain any water trapped inside.
+
+Follow the normal dive bearing to orange lockers. Each flooded laboratory has a blue sample lab, yellow workshop and central archive. Nearby hydrothermal vents lift swimmers and heat collected seawater. Check the temperature with an atmos analyzer. Look for bands of glowing plankton at new moon and on the night before full moon.
+
+<b>Rain and dawn gales</b>
+<b>Dawn Gale</b> arrives every six to eight days and lasts four minutes. Watch for HASH("MillerTideDawnGale") and Mode 1 on your Weather Station. You have two minutes to land and take shelter. During the gale, the wind compass shows DAWN GALE and the current wind speed.
+
+Use the warning to stow loose items, protect exposed solar panels and retract each {THING:StructureLargeExtendableRadiator}. Once the gale starts, Stationeers applies the same storm damage rules as a Mars dust storm. Reinforced solar panels resist this damage. A lightning rod can intercept bolts but cannot prevent storm damage.
+
+Outdoor air drops to 10 °C for the duration of the gale. The usual temperature cycle resumes when it passes. Winds start at 36 m/s and gust up to 60 m/s. Using a jetpack in exposed air can fling you upward and downwind repeatedly. Low clouds race overhead as lightning spreads across the sky. These cloud flashes do not charge lightning rods or start fires.
+
+Watch for separate bolts hitting the ground and roofs every few seconds. Each bolt aimed at an exposed Lightning Rod has a 50% chance to bypass it and land nearby. Keep flammable equipment under cover. Adding more rods to the same spot cannot stop these strikes.
+
+<b>Rain</b> appears as HASH("Rain"). Each nearby lightning strike has a 5% chance to hit an exposed player. That rises to 15% on a roof, hilltop, or in flight when you stand above everything within 18 m. A direct hit applies 100% stun, briefly knocking you unconscious, and recharges the batteries in your suit and carried tools. A finished {THING:StructureMillerTideLightningRod} shields a 25 m radius from direct strikes.
+
+To track rain or a gale throughout a wave, use a second station with the matching filter.
+
+The included WeatherDoorControl IC10 example uses an unfiltered station. It closes exterior doors for the local wave warning and dawn gales, sounds klaxons for the map-wide crossing, and leaves doors open during rain alone.]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideLightningRodGuide</Key>
+      <Title>Miller's Tide Lightning Rod</Title>
+      <DisplayFilter>Guides</DisplayFilter>
+      <Text><![CDATA[Print a {THING:ItemMillerTideLightningRodKit} at an {THING:StructureAutolathe} using 2 g of steel. Leave three large grid cells clear along the mast. Smart placement (C by default) looks for a matching cable first. Press it again to cycle through other clear orientations. You can also turn, tilt and roll the rod with the manual rotation keys. The preview arrow marks the cable socket.
+
+Weld the mast with 8 steel sheets. Use a {THING:ItemScrewdriver} to install 10 regular cable coils. Use {THING:ItemWireCutters} to remove the wiring.
+
+Keep the rod tip clear of roofs and terrain. During rain, the completed rod protects players and structures within 25 m horizontally. Each rain strike check has a 30% chance to select an eligible grid and hit one exposed rod.
+
+During a Dawn Gale, each bolt headed for a rod has a 50% chance to strike nearby exposed ground or a roof instead. Overlapping rods cannot intercept a missed bolt. A miss can start a fire and gives no power.
+
+Connect the socket at the base to a station battery input or another load. Each captured strike supplies 5,000 W for one simulation second. A grid can collect up to three strikes per storm, or 15 kJ total across all connected rods. Rewiring the same towers during the storm preserves their strike count. The same protection rules apply after the third capture and without a cable. Dismantle a destroyed rod with an angle grinder.]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideTidalTurbineGuide</Key>
+      <Title>Miller's Tide Backup Turbine</Title>
+      <DisplayFilter>Guides</DisplayFilter>
+      <Text><![CDATA[Print a {THING:ItemMillerTideTidalTurbineKit} at an {THING:StructureAutolathe} with 3 g of steel and 1 g of copper. Place it on one large-grid block. Weld the housing with 4 steel sheets, then use wire cutters and 4 regular cable coils to finish the turbine.
+
+Install a liquid tank at least 2 m above the turbine. Run liquid pipe from the tank to the blue inlet. Fit one {THING:StructureLiquidValve} to save water for the night or point a one-way valve toward the inlet. Wire the front output to a battery or load. Flow starts automatically once the power network connects. The impeller turns with the flow. Aim at the housing to see flow and power or the reason it stopped.
+
+Keep the amber return at or below the turbine on a separate liquid line. Connect a lower tank, a {THING:StructurePassiveLiquidDrain} or a powered {THING:StructureLiquidDrain}. You can also use a powered {THING:StructureLiquidVolumePump} or {THING:StructureLiquidTurboVolumePump} drawing away from the turbine. Set a positive flow and connect the pump discharge to a separate line. A pump needs startup power and consumes some of your output.
+
+At 10 L/s, a 600 L tank lasts one minute. With a clear return, one frame of drop gives about 153 W. Two frames (4 m) or more give the full 900 W before pump consumption. A slow pump or a full return reduces output. Collect the water downstream to reuse it. Refill the upper tank from a catch basin above sea level through a {THING:StructureFloorDrain}. Dismantle a destroyed turbine with an angle grinder.]]></Text>
+    </StationpediaPage>
+  </HelpPage>
+</Language>

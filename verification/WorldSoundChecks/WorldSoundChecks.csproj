@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../runtime/TideSound.cs" />
+    <Compile Include="../../runtime/TideSchedule.cs" />
+    <Compile Include="../../runtime/TideCoastalAudio.cs" />
+    <Compile Include="../../runtime/TideThunderAudio.cs" />
+    <Compile Include="../../runtime/TideStructureImpactFeedback.cs" />
+    <Compile Include="../../runtime/TideTurbineAudio.cs" />
+    <Compile Include="../../runtime/TideMenuAmbience.cs" />
+  </ItemGroup>
+</Project>

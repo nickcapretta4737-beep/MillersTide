@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../SkyChecks/UnityStubs.cs;../SkyChecks/OrbitStubs.cs" />
+    <Compile Include="../../runtime/TideSkyClouds.cs;../../runtime/TideDayCycle.cs;../../runtime/TideCloudRim.cs" />
+    <Compile Include="../../runtime/TideCloudShadows.cs;../../runtime/TideNightSky.cs;../../runtime/TideMoon.cs" />
+    <Compile Include="../../runtime/TideSchedule.cs;../../runtime/TideLunarProjection.cs" />
+    <None Include="../../Mod/GameData/Worlds/MillerTide/Textures/MidnightSky.png;../../Mod/GameData/Worlds/MillerTide/Textures/TideMoon.png;../../Mod/GameData/Worlds/MillerTide/Textures/SkyClouds.png;../../Mod/GameData/Worlds/MillerTide/Textures/SkyCirrus.png"
+          Link="GameData/Worlds/MillerTide/Textures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

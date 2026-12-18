@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+    <OceanSource Condition="'$(OceanSource)' == ''">../../runtime</OceanSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Coast/**/*.cs" />
+    <Compile Include="../WaveRoomChecks/Stubs.cs;../../runtime/TideWaveLook.cs" />
+    <Compile Include="$(OceanSource)/TideRoomClip.cs;$(OceanSource)/TideRoomWaveBounds.cs;$(OceanSource)/TideOceanRoomCells.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,37 @@
+define Small HASH("StructureAirlockGate")
+define Gate HASH("Tide Gate")
+
+loop:
+yield
+lbn r0 Small Gate PrefabHash Sum
+beqz r0 missing
+
+move r1 -1
+bdns d0 command
+l r0 d0 PrefabHash
+bne r0 HASH("StructureWeatherStation") command
+bdnvl d0 Time command
+l r0 d0 Time
+bltz r0 command
+sle r1 r0 30
+
+command:
+s db Setting r1
+seqz r2 r1
+beqz r2 drive
+lbn r0 Small Gate Open Minimum
+bne r0 1 drive
+lbn r0 Small Gate Idle Minimum
+bne r0 1 drive
+sbn Small Gate On 0
+j loop
+
+drive:
+sbn Small Gate On 1
+yield
+sbn Small Gate Open r2
+j loop
+
+missing:
+s db Setting -2
+j loop

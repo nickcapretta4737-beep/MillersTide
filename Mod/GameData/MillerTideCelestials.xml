@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GameData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <CelestialBodies>
+    <CelestialBody Id="MillerTide">
+      <Name Key="MillerTideName" />
+      <!-- Lighting uses the game's ordinary orbit model. The runtime presents the film's reference-frame time ratio. -->
+      <Orbit SemiMajorAxisAu="1.04" Period="0.0745" Inclination="0.24" Eccentricity="0.0018" LongitudeOfAscendingNode="0" ArgumentOfPeriapsis="0" />
+      <Color r="0.36" g="0.47" b="0.54" />
+      <LongitudeAtEpoch>18</LongitudeAtEpoch>
+    </CelestialBody>
+  </CelestialBodies>
+  <SpaceMap Id="MillerTideSpaceMap" OrbitDistance="200">
+    <Entry Id="MillerTideCloseOrbit" Code="10" IsCharted="true">
+      <Name Key="MillerTideOrbitName" Value="Miller's Tide Orbit" />
+      <Connection Id="MillerTideEndurance" Difficulty="100" />
+      <Deploy Type="DeliveryPayload" />
+      <SurfaceScan />
+      <MapDisplay X="0" Y="0">
+        <Icon Id="StandardNode01" Size="3" />
+        <DynamicPanel Orientation="0" Offset="20" ExtraSize="38" Grow="true" />
+      </MapDisplay>
+    </Entry>
+    <LowOrbitHub Id="MillerTideLowOrbit" IsCharted="true">
+      <Name Value="LowOrbitHub" />
+      <MapDisplay X="0" Y="0">
+        <Icon Id="StandardNode01" Size="3" />
+        <DynamicPanel Orientation="1" Offset="40" />
+      </MapDisplay>
+    </LowOrbitHub>
+    <Node Id="MillerTideEndurance" Code="1" IsCharted="true">
+      <Name Key="MillerTideEnduranceName" Value="Endurance Rendezvous" />
+      <Connection Id="MillerTideMannOrbit" Difficulty="150" />
+      <Connection Id="MillerTideGargantuaWormhole" Difficulty="180" />
+      <MapDisplay X="-145" Y="15">
+        <Icon Id="RendezvousNode" Size="3" />
+        <DynamicPanel Orientation="2" Offset="32" Grow="true" />
+      </MapDisplay>
+    </Node>
+    <Node Id="MillerTideMannOrbit" Code="2" IsCharted="true">
+      <Name Key="MillerTideMannOrbitName" Value="Mann's Planet Orbit" />
+      <Connection Id="MillerTideGargantuaTransfer" Difficulty="180" />
+      <MapDisplay X="-345" Y="155">
+        <Icon Id="StatMisc05" Size="3" Tint="159,199,235,255" />
+        <DynamicPanel Orientation="0" Offset="32" Grow="true" />
+      </MapDisplay>
+      <Discover Difficulty="100">
+        <Site Id="MillerTideMannOrbitSiteCondensate">
+          <Name Key="MillerTideMannCondensateName" Value="Mann's Frozen Condensate" />
+          <MapDisplay>
+            <Icon Id="IceBelt" />
+          </MapDisplay>
+          <Deposit>
+            <Density Min="2" Max="5" />
+            <Richness Min="2" Max="4" />
+            <Size Min="2" Max="4" />
+            <Composition>
+              <Ice Nitrogen="18" CarbonDioxide="6" />
+            </Composition>
+          </Deposit>
+          <Survey />
+        </Site>
+      </Discover>
+    </Node>
+    <Node Id="MillerTideGargantuaTransfer" Code="3" IsCharted="true">
+      <Name Key="MillerTideGargantuaTransferName" Value="Gargantua Slingshot" />
+      <Connection Id="MillerTideEdmundsOrbit" Difficulty="200" />
+      <Connection Id="MillerTideAccretionDebris" Difficulty="160" />
+      <MapDisplay X="-555" Y="5">
+        <Icon Id="SlingshotNode" Size="4" Tint="239,156,104,255" />
+        <DynamicPanel Orientation="2" Offset="38" Grow="true" />
+      </MapDisplay>
+    </Node>
+    <Node Id="MillerTideEdmundsOrbit" Code="4" IsCharted="true">
+      <Name Key="MillerTideEdmundsOrbitName" Value="Edmunds' Planet Orbit" />
+      <MapDisplay X="-755" Y="-160">
+        <Icon Id="StatMisc03" Size="3" Tint="234,190,135,255" />
+        <DynamicPanel Orientation="1" Offset="32" Grow="true" />
+      </MapDisplay>
+      <Discover Difficulty="135">
+        <Site Id="MillerTideEdmundsOrbitSiteSilicates">
+          <Name Key="MillerTideEdmundsSilicatesName" Value="Edmunds' Silicate Fragments" />
+          <MapDisplay>
+            <Icon Id="SparseAsteroid03" />
+          </MapDisplay>
+          <Deposit>
+            <Density Min="2" Max="5" />
+            <Richness Min="2" Max="4" />
+            <Size Min="2" Max="5" />
+            <Composition>
+              <ReagentMix Silicon="0.64" Iron="0.22" Copper="0.08" />
+            </Composition>
+          </Deposit>
+          <Survey />
+        </Site>
+      </Discover>
+    </Node>
+    <Node Id="MillerTideAccretionDebris" Code="5" IsCharted="true">
+      <Name Key="MillerTideAccretionDebrisName" Value="Gargantua's Outer Debris" />
+      <MapDisplay X="-630" Y="245">
+        <Icon Id="DenseAsteroid05" Size="3" Tint="211,135,112,255" />
+        <DynamicPanel Orientation="0" Offset="30" Grow="true" />
+      </MapDisplay>
+      <Discover Difficulty="150">
+        <Site Id="MillerTideAccretionDebrisSiteMetals">
+          <Name Key="MillerTideAccretionMetalsName" Value="Heavy-Metal Fragments" />
+          <MapDisplay>
+            <Icon Id="MetallicAsteroid05" />
+          </MapDisplay>
+          <Deposit>
+            <Density Min="2" Max="4" />
+            <Richness Min="1" Max="3" />
+            <Size Min="2" Max="4" />
+            <Composition>
+              <ReagentMix Nickel="0.38" Cobalt="0.24" Uranium="0.08" />
+            </Composition>
+          </Deposit>
+          <Survey />
+        </Site>
+      </Discover>
+    </Node>
+    <Node Id="MillerTideGargantuaWormhole" Code="6" IsCharted="true">
+      <Name Key="MillerTideGargantuaWormholeName" Value="Wormhole - Gargantua Side" />
+      <Connection Id="MillerTideSaturnWormhole" Difficulty="140" DistanceMultiplier="0.25" />
+      <MapDisplay X="120" Y="-165">
+        <Icon Id="EccentricOrbitNode" Size="3" Tint="154,191,236,255" />
+        <DynamicPanel Orientation="2" Offset="32" Grow="true" />
+      </MapDisplay>
+    </Node>
+    <Node Id="MillerTideSaturnWormhole" Code="7" IsCharted="true">
+      <Name Key="MillerTideSaturnWormholeName" Value="Wormhole - Saturn Side" />
+      <Connection Id="MillerTideSaturnRings" Difficulty="160" />
+      <Connection Id="MillerTideCooperApproach" Difficulty="175" />
+      <MapDisplay X="440" Y="-165">
+        <Icon Id="EccentricOrbitNode" Size="3" Tint="154,191,236,255" />
+        <DynamicPanel Orientation="2" Offset="32" Grow="true" />
+      </MapDisplay>
+    </Node>
+    <Node Id="MillerTideSaturnRings" Code="8" IsCharted="true">
+      <Name Key="MillerTideSaturnRingsName" Value="Saturn Ring Survey" />
+      <MapDisplay X="635" Y="30">
+        <Icon Id="StatSaturn" Size="4" />
+        <DynamicPanel Orientation="0" Offset="35" Grow="true" />
+      </MapDisplay>
+      <Discover Difficulty="125">
+        <Site Id="MillerTideSaturnRingsSiteMetals">
+          <Name Key="MillerTideSaturnMetalsName" Value="Saturn Ring Metal Fragments" />
+          <MapDisplay>
+            <Icon Id="SparseAsteroid05" />
+          </MapDisplay>
+          <Deposit>
+            <Density Min="3" Max="6" />
+            <Richness Min="1" Max="3" />
+            <Size Min="2" Max="4" />
+            <Composition>
+              <ReagentMix Iron="0.52" Nickel="0.34" />
+            </Composition>
+          </Deposit>
+          <Survey />
+        </Site>
+      </Discover>
+    </Node>
+    <Node Id="MillerTideCooperApproach" Code="9" IsCharted="true">
+      <Name Key="MillerTideCooperApproachName" Value="Cooper Station Approach" />
+      <MapDisplay X="645" Y="-300">
+        <Icon Id="Satellite" Size="3" />
+        <DynamicPanel Orientation="1" Offset="30" Grow="true" />
+      </MapDisplay>
+      <Discover Difficulty="140">
+        <Site Id="MillerTideCooperApproachSiteSalvage">
+          <Name Key="MillerTideCooperSalvageName" Value="Cooper Approach Salvage" />
+          <MapDisplay>
+            <Icon Id="Debris2" />
+          </MapDisplay>
+          <Deposit>
+            <Density Min="2" Max="4" />
+            <Richness Min="2" Max="4" />
+            <Size Min="2" Max="4" />
+            <Composition>
+              <ReagentMix Copper="0.36" Silicon="0.34" Gold="0.17" />
+            </Composition>
+          </Deposit>
+          <Survey />
+        </Site>
+      </Discover>
+    </Node>
+  </SpaceMap>
+</GameData>

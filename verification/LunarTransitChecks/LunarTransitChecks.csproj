@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+    <GamePath Condition="'$(GamePath)' == ''">$(MSBuildProgramFiles32)\Steam\steamapps\common\Stationeers</GamePath>
+    <Managed>$(GamePath)\rocketstation_Data\Managed</Managed>
+    <Managed Condition="!Exists('$(Managed)\UnityEngine.CoreModule.dll')">$(GamePath)\rocketstation_DedicatedServer_Data\Managed</Managed>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../runtime/TideLunarTransit.cs;../../runtime/TideLunarRoute.cs;../../runtime/TideLunarProjection.cs;../../runtime/TideLunarSite.cs;../../runtime/TideLunarMotion.cs" />
+    <Reference Include="$(Managed)\UnityEngine.CoreModule.dll" />
+  </ItemGroup>
+</Project>

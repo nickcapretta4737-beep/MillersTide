@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GameData>
+  <WeatherEvent Id="MillerTideDawnGale" WindSound="true" ActiveInOrbit="false">
+    <Name Key="MillerTideDawnGaleName" />
+    <CoolDown Min="6" Max="8" />
+    <StartDelay Min="120" Max="120" />
+    <Duration Min="240" Max="240" />
+    <StormEffect Speed="2.6" Size="12">
+      <TextureId Value="0" />
+      <RayMarch Size="0.2" Growth="0.3" Density="0.085" />
+      <Layer1 Power="1" Multiplier="1" />
+      <Layer2 Threshold="0.25" Power="0.75" Multiplier="0.4" MaskMultiplier="1" />
+      <Layer3 Threshold="0.09" Power="0.82" Multiplier="0.15" />
+      <Color1 r="130" g="148" b="155" a="255" />
+      <Color2 r="205" g="220" b="221" a="255" />
+      <MaskColor r="0" g="0" b="0" a="255" />
+      <EmissiveMult Value="0" />
+    </StormEffect>
+    <TemperatureOffset>
+      <Day Value="0" />
+      <Night Value="0" />
+    </TemperatureOffset>
+    <SolarRatio Value="1" />
+    <WindStrength Value="36" />
+    <MovementSpeedMultiplier Value="1" />
+    <DamageMultiplier Value="1" />
+  </WeatherEvent>
+</GameData>

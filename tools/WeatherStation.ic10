@@ -1,0 +1,12 @@
+# Assign a powered outdoor Weather Station to d0.
+# Optional setup before loop, for example s d0 Setting HASH("Wave")
+# Write s d0 Setting 0 once to return to default operation.
+# The housing displays 0 clear, 1 incoming or 2 active.
+# r1 identifies the event. r2 goes negative after it starts.
+loop:
+yield
+l r0 d0 Mode
+l r1 d0 NextWeatherHash
+l r2 d0 NextWeatherEventTime
+s db Setting r0
+j loop

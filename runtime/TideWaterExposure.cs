@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using Assets.Scripts;
+using Assets.Scripts.GridSystem;
+using Assets.Scripts.Networking;
+using Assets.Scripts.Objects;
+using Assets.Scripts.Objects.Structures;
+using Assets.Scripts.Util;
+using Objects.Structures;
+using UnityEngine;
+
+namespace MillersTide;
+
+internal sealed partial class WaveImpact
+{
+    private const double ExposureInterval = 1d;
+    private const float IronSecondsToFail = 24000f;
+    private double _lastExposure = double.NaN;
+    private readonly List<TideRoomWater.Leak> _leaks = new();
+    private readonly List<Structure> _corrosionTargets = new();
+    private readonly TideSeaAccess _seaAccess = new();
+
+    internal void AdvanceWaterExposure(TideSchedule.Frame frame, bool corrosionEnabled)
+    {
+        GridController world = GridController.World;
+        if (!GameManager.RunSimulation || NetworkManager.IsClient || GameManager.GameState != GameState.Running ||
+            WorldManager.CurrentWorldId != TidePlugin.WorldId || world?.RoomController == null)
+            return;
+
+        double elapsed = frame.WorldSeconds - _lastExposure;
+        if (!(elapsed >= 0d) || elapsed > 5d)
+        {
+            _lastExposure = frame.WorldSeconds;
+            return;
+        }
+        if (elapsed < ExposureInterval) return;
+        _lastExposure = frame.WorldSeconds;
+        _leaks.Clear();
+        _corrosionTargets.Clear();
+        _seaAccess.BeginSample();
+        foreach (Thing thing in OcclusionManager.AllThings.Active())
+        {
+            if (thing is not Structure panel || panel is not (Wall or Frame or Door) || !panel)
+                continue;
+            try
+            {
+                if (panel.GridController != world || panel.IsCursor || panel.IsBeingDestroyed ||
+                    panel.DamageState is not { MaxDamage: > 0f, Indestructable: false } damage ||
+                    damage.Total >= damage.MaxDamage || panel.IsBroken || panel.CurrentBuildStateIndex < 0)
+                    continue;
+                double rate = LeakRate(damage);
+                if (!corrosionEnabled && rate <= 0d) continue;
+
+                Vector3 center = panel.CenterPosition;
+                if (center.y > TideSchedule.SeaLevel + (frame.Active ? TideSchedule.HeightForPass(frame.Pass) : 0f) + 2f)
+                    continue;
+                if (panel.CanAirPass)
+                {
+                    if (corrosionEnabled && panel is Frame or Wall && CanAffectStructure(panel) &&
+                        panel.RepairTools?.ToolEntry2?.PrefabName is "ItemIronSheets" or "ItemSteelSheets" &&
+                        panel.RepairTools.IsValid() && ExposedMetal(world, panel, center, frame))
+                        _corrosionTargets.Add(panel);
+                }
+                else if (_roomWater != null && rate > 0d && _leaks.Count < MaximumFloodedCells &&
+                    !TideTerrainShelter.IsTerrainLocked(center))
+                    FindLeak(world, panel, frame, rate * elapsed);
+            }
+            catch (Exception error) { LogImpactTargetFailure(error); }
+        }
+        _roomWater?.PublishLeaks(world, _leaks);
+
+        // Damage can remove a structure from AllThings. Apply after enumeration.
+        foreach (var panel in _corrosionTargets)
+        {
+            try
+            {
+                if (!CanAffectStructure(panel) || !panel.CanAirPass) continue;
+                var damage = panel.DamageState;
+                bool steel = panel.RepairTools.ToolEntry2.PrefabName == "ItemSteelSheets";
+                // Same non-default swatch test used by the native save writer.
+                bool painted = panel.CustomColor?.Normal != null && panel.CustomColor.Normal != panel.PaintableMaterial;
+                float amount = damage.MaxDamage * (float)elapsed / IronSecondsToFail *
+                    (steel ? 0.5f : 1f) * (painted ? 0.25f : 1f);
+                damage.Damage(ChangeDamageType.Increment, amount, DamageUpdateType.Brute);
+            }
+            catch (Exception error) { LogImpactTargetFailure(error); }
+        }
+    }
+
+    internal static double LeakRate(IndestructableDamageState damage)
+    {
+        if (damage == null || !(damage.MaxDamage > 0f)) return 0d;
+        float fraction = damage.Total / damage.MaxDamage;
+        // Litres per second. Fully broken parts use the normal open-breach path.
+        return fraction >= 0.5f && fraction < 1f ? 6d + 48d * (fraction - 0.5f) : 0d;
+    }
+
+    private bool ExposedMetal(GridController world, Structure panel, Vector3 center, TideSchedule.Frame frame)
+    {
+        if (TideTerrainShelter.IsTerrainLocked(center)) return false;
+        if (panel is Frame)
+        {
+            // Some concrete prefabs inherit metal repair tools. Above the
+            // normal tide, only the passing wave could wet this frame.
+            if (IsConcreteFrame(panel) && center.y >= TideSchedule.SeaLevelAt(frame, center.x))
+                return false;
+            var cell = new WorldGrid(center);
+            return world.Get<Structure>(cell) == panel && IsExterior(world, cell) &&
+                InSeawater(panel, cell, center, frame);
+        }
+        if (panel.BlockingGrids == null) return false;
+        foreach (var face in panel.BlockingGrids)
+        {
+            if (!TideFloodEntrances.TryGetSides(face, out var a, out var b) || HasOtherSeal(world, face, panel))
+                continue;
+            var first = new WorldGrid(a);
+            var second = new WorldGrid(b);
+            if (IsExterior(world, first) && InSeawater(panel, first, center, frame) ||
+                IsExterior(world, second) && InSeawater(panel, second, center, frame)) return true;
+        }
+        return false;
+    }
+
+    private static bool IsExterior(GridController world, WorldGrid cell) =>
+        world.RoomController.GetRoom(cell) == null && IsOutdoorBreachSide(cell);
+
+    private static bool HasOtherSeal(GridController world, Grid3 face, Structure panel)
+    {
+        foreach (var other in world.GetFaceStructures(face))
+            if (other != panel && IsIntactSeal(other)) return true;
+        return false;
+    }
+
+    private void FindLeak(GridController world, Structure panel, TideSchedule.Frame frame, double litres)
+    {
+        Span<Vector3> samples = stackalloc Vector3[4];
+        if (panel is Frame)
+        {
+            var core = new WorldGrid(panel.CenterPosition);
+            if (world.Get<Structure>(core) != panel) return;
+            WorldGrid? inside = null, outside = null;
+            foreach (var direction in FrameFaces)
+            {
+                var side = new WorldGrid(core.Value.ToVector3() + direction * 2f);
+                Grid3 face = core.Value.Middle(side.Value);
+                if (HasOtherSeal(world, face, panel) || !world.IsVoxelFaceOpen(core.Value, side.Value, face, samples))
+                    continue;
+                if (RoomController.IsRoomValid(world.RoomController.GetRoom(side))) inside ??= side;
+                else if (outside == null && IsExterior(world, side) && InSeawater(panel, side, face.ToVector3(), frame))
+                    outside = side;
+            }
+            if (inside.HasValue && outside.HasValue)
+                _leaks.Add(new TideRoomWater.Leak(inside.Value, outside.Value, panel.DamageState, litres));
+            return;
+        }
+
+        if (panel.BlockingGrids == null) return;
+        foreach (var face in panel.BlockingGrids)
+        {
+            if (!TideFloodEntrances.TryGetSides(face, out var a, out var b) ||
+                !world.GetFaceStructures(face).Contains(panel) || HasOtherSeal(world, face, panel) ||
+                !world.IsVoxelFaceOpen(a, b, face, samples)) continue;
+            bool roomA = RoomController.IsRoomValid(world.RoomController.GetRoom(a));
+            bool roomB = RoomController.IsRoomValid(world.RoomController.GetRoom(b));
+            var outside = new WorldGrid(roomA ? b : a);
+            if (roomA == roomB || !IsExterior(world, outside) || !InSeawater(panel, outside, face.ToVector3(), frame))
+                continue;
+            _leaks.Add(new TideRoomWater.Leak(new WorldGrid(roomA ? a : b), outside, panel.DamageState, litres));
+            return; // A multi-cell door has one damage state and one flow allowance.
+        }
+    }
+
+    private bool InSeawater(Structure panel, WorldGrid outside, Vector3 point, TideSchedule.Frame frame)
+    {
+        if (point.y < TideSchedule.SeaLevelAt(frame, point.x))
+            return _seaAccess.ReachesSea(panel.GridController, outside.Value, frame) ||
+                TideSeaAccess.WetFromLocalWater(panel.GridController, outside, point.y, needsSupply: !panel.CanAirPass);
+        float behind = frame.Front - frame.Direction * point.x;
+        if (!frame.Active || behind < 0f || behind >= TideSchedule.WaveTailReach ||
+            Math.Abs(point.x) > TideSchedule.HalfReach) return false;
+
+        // Sample the falling side of the same wave profile used for rendering.
+        // The tall front cannot feed a crack after only the low wake remains.
+        var column = TideWaveLook.GetColumn(-frame.Direction * point.z);
+        column.GetPoint(TideWaveLook.HighestRow, out float height, out float depth);
+        for (int i = TideWaveLook.HighestRow + 1; i < TideWaveLook.RowCount; i++)
+        {
+            column.GetPoint(i, out float nextHeight, out float nextDepth);
+            if (behind <= -nextDepth)
+            {
+                float t = (behind + depth) / (depth - nextDepth);
+                float surface = TideSchedule.SeaLevel + TideSchedule.HeightForPass(frame.Pass) *
+                    (height + (nextHeight - height) * t);
+                return point.y < surface && !IsSheltered(panel, point, Vector3.right * -frame.Direction);
+            }
+            height = nextHeight;
+            depth = nextDepth;
+        }
+        return false;
+    }
+}

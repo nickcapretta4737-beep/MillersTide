@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GameData>
+  <!-- Only a confirmed impact creates these nodes. They are absent from all generation tables. -->
+  <OreVein Id="MillerTideImpactCobalt" Type="Cobalt" Weight="0" MaxSize="5" MaxDepth="1" MinDropQuantity="1" MaxDropQuantity="3" MiningTime="2.2">
+    <Direction X="0" Y="-1" Z="1" Value="0.52" /><BranchAttempts Value="3" />
+  </OreVein>
+  <!-- Authored lunar seams supply ordinary coal. Hydrocarbon in dirty ore yields the same item. -->
+  <OreVein Id="MillerTideLunarCoal" Type="Coal" Weight="0" MaxSize="4" MaxDepth="2" MinDropQuantity="3" MaxDropQuantity="5" MiningTime="2.2">
+    <Direction X="0" Y="-1" Z="1" Value="0.52" /><BranchAttempts Value="3" />
+  </OreVein>
+  <DeepMinables Id="MillerTideLunarRegolith">
+    <Quantity Min="10" Max="12" />
+    <Time Min="100" Max="120" />
+    <ReagentMix Iron="0.35" Nickel="0.20" Hydrocarbon="0.20" Silicon="0.15" Uranium="0.10" />
+  </DeepMinables>
+  <ElectronicsPrinterRecipes>
+    <RecipeData>
+      <PrefabName>ItemMillerTideLunarDefenseKit</PrefabName>
+      <Recipe>
+        <Steel>6</Steel>
+        <Copper>2</Copper>
+        <Gold>1</Gold>
+        <Silicon>1</Silicon>
+        <Time>4</Time>
+        <Energy>2400</Energy>
+      </Recipe>
+    </RecipeData>
+  </ElectronicsPrinterRecipes>
+</GameData>

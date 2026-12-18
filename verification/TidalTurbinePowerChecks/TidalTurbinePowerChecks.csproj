@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../runtime/TideTidalHydraulics.cs" />
+    <Compile Include="../../runtime/TideTurbineReading.cs" />
+    <Compile Include="../../runtime/TideTidalTurbinePower.cs" />
+  </ItemGroup>
+</Project>

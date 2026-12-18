@@ -1,0 +1,73 @@
+# Miller's Tide | Stationpedia wave doors
+# d0 outdoor Weather Station (default or Wave filter)
+# d1 optional warning light. Leave empty if unused.
+# Name exterior doors Tide Gate and optional klaxons Wave Horn.
+define GateName HASH("Tide Gate")
+define HornName HASH("Wave Horn")
+define Horn HASH("StructureKlaxon")
+alias clearPolls r8
+
+move clearPolls 0
+loop:
+yield
+bdns d0 fault
+l r7 d0 PrefabHash
+bne r7 HASH("StructureWeatherStation") fault
+l r7 d0 Power
+bne r7 1 fault
+l r7 d0 On
+bne r7 1 fault
+
+# Stationpedia weather readings and housing display
+l r0 d0 Mode
+l r1 d0 NextWeatherHash
+l r2 d0 NextWeatherEventTime
+l r7 d0 Time
+bltz r7 fault
+s db Setting r0
+l r6 d0 Output
+
+# Local wave warning
+seq r3 r1 HASH("Wave")
+sgtz r4 r0
+and r3 r3 r4
+
+# Time tracks the wave even during rain or a gale. It stays 0 in the wake.
+sle r4 r7 30
+or r3 r3 r4
+bnez r3 hold
+# A Wave hash without a matching Mode is not a safe reading.
+beq r1 HASH("Wave") hold
+
+# Both signals must stay clear for three polls before reopening.
+add clearPolls clearPolls 1
+min clearPolls clearPolls 3
+seq r5 clearPolls 3
+j send
+
+fault:
+# Close the gates and flag an unavailable station.
+s db Setting -1
+move r3 0
+move r6 0
+
+hold:
+move clearPolls 0
+move r5 0
+
+send:
+sbn HASH("StructureAirlock") GateName Open r5
+sbn HASH("StructureAirlockWide") GateName Open r5
+sbn HASH("StructureBlastDoor") GateName Open r5
+sbn HASH("StructureAirlockGate") GateName Open r5
+sbn HASH("StructureMediumHangerDoor") GateName Open r5
+sbn HASH("StructureLargeHangerDoor") GateName Open r5
+sbn Horn HornName SoundAlert Sound.Alarm1
+sbn Horn HornName On r6
+
+bdns d1 loop
+bdnvs d1 On loop
+l r7 d1 PrefabHash
+beq r7 HASH("StructureWeatherStation") loop
+s d1 On r3
+j loop

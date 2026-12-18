@@ -1,0 +1,84 @@
+# d0 outdoor Weather Station, d1 optional light
+define Small HASH("StructureAirlockGate")
+define Gate HASH("Tide Gate")
+define Horn HASH("StructureKlaxon")
+define Siren HASH("Wave Horn")
+move r8 0
+
+loop:
+yield
+move r3 0
+move r5 0
+move r6 0
+move r9 -1
+bdns d0 hold
+l r7 d0 PrefabHash
+bne r7 HASH("StructureWeatherStation") hold
+l r7 d0 Power
+bne r7 1 hold
+l r7 d0 On
+bne r7 1 hold
+
+l r0 d0 Mode
+l r1 d0 NextWeatherHash
+l r2 d0 NextWeatherEventTime
+l r7 d0 Time
+bltz r7 hold
+l r6 d0 Output
+move r9 r0
+seq r3 r1 HASH("Wave")
+sgtz r4 r0
+and r3 r3 r4
+sle r4 r7 30
+or r3 r3 r4
+bnez r3 hold
+beq r1 HASH("Wave") hold
+add r8 r8 1
+min r8 r8 3
+seq r5 r8 3
+j send
+
+hold:
+move r8 0
+send:
+sbn Small Gate On 1
+sbn Small Gate Open r5
+sbn HASH("StructureAirlock") Gate Open r5
+sbn HASH("StructureAirlockWide") Gate Open r5
+sbn HASH("StructureBlastDoor") Gate Open r5
+sbn HASH("StructureMediumHangerDoor") Gate Open r5
+sbn HASH("StructureLargeHangerDoor") Gate Open r5
+sbn Horn Siren SoundAlert Sound.Alarm1
+sbn Horn Siren On r6
+bdns d1 check
+bdnvs d1 On check
+l r7 d1 PrefabHash
+beq r7 HASH("StructureWeatherStation") check
+s d1 On r3
+
+check:
+bltz r9 show
+move r9 -2
+lb r10 Small PrefabHash Sum
+beqz r10 show
+move r9 -3
+lbn r10 Small Gate PrefabHash Sum
+beqz r10 show
+move r9 -4
+lbn r10 Small Gate Power Minimum
+bne r10 1 show
+move r9 -5
+beqz r5 closed
+lbn r10 Small Gate Open Minimum
+bne r10 1 show
+j ok
+closed:
+lbn r10 Small Gate Open Maximum
+bnez r10 show
+move r9 -6
+beqz r0 show
+ok:
+move r9 r0
+show:
+s db Setting r9
+j loop

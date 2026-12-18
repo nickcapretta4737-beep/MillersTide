@@ -1,0 +1,42 @@
+define Sensor HASH("StructureWeatherStation")
+define SensorName HASH("Tide Sensor")
+define GateName HASH("Tide Gate")
+define HornName HASH("Wave Horn")
+define Klaxon HASH("StructureKlaxon")
+
+loop:
+yield
+move r0 0
+move r1 0
+move r2 2
+lbn r3 Sensor SensorName Power Maximum
+bne r3 1 send
+lbn r3 Sensor SensorName On Maximum
+bne r3 1 send
+lbn r1 Sensor SensorName Output Maximum
+lbn r3 Sensor SensorName Time Maximum
+bltz r3 send
+
+lbn r3 Sensor SensorName Mode Maximum
+beqz r3 clear
+lbn r3 Sensor SensorName NextWeatherHash Maximum
+move r2 1
+beq r3 HASH("Wave") send
+move r2 3
+beq r3 HASH("MillerTideDawnGale") send
+
+clear:
+move r0 1
+move r2 0
+
+send:
+sbn HASH("StructureAirlock") GateName Open r0
+sbn HASH("StructureAirlockWide") GateName Open r0
+sbn HASH("StructureBlastDoor") GateName Open r0
+sbn HASH("StructureAirlockGate") GateName Open r0
+sbn HASH("StructureMediumHangerDoor") GateName Open r0
+sbn HASH("StructureLargeHangerDoor") GateName Open r0
+sbn Klaxon HornName SoundAlert Sound.Alarm1
+sbn Klaxon HornName On r1
+s db Setting r2
+j loop

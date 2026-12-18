@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GameData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <!-- All distributions and vein definitions in this file belong to MillerTide. The game's drop roll excludes MaxDropQuantity. -->
+  <OreVein Id="MillerTideShoreIron" Type="Iron" Weight="71" MaxSize="48" MaxDepth="7" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <SeekSurface Attempts="28" /><Direction X="0" Y="-1" Z="0" Value="0.64" /><BranchAttempts Value="7" />
+  </OreVein>
+  <OreVein Id="MillerTideShoreCopper" Type="Copper" Weight="54" MaxSize="39" MaxDepth="7" MinDropQuantity="3" MaxDropQuantity="5" MiningTime="1">
+    <SeekSurface Attempts="28" /><Direction X="1" Y="-1" Z="0" Value="0.52" /><BranchAttempts Value="6" />
+  </OreVein>
+  <OreVein Id="MillerTideShoreSilicon" Type="Silicon" Weight="57" MaxSize="44" MaxDepth="8" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1">
+    <SeekSurface Attempts="28" /><Direction X="0" Y="0" Z="1" Value="0.6" /><BranchAttempts Value="7" />
+  </OreVein>
+  <OreVein Id="MillerTideShoreGold" Type="Gold" Weight="22" MaxSize="26" MaxDepth="7" MinDropQuantity="2" MaxDropQuantity="4" MiningTime="1.4">
+    <SeekSurface Attempts="28" /><Direction X="0" Y="-1" Z="1" Value="0.5" /><BranchAttempts Value="5" />
+  </OreVein>
+  <OreVein Id="MillerTideShoreNickel" Type="Nickel" Weight="21" MaxSize="34" MaxDepth="8" MinDropQuantity="5" MaxDropQuantity="10" MiningTime="1.2">
+    <SeekSurface Attempts="28" /><Direction X="1" Y="-1" Z="0" Value="0.55" /><BranchAttempts Value="6" />
+  </OreVein>
+  <OreVein Id="MillerTideShoreLead" Type="Lead" Weight="16" MaxSize="31" MaxDepth="8" MinDropQuantity="5" MaxDropQuantity="10" MiningTime="1.3">
+    <SeekSurface Attempts="28" /><Direction X="1" Y="-1" Z="0" Value="0.51" /><BranchAttempts Value="5" />
+  </OreVein>
+  <OreVein Id="MillerTideShoreSilver" Type="Silver" Weight="14" MaxSize="29" MaxDepth="8" MinDropQuantity="5" MaxDropQuantity="10" MiningTime="1.3">
+    <SeekSurface Attempts="28" /><Direction X="0" Y="-1" Z="1" Value="0.5" /><BranchAttempts Value="5" />
+  </OreVein>
+
+  <OreVein Id="MillerTideShelfIron" Type="Iron" Weight="68" MaxSize="78" MaxDepth="16" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1.7">
+    <Direction X="1" Y="0" Z="1" Value="0.57" /><BranchAttempts Value="9" />
+  </OreVein>
+  <OreVein Id="MillerTideShelfCopper" Type="Copper" Weight="52" MaxSize="64" MaxDepth="14" MinDropQuantity="3" MaxDropQuantity="5" MiningTime="1.9">
+    <Direction X="1" Y="0" Z="0" Value="0.55" /><BranchAttempts Value="8" />
+  </OreVein>
+  <OreVein Id="MillerTideShelfSilicon" Type="Silicon" Weight="47" MaxSize="58" MaxDepth="13" MinDropQuantity="3" MaxDropQuantity="6" MiningTime="1.9">
+    <Direction X="0" Y="0" Z="1" Value="0.6" /><BranchAttempts Value="8" />
+  </OreVein>
+  <OreVein Id="MillerTideShelfGold" Type="Gold" Weight="26" MaxSize="46" MaxDepth="14" MinDropQuantity="2" MaxDropQuantity="4" MiningTime="2.3">
+    <Direction X="1" Y="-1" Z="1" Value="0.6" /><BranchAttempts Value="7" />
+  </OreVein>
+  <OreVein Id="MillerTideShelfUranium" Type="Uranium" Weight="7" MaxSize="33" MaxDepth="15" MinDropQuantity="2" MaxDropQuantity="3" MiningTime="3.1">
+    <Direction X="0" Y="-1" Z="1" Value="0.52" /><BranchAttempts Value="6" />
+  </OreVein>
+
+  <!-- Saves and multiplayer joins resolve vein types by ID. Stone has no ore draw call.
+       Resolve old shelf cobalt as gold, retain other legacy ores and never generate these IDs. -->
+  <OreVein Id="MillerTideShoreCoal" Type="Coal" Weight="0" MaxSize="35" MaxDepth="6" MinDropQuantity="9" MaxDropQuantity="15" MiningTime="1">
+    <SeekSurface Attempts="28" /><Direction X="1" Y="0" Z="1" Value="0.63" /><BranchAttempts Value="5" />
+  </OreVein>
+  <OreVein Id="MillerTideShoreWater" Type="Ice" Weight="0" MaxSize="31" MaxDepth="6" MinDropQuantity="10" MaxDropQuantity="16" MiningTime="1">
+    <SeekSurface Attempts="28" /><Direction X="1" Y="0" Z="1" Value="0.66" /><BranchAttempts Value="6" />
+  </OreVein>
+  <OreVein Id="MillerTideShoreOxite" Type="Oxite" Weight="0" MaxSize="29" MaxDepth="7" MinDropQuantity="8" MaxDropQuantity="13" MiningTime="1.1">
+    <SeekSurface Attempts="28" /><Direction X="1" Y="-1" Z="1" Value="0.55" /><BranchAttempts Value="5" />
+  </OreVein>
+  <OreVein Id="MillerTideShoreVolatiles" Type="Volatiles" Weight="0" MaxSize="29" MaxDepth="7" MinDropQuantity="8" MaxDropQuantity="14" MiningTime="1.2">
+    <SeekSurface Attempts="28" /><Direction X="0" Y="-1" Z="1" Value="0.58" /><BranchAttempts Value="5" />
+  </OreVein>
+  <OreVein Id="MillerTideShoreNitrice" Type="Nitrice" Weight="0" MaxSize="25" MaxDepth="7" MinDropQuantity="7" MaxDropQuantity="11" MiningTime="1.1">
+    <SeekSurface Attempts="28" /><Direction X="1" Y="0" Z="1" Value="0.56" /><BranchAttempts Value="4" />
+  </OreVein>
+  <OreVein Id="MillerTideShelfCoal" Type="Coal" Weight="0" MaxSize="62" MaxDepth="14" MinDropQuantity="10" MaxDropQuantity="17" MiningTime="1.8">
+    <Direction X="1" Y="0" Z="0" Value="0.7" /><BranchAttempts Value="8" />
+  </OreVein>
+  <OreVein Id="MillerTideShelfCobalt" Type="Gold" Weight="0" MaxSize="46" MaxDepth="14" MinDropQuantity="2" MaxDropQuantity="4" MiningTime="2.3">
+    <Direction X="1" Y="-1" Z="1" Value="0.6" /><BranchAttempts Value="7" />
+  </OreVein>
+
+  <Minables Id="MillerTideShoreDeposits" OreDensity="1.1">
+    <OreVein Id="MillerTideShoreIron" />
+    <OreVein Id="MillerTideShoreCopper" />
+    <OreVein Id="MillerTideShoreSilicon" />
+    <OreVein Id="MillerTideShoreGold" />
+    <OreVein Id="MillerTideShoreNickel" />
+    <OreVein Id="MillerTideShoreLead" />
+    <OreVein Id="MillerTideShoreSilver" />
+  </Minables>
+  <Minables Id="MillerTideShelfDeposits" OreDensity="0.9">
+    <OreVein Id="MillerTideShelfIron" />
+    <OreVein Id="MillerTideShelfCopper" />
+    <OreVein Id="MillerTideShelfSilicon" />
+    <OreVein Id="MillerTideShelfGold" />
+    <OreVein Id="MillerTideShelfUranium" />
+  </Minables>
+
+  <!-- Planetary Dirty Ore. The cartridge and miner share these regional profiles.
+       Keep cobalt in all four basins and limit the other metals to regional deposits. -->
+  <DeepMinables Id="MillerTideIronBeds">
+    <Quantity Min="10" Max="12" />
+    <Time Min="100" Max="120" />
+    <ReagentMix Iron="0.55" Silicon="0.25" Copper="0.15" Cobalt="0.05" />
+  </DeepMinables>
+  <DeepMinables Id="MillerTideSulphideBeds">
+    <Quantity Min="10" Max="12" />
+    <Time Min="100" Max="120" />
+    <ReagentMix Copper="0.55" Nickel="0.35" Cobalt="0.10" />
+  </DeepMinables>
+  <DeepMinables Id="MillerTideDenseBeds">
+    <Quantity Min="10" Max="12" />
+    <Time Min="100" Max="120" />
+    <ReagentMix Lead="0.40" Silver="0.25" Gold="0.16" Uranium="0.04" Cobalt="0.15" />
+  </DeepMinables>
+  <DeepMinables Id="MillerTideCobaltBeds">
+    <Quantity Min="10" Max="12" />
+    <Time Min="100" Max="120" />
+    <ReagentMix Cobalt="0.60" Nickel="0.40" />
+  </DeepMinables>
+</GameData>

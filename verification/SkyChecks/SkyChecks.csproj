@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../runtime/TideSkyClouds.cs;../../runtime/TideDayCycle.cs;../../runtime/TideCloudRim.cs" />
+    <Compile Include="../../runtime/TideCloudShadows.cs" />
+    <Compile Include="../../runtime/TideSpaceWeather.cs" />
+    <Compile Include="../../runtime/TideSchedule.cs;../../runtime/SolarTides.cs" />
+    <Compile Include="../../runtime/TideNightSky.cs;../../runtime/TideMoon.cs;../../runtime/TideOceanReflection.cs" />
+    <Compile Include="../../runtime/TideLunarProjection.cs" />
+    <Compile Include="../../runtime/TideWaveDepth.cs" />
+    <None Include="../../Mod/GameData/Worlds/MillerTide/Textures/MidnightSky.png;../../Mod/GameData/Worlds/MillerTide/Textures/TideMoon.png"
+          Link="GameData/Worlds/MillerTide/Textures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Mod/GameData/Worlds/MillerTide/Textures/SkyClouds.png"
+          Link="GameData/Worlds/MillerTide/Textures/SkyClouds.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Mod/GameData/Worlds/MillerTide/Textures/SkyCirrus.png"
+          Link="GameData/Worlds/MillerTide/Textures/SkyCirrus.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
