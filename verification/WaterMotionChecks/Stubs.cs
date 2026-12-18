@@ -24,6 +24,7 @@ namespace UnityEngine
         public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x-b.x, a.y-b.y, a.z-b.z);
         public static Vector3 operator *(Vector3 a, float n) => new(a.x*n, a.y*n, a.z*n);
         public static Vector3 operator *(float n, Vector3 a) => a * n;
+        public static float Dot(Vector3 a, Vector3 b) => a.x*b.x + a.y*b.y + a.z*b.z;
         public static Vector3 ClampMagnitude(Vector3 v, float max) => v.magnitude > max ? v * (max / v.magnitude) : v;
     }
     public record struct Bounds(Vector3 center, Vector3 size)
@@ -36,11 +37,11 @@ namespace UnityEngine
     public class Rigidbody : Component
     {
         public Vector3 position, velocity, Acceleration;
-        public bool isKinematic, useGravity = true;
+        public bool isKinematic, useGravity = true, detectCollisions = true;
         public void AddForce(Vector3 force, ForceMode mode) => Acceleration += force;
     }
     public static class Physics { public static Vector3 gravity = new(0, -9.81f, 0); }
-    public static class Time { public const float fixedDeltaTime = .02f; }
+    public static class Time { public const float fixedDeltaTime = .02f; public static float time; }
     public static class Cursor { public static bool visible; }
     public static class Mathf
     {
@@ -58,9 +59,11 @@ namespace Assets.Scripts
     public enum GameState { Running, Paused }
     public static class GameManager
     {
+        private static void FixedUpdate() { }
         public static GameState GameState = GameState.Running;
         public static bool IsBatchMode;
         public static int FixedUpdateFrame;
+        public static float GameTickSpeedSeconds = .5f;
     }
     public static class WorldManager
     {
@@ -166,6 +169,17 @@ namespace Assets.Scripts.Objects
     {
         public bool AtmosControl = true;
         public void PhysicsUpdate() { }
+        private void ApplyLiquidFlowForce() { }
+    }
+    public class Item : DynamicThing
+    {
+        public bool HasAuthority = true, IsCursor, IsBeingDestroyed, IsForceKinematic, Joint, IsBeingDragged, OnConveyor;
+        public object ParentSlot;
+        public GridController GridController = GridController.World;
+        public WorldGrid WorldGrid;
+        public Vector3 CenterPosition;
+        public Rigidbody ActiveRigidbody = new();
+        public Atmospherics.Atmosphere WorldAtmosphere = new();
     }
 }
 namespace Assets.Scripts.Objects.Entities
@@ -191,9 +205,11 @@ namespace Assets.Scripts.Objects.Entities
 namespace MillersTide
 {
     public static class TidePlugin { public const string ModId = "test", WorldId = "MillerTide"; }
+    public static class TideThrowImpact { public static float DragScale(Human player) => 1f; }
     public static class TidePlayerWaveMotion
     {
-        public static bool Advance(MovementController m) => false;
+        public static bool CarriedByCrest(Human player) => false;
+        public static void AfterPhysics() { }
         public static void OnContact() { }
     }
     public static class TideGaleJetpack { public static void Apply(MovementController m) { } }
@@ -216,7 +232,11 @@ namespace HarmonyLib
     public class Harmony
     {
         public Harmony(string id) { }
-        public void Patch(MethodInfo method, HarmonyMethod postfix = null, HarmonyMethod transpiler = null) { }
+        public static bool ItemFlowHooked;
+        public void Patch(MethodInfo method, HarmonyMethod prefix = null, HarmonyMethod postfix = null, HarmonyMethod transpiler = null)
+        {
+            if (method.Name == "ApplyLiquidFlowForce" && prefix != null) ItemFlowHooked = true;
+        }
         public void UnpatchSelf() { }
     }
     public class HarmonyMethod { public HarmonyMethod(Type type, string name) { } }

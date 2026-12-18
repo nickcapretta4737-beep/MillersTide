@@ -20,9 +20,11 @@ internal sealed class TideWaterMotion : IDisposable
     private const float SurfaceInset = 0.02f;
     private const float ImmersionRate = 5f;
     private const float GroundSpeedLoss = 0.56f;
-    private const float MaximumSwimSpeed = 1.8f;
+    internal const float MaximumSwimSpeed = 1.8f;
     private const float VerticalSwimAcceleration = 9f;
     private const float MaximumBuoyancy = 1.30f;
+    private const float FloodExitSeconds = 1f;
+    private const float LiftBlendSeconds = .3f;
     private const float FlowDepth = 1.8f;
     private const float RemoteFootClearance = 0.10f;
     private readonly Harmony patches = new(TidePlugin.ModId + ".watermotion");
@@ -34,10 +36,11 @@ internal sealed class TideWaterMotion : IDisposable
     internal TideWaterMotion(Func<Vector3, TideSwimSurf.Sample> surfSampler)
     {
         var physics = AccessTools.DeclaredMethod(typeof(MovementController), nameof(MovementController.PhysicsUpdate), Type.EmptyTypes);
+        var finishPhysics = AccessTools.DeclaredMethod(typeof(GameManager), "FixedUpdate", Type.EmptyTypes);
         var movement = AccessTools.DeclaredMethod(typeof(MovementController), "MovementHandler", Type.EmptyTypes);
         var groundContact = AccessTools.PropertyGetter(typeof(MovementController), "NearGround");
         var grounded = AccessTools.PropertyGetter(typeof(MovementController), "IsGround");
-        if (physics == null || movement == null || groundContact == null || grounded == null)
+        if (physics == null || finishPhysics == null || movement == null || groundContact == null || grounded == null)
             throw new MissingMethodException("Stationeers' player movement methods could not be found.");
 
         try
@@ -45,10 +48,14 @@ internal sealed class TideWaterMotion : IDisposable
             nearGround = (Func<MovementController, bool>)groundContact.CreateDelegate(typeof(Func<MovementController, bool>));
             onGround = (Func<MovementController, bool>)grounded.CreateDelegate(typeof(Func<MovementController, bool>));
             patches.Patch(physics, postfix: new HarmonyMethod(typeof(TideWaterMotion), nameof(ApplyWaterMotion)));
+            patches.Patch(finishPhysics, postfix: new HarmonyMethod(typeof(TidePlayerWaveMotion), nameof(TidePlayerWaveMotion.AfterPhysics)));
             patches.Patch(movement, transpiler: new HarmonyMethod(typeof(TideWaterMotion), nameof(UseWadingSpeed)));
             var dynamicPhysics = AccessTools.DeclaredMethod(typeof(DynamicThing), nameof(DynamicThing.PhysicsUpdate), Type.EmptyTypes);
             if (dynamicPhysics != null)
                 patches.Patch(dynamicPhysics, transpiler: new HarmonyMethod(typeof(TideWaterMotion), nameof(FilterFloodAir)));
+            var itemFlow = AccessTools.DeclaredMethod(typeof(DynamicThing), "ApplyLiquidFlowForce", Type.EmptyTypes);
+            if (itemFlow != null)
+                patches.Patch(itemFlow, prefix: new HarmonyMethod(typeof(TideDrainMotion), nameof(TideDrainMotion.UseNativeFlow)));
             var contacts = AccessTools.DeclaredMethod(typeof(MovementController), "AddContacts", new[] { typeof(Collision) });
             if (contacts != null)
                 patches.Patch(contacts, postfix: new HarmonyMethod(typeof(TidePlayerWaveMotion), nameof(TidePlayerWaveMotion.OnContact)));
@@ -87,7 +94,7 @@ internal sealed class TideWaterMotion : IDisposable
         if (!enabled || thing is not Human player || !player || !player.MovementController)
             return enabled;
         MovementController movement = player.MovementController;
-        return !CanApply(player, movement, movement.controllingBody) || !GetWaterState(player).SwimmingInFlood;
+        return !CanApply(player, movement, movement.controllingBody) || !GetWaterState(player).BlockFloodAir;
     }
 
     private static IEnumerable<CodeInstruction> UseWadingSpeed(IEnumerable<CodeInstruction> instructions)
@@ -115,7 +122,7 @@ internal sealed class TideWaterMotion : IDisposable
 
     private static void ApplyWaterMotion(MovementController __instance)
     {
-        if (TidePlayerWaveMotion.Advance(__instance))
+        if (TidePlayerWaveMotion.CarriedByCrest(__instance.parentEntity))
             return;
         TideGaleJetpack.Apply(__instance);
         Human player = __instance.parentEntity;
@@ -130,13 +137,15 @@ internal sealed class TideWaterMotion : IDisposable
 
         float grip = SmoothImmersion(immersed);
         float swimming = SwimAmount(immersed);
-        float waveGrip = SmoothImmersion((immersed - 0.18f) / 0.57f) * water.SurfaceCoupling;
-        bool localWater = !water.Ocean;
+        float oceanLift = !water.Ocean ? 0f : water.Crossing
+            ? SmoothImmersion(1f - water.ExitRemaining / LiftBlendSeconds) : 1f;
         float gravity = -Physics.gravity.y;
         // The movement controller also applies the room gravity correction
         // near the floor while DynamicThing.Room catches up with the grid.
-        if (player.Room != null ? player.AddExtraGravity : localWater && nearGround(__instance))
+        if (player.Room != null && player.AddExtraGravity)
             gravity -= WorldManager.EarthGravityOffset.y;
+        else if (player.Room == null && oceanLift < 1f && nearGround(__instance))
+            gravity -= WorldManager.EarthGravityOffset.y * (1f - oceanLift);
 
         Vector3 velocity = body.velocity;
         Vector3 desiredSwim = Vector3.zero;
@@ -153,26 +162,46 @@ internal sealed class TideWaterMotion : IDisposable
             float ascend = Mathf.Clamp01(Mathf.Abs(KeyManager.GetAscend()));
             float descend = Mathf.Clamp01(Mathf.Abs(KeyManager.GetDescend()));
             // The native motor already handles a jump or step off the floor.
-            if (localWater && (onGround(__instance) || __instance.IsSteppingUp))
+            if ((!water.Ocean || water.Crossing) && (onGround(__instance) || __instance.IsSteppingUp))
                 ascend = 0f;
             verticalStroke = (ascend - descend) * VerticalSwimAcceleration * swimming;
         }
 
         var planarVelocity = new Vector3(velocity.x, 0f, velocity.z);
-        Vector3 targetVelocity = desiredSwim + waveGrip * water.Surf.Current;
-        if (water.Ocean)
-            targetVelocity += water.Current * swimming;
-        Vector3 acceleration = (targetVelocity - planarVelocity) * (4.6f * grip);
-        float surfaceVelocity = waveGrip * water.Surf.VerticalSpeed;
-        if (water.Ocean)
-            surfaceVelocity += water.Updraft * swimming;
-        // Only the open ocean gets extra lift. A doorway or broken wall
-        // can remove native room membership while a base is still flooded.
-        float buoyancy = localWater ? 1f : MaximumBuoyancy;
+        Vector3 drift = SwimDrift(water, oceanLift);
+        Vector3 targetVelocity = desiredSwim + drift;
+        Vector3 acceleration = (targetVelocity - planarVelocity) * (4.6f * grip * TideThrowImpact.DragScale(player));
+        // Crossing a flooded sill must not add an upward current on top of a
+        // pressure transient. Keep the horizontal current and swim strokes.
+        float surfaceVelocity = drift.y;
+        float buoyancy = 1f + (MaximumBuoyancy - 1f) * oceanLift;
         acceleration.y = Mathf.Max(0f, gravity) * buoyancy * grip + verticalStroke -
             (velocity.y - surfaceVelocity) * (2.6f * grip);
         // Native DynamicThing buoyancy excludes entities. Only this owner applies the player force.
         body.AddForce(acceleration, ForceMode.Acceleration);
+    }
+
+    internal static Vector3 SwimDrift(Human player)
+    {
+        if (!IsMillerRunning() || !CanSwim(player)) return default;
+        var water = GetWaterState(player);
+        return SwimDrift(water, !water.Ocean ? 0f : water.Crossing
+            ? SmoothImmersion(1f - water.ExitRemaining / LiftBlendSeconds) : 1f);
+    }
+
+    private static Vector3 SwimDrift(ImmersionSample water, float oceanLift)
+    {
+        float swimming = SwimAmount(water.Immersion);
+        float waveGrip = SmoothImmersion((water.Immersion - .18f) / .57f) * water.SurfaceCoupling;
+        if (water.Ocean)
+        {
+            var sea = waveGrip * water.Surf.Current + water.Current * swimming;
+            sea.y = oceanLift * (waveGrip * water.Surf.VerticalSpeed + water.Updraft * swimming);
+            return sea;
+        }
+        var drift = water.Drain * .6f;
+        drift.y = Mathf.Max(-1.35f, drift.y);
+        return drift;
     }
 
     private static bool CanApply(Human player, MovementController movement, Rigidbody body) =>
@@ -188,33 +217,38 @@ internal sealed class TideWaterMotion : IDisposable
     private static bool CanSwim(Human player) => player && player.State == EntityState.Alive &&
         !player.IsBeingDestroyed && player.ParentSlot == null && !player.Joint && !player.IsBeingDragged;
 
-    internal static float SwimPoseWeight(Human player)
+    internal readonly record struct PoseSample(float Depth, bool Grounded)
+    {
+        internal float Swim => Grounded ? 0f : SwimAmount(Depth);
+        internal float Wade => Grounded ? SmoothImmersion((Depth - .01f) / .34f) : 0f;
+    }
+
+    internal static PoseSample ReadPose(Human player)
     {
         if (!IsMillerRunning() || !CanSwim(player))
-            return 0f;
+            return default;
 
         if (player.HasAuthority)
         {
             MovementController movement = player.MovementController;
-            if (!IsFreeSwimmer(player, movement) || onGround == null || onGround(movement))
-                return 0f;
-            return SwimAmount(GetWaterState(player).Immersion);
+            if (!IsFreeSwimmer(player, movement) || onGround == null)
+                return default;
+            return new(GetWaterState(player).Measured, onGround(movement) || movement.IsSteppingUp);
         }
 
         // Remote characters play replicated movement modes without updating their local ground-contact cache.
         Animator animator = player.Animator;
         if (!animator || animator.GetInteger(MovementController.ControlModeHash) != (int)MovementController.Mode.Animation)
-            return 0f;
+            return default;
         ImmersionSample water = GetWaterState(player);
-        float weight = SwimAmount(water.Immersion);
-        if (weight <= 0f)
-            return 0f;
+        if (water.Measured <= .01f)
+            return default;
         if (water.FootProbeFrame != water.Frame)
         {
             water.FootProbeFrame = water.Frame;
             water.FeetSupported = player.IsGrounded(player.AllButPlayerImmune, RemoteFootClearance);
         }
-        return water.FeetSupported ? 0f : weight;
+        return new(water.Measured, water.FeetSupported);
     }
 
     internal static bool IsInWater(Human player, Vector3 point) =>
@@ -261,14 +295,25 @@ internal sealed class TideWaterMotion : IDisposable
 
         Room previousRoom = sample.Room;
         float measured = MeasureImmersion(player, sample, out sample.Surf, out sample.SurfaceCoupling);
-        // Catch the knee-deep leading edge before displaced air can launch a
-        // wading player. Keep the guard through surface bobbing and release it
-        // when only the feet remain wet, independent of the eased swim pose.
-        sample.SwimmingInFlood = !sample.Ocean && measured >= 0.25f;
+        // Replicas may render only once in several physics ticks. The force
+        // ramp restarts after a gap, but the visual rig has its own blend clock.
+        sample.Measured = measured;
+        bool continuous = frame == sample.Frame + 1;
+        sample.UpdateFloodExit(player.WorldGrid.Value, measured, continuous);
+        sample.Drain = default;
+        if (!sample.Ocean && measured > 0f && sample.Probe is Grid3 center)
+        {
+            sample.Drain = TideDrainMotion.At(center, player.CenterPosition);
+            var feet = player.WorldGrid;
+            if (sample.Drain.sqrMagnitude == 0f && feet.Value.y < center.y &&
+                feet.Value.x == center.x && feet.Value.z == center.z &&
+                ReferenceEquals(sample.Room, GridController.World.RoomController.GetRoom(feet)))
+                sample.Drain = TideDrainMotion.At(feet.Value, player.CenterPosition);
+        }
         // Ease entry, but drop any excess lift immediately when a room drains.
         // A player crossing an airlock cannot bring the outside water level in.
-        float previous = frame == sample.Frame + 1 && ReferenceEquals(previousRoom, sample.Room)
-            ? sample.Immersion : 0f;
+        float previous = continuous && ReferenceEquals(previousRoom, sample.Room) ? sample.Immersion :
+            sample.Crossing && sample.Ocean ? Mathf.Min(sample.Immersion, measured) : 0f;
         sample.Immersion = measured <= 0f || (!sample.Ocean && measured < previous)
             ? measured : Mathf.MoveTowards(previous, measured, ImmersionRate * Time.fixedDeltaTime);
         sample.Frame = frame;
@@ -279,6 +324,7 @@ internal sealed class TideWaterMotion : IDisposable
     {
         sample.Ocean = false;
         sample.Room = null;
+        sample.Probe = null;
         surf = default;
         surfaceCoupling = 0f;
         GridController world = GridController.World;
@@ -297,6 +343,7 @@ internal sealed class TideWaterMotion : IDisposable
         if (Cell.IsInCrewModule(centerGrid, out var cabin) && !cabin.IsOpen)
             return 0f;
 
+        sample.Probe = centerGrid.Value;
         sample.Room = OccupiedRoom(rooms, player, centerGrid);
         float nativeBottom = bottom;
         var atmospheres = AtmosphericsController.World;
@@ -377,6 +424,7 @@ internal sealed class TideWaterMotion : IDisposable
         nearGround = null;
         onGround = null;
         sampleSurf = null;
+        TideDrainMotion.Clear();
         samples = new();
     }
 
@@ -385,12 +433,49 @@ internal sealed class TideWaterMotion : IDisposable
         internal int Frame = int.MinValue;
         internal int FootProbeFrame = int.MinValue;
         internal bool FeetSupported;
-        internal float Immersion;
+        internal float Immersion, Measured;
         internal TideSwimSurf.Sample Surf;
         internal float SurfaceCoupling;
-        internal bool Ocean, SwimmingInFlood;
+        internal bool Ocean, BlockFloodAir, Crossing;
+        internal float ExitRemaining;
+        internal Grid3? Probe;
+        private Grid3 floodedCell, floodedFeet;
+        private bool floodedRoom;
         internal Room Room;
-        internal Vector3 Current;
+        internal Vector3 Current, Drain;
         internal float Updraft;
+
+        // The player and collider grids can cross a door on different ticks.
+        // Remember the last knee-deep native flood, without carrying its water
+        // into a dry cell or delaying air recovery when a room drains in place.
+        internal void UpdateFloodExit(Grid3 feet, float measured, bool continuous)
+        {
+            if (!continuous || !Probe.HasValue)
+            {
+                ExitRemaining = 0f;
+                Crossing = false;
+            }
+            bool flooded = !Ocean && measured >= .25f;
+            if (flooded)
+            {
+                floodedCell = Probe.Value;
+                floodedFeet = feet;
+                floodedRoom = Room != null;
+                ExitRemaining = FloodExitSeconds;
+                Crossing = false;
+            }
+            else if (ExitRemaining > 0f)
+            {
+                ExitRemaining = Mathf.Max(0f, ExitRemaining - Time.fixedDeltaTime);
+                Grid3 center = Probe.Value;
+                // Allow an adjacent two-metre cell, including a diagonal.
+                if ((center.ToVector3() - floodedCell.ToVector3()).sqrMagnitude > 9f)
+                    ExitRemaining = 0f;
+                Crossing = ExitRemaining > 0f && (Crossing || (floodedRoom && Room == null) ||
+                    center.x != floodedCell.x || center.z != floodedCell.z ||
+                    feet.x != floodedFeet.x || feet.z != floodedFeet.z);
+            }
+            BlockFloodAir = flooded || Crossing;
+        }
     }
 }

@@ -11,66 +11,72 @@ static void Check(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 
+static void SpendRemaining(TideRodStormBudget storm, long grid, int count)
+{
+    for (int i = 0; i < count; i++)
+        Check(storm.TrySpend(grid), $"Grid {grid} lost power credit {i+1} of {count}.");
+    Check(!storm.TrySpend(grid), $"Grid {grid} exceeded its power allowance.");
+}
+
 var rodStorm = new TideRodStormBudget();
-Check(!rodStorm.TrySpend(100, 0d), "A rod cannot spend a strike before a storm starts.");
+Check(!rodStorm.TrySpend(100), "A rod cannot produce power before a storm starts.");
 rodStorm.Observe(100f);
 for (int rod = 1; rod <= 20; rod++)
     rodStorm.Register(100, rod);
 rodStorm.Register(200, 21);
-Check(rodStorm.Capture(100f) == null, "Unspent grids need no save data.");
-Check(!rodStorm.TrySpend(100, double.NaN) && !rodStorm.TrySpend(100, -1d) &&
-    !rodStorm.TrySpend(100, 0.30d) && rodStorm.TrySpend(100, 0.2999d), "The rod attraction roll is 30%.");
-Check(rodStorm.TrySpend(100, 0d) && rodStorm.TrySpend(100, 0d), "A grid may intercept three strikes.");
+Check(!rodStorm.TrySpend(0) && rodStorm.Capture(100f) == null, "Unwired rods produce no power or save data.");
+SpendRemaining(rodStorm, 100, 5);
 for (int rod = 1; rod <= 20; rod++)
 {
     rodStorm.Register(100, rod);
-    Check(!rodStorm.CanSpend(100) && !rodStorm.TrySpend(100, 0d), "Twenty rods share exactly three strikes.");
+    Check(!rodStorm.TrySpend(100), "Twenty rods share exactly five powered hits.");
 }
-Check(rodStorm.TrySpend(200, 0d), "An independent grid may still intercept lightning.");
+Check(rodStorm.TrySpend(200), "An independent grid may still harvest lightning.");
 rodStorm.Register(0, 1);
 rodStorm.Register(0, 21);
-Check(rodStorm.TrySpend(0, 0d) && rodStorm.TrySpend(0, 0d) && rodStorm.TrySpend(0, 0d) &&
-    !rodStorm.TrySpend(0, 0d) && rodStorm.CanSpend(200), "Unwired rods share a separate allowance.");
+Check(!rodStorm.TrySpend(0) && rodStorm.CanSpend(200), "Unwired rods do not bridge independent grids.");
 
 var resumedStorm = new TideRodStormBudget();
 resumedStorm.Restore(rodStorm.Capture(100f));
 Check(!resumedStorm.CanSpend(100), "A restored budget needs the new simulation clock.");
 resumedStorm.Observe(20f);
-Check(!resumedStorm.TrySpend(100, 0d) && !resumedStorm.CanSpend(0), "The counts survive reloading during rain.");
+Check(!resumedStorm.TrySpend(100), "The counts survive reloading during rain.");
 resumedStorm.Register(101, 20);
 Check(!resumedStorm.CanSpend(101), "Rewiring a previously unstruck rod cannot reopen a spent grid.");
 resumedStorm.Register(200, 22);
 resumedStorm.Register(201, 21);
-Check(resumedStorm.TrySpend(201, 0d) && resumedStorm.TrySpend(200, 0d) && !resumedStorm.CanSpend(201),
-    "Replacing a cable and splitting the grid preserves the remaining two strikes.");
+Check(resumedStorm.TrySpend(201), "A split grid keeps its remaining allowance.");
+SpendRemaining(resumedStorm, 200, 3);
+Check(!resumedStorm.CanSpend(201), "Split networks cannot duplicate the allowance.");
 
 resumedStorm.Register(300, 30);
 resumedStorm.Register(400, 40);
-Check(resumedStorm.TrySpend(300, 0d) && resumedStorm.TrySpend(400, 0d), "Independent grids each take one strike.");
+Check(resumedStorm.TrySpend(300) && resumedStorm.TrySpend(400), "Independent grids each take one strike.");
 resumedStorm.Register(300, 40);
 resumedStorm.Register(300, 40);
-Check(resumedStorm.TrySpend(300, 0d) && !resumedStorm.CanSpend(400), "A grid merger combines histories exactly once.");
+SpendRemaining(resumedStorm, 300, 3);
+Check(!resumedStorm.CanSpend(400), "Merged grids combine histories exactly once.");
 resumedStorm.Observe(200f);
-Check(resumedStorm.Capture(200f) == null && resumedStorm.TrySpend(100, 0d) && resumedStorm.Capture(20f) == null,
+Check(resumedStorm.Capture(200f) == null && resumedStorm.Capture(20f) == null,
     "The next storm starts with a fresh strike budget.");
+SpendRemaining(resumedStorm, 100, 5);
 
-foreach (string oldCount in new[] { "3", "4", "5" })
+for (int oldCount = 1; oldCount <= 5; oldCount++)
 {
-    resumedStorm.Restore(oldCount);
+    resumedStorm.Restore(oldCount.ToString());
     resumedStorm.Observe(30f);
-    Check(!resumedStorm.CanSpend(100), "A spent legacy budget must remain exhausted.");
+    SpendRemaining(resumedStorm, 100, 5 - oldCount);
 }
 resumedStorm.Restore("1");
 resumedStorm.Observe(30f);
 resumedStorm.Register(100, 1);
 resumedStorm.Register(200, 2);
-Check(resumedStorm.TrySpend(100, 0d) && resumedStorm.TrySpend(200, 0d), "Partial legacy credit is shared once.");
+Check(resumedStorm.TrySpend(100) && resumedStorm.TrySpend(200), "Partial legacy credit is shared once.");
 resumedStorm.Restore(resumedStorm.Capture(30f));
 resumedStorm.Observe(33f);
-Check(resumedStorm.CanSpend(100) && resumedStorm.CanSpend(200), "A partial legacy count survives conversion.");
 resumedStorm.Register(100, 2);
-Check(!resumedStorm.CanSpend(100) && resumedStorm.TrySpend(300, 0d) && resumedStorm.TrySpend(300, 0d) &&
-    !resumedStorm.CanSpend(300), "Merged grids share the legacy baseline, while a new grid retains its allowance.");
+SpendRemaining(resumedStorm, 100, 2);
+SpendRemaining(resumedStorm, 300, 4);
 
 foreach (string invalid in new[] { null, "v2:bad?", "v2:AAAB", "v2:AAECAAE=", "v2:////",
     new string('a', TideRodStormBudget.MaximumSnapshotLength + 1) })
@@ -81,14 +87,14 @@ foreach (string invalid in new[] { null, "v2:bad?", "v2:AAAB", "v2:AAECAAE=", "v
 }
 
 for (long id = 1; id <= 4096; id++)
-    Check(resumedStorm.TrySpend(id, 0d), "Record each independent storm allowance within the save limit.");
+    Check(resumedStorm.TrySpend(id), "Record each independent storm allowance within the save limit.");
 string fullStorm = resumedStorm.Capture(34f);
 Check(fullStorm.Length <= TideRodStormBudget.MaximumSnapshotLength && !fullStorm.Contains("?>"),
     "Even the largest snapshot fits safely in its XML marker.");
 resumedStorm.Restore(fullStorm);
 resumedStorm.Observe(40f);
-Check(!resumedStorm.CanSpend(4097) && resumedStorm.TrySpend(4096, 0d) && resumedStorm.TrySpend(4096, 0d) &&
-    !resumedStorm.CanSpend(4096), "A full snapshot preserves recorded allowances and refuses untracked IDs.");
+Check(!resumedStorm.CanSpend(4097), "A full snapshot refuses untracked IDs.");
+SpendRemaining(resumedStorm, 4096, 4);
 
 TideSchedule.Frame FrameAt(double elapsed)
 {

@@ -11,15 +11,12 @@ namespace MillersTide;
 internal sealed class TideSwimPose : IDisposable
 {
     private const float OtherSwimmerRange = 32f;
-    private const double StrokeCyclesPerSecond = 1.6d;
     private static TideSwimPose instance;
     private readonly Harmony patches = new(TidePlugin.ModId + ".swimpose");
-    private readonly Func<Human, float> getWeight;
     private readonly Dictionary<Human, Rig> rigs = new();
 
-    internal TideSwimPose(Func<Human, float> getWeight)
+    internal TideSwimPose()
     {
-        this.getWeight = getWeight ?? throw new ArgumentNullException(nameof(getWeight));
         if (Application.isBatchMode || GameManager.IsBatchMode)
             return;
 
@@ -66,30 +63,38 @@ internal sealed class TideSwimPose : IDisposable
         // Also absorb native renders which skipped UpdateEachFrame, such as an Animator
         // culling transition. A new stock pose takes precedence over the stored rotation.
         rig?.Restore();
-        if (WorldManager.CurrentWorldId != TidePlugin.WorldId || GameManager.GameState != GameState.Running ||
-            !human || human.IsRagdoll || !IsNearViewer(human))
+        // The movement layer owns water, grounding and jetpack/ladder checks,
+        // including the replicated mode and ground probe for remote bodies.
+        var sample = WorldManager.CurrentWorldId == TidePlugin.WorldId && GameManager.GameState == GameState.Running &&
+            human && !human.IsRagdoll && !human.Unconscious && !human.TargetLadder &&
+            !(human.MovementController && human.MovementController.SideGrabLock) &&
+            human.OrganBrain?.IsOnline != false && IsNearViewer(human) ? TideWaterMotion.ReadPose(human) : default;
+        if (!(sample.Depth > .01f) || !float.IsFinite(sample.Depth) || !human.CharacterRotationY ||
+            !human.Animator || !human.Animator.isActiveAndEnabled)
+        {
+            rig?.Stop();
             return;
-
-        float weight = getWeight(human);
-        if (!(weight > 0.001f) || !float.IsFinite(weight))
-            return;
+        }
 
         Animator animator = human.Animator;
-        if (!animator || !animator.isActiveAndEnabled || !human.CharacterRotationY)
-            return;
-
         Avatar avatar = animator.avatar;
         if (!avatar || !avatar.isValid || !animator.isHuman)
+        {
+            rig?.Stop();
             return;
+        }
         if (rig == null || rig.Animator != animator || rig.Avatar != avatar)
         {
             rig = new Rig(animator, avatar);
             rigs[human] = rig;
         }
 
-        double cycle = Time.timeAsDouble * StrokeCyclesPerSecond + (human.ReferenceId & 63L) / 64d;
-        float phase = (float)(cycle % 1d) * (2f * Mathf.PI);
-        rig.Apply(human.CharacterRotationY.right, phase, Mathf.Min(weight, 1f));
+        // Replicas may be kinematic. Use the owner's network velocity instead
+        // of differentiating noisy interpolated positions between packets.
+        Vector3 velocity = human.HasAuthority && human.ActiveRigidbody
+            ? human.ActiveRigidbody.velocity : human.LastPhysicsUpdate.Velocity;
+        if (!sample.Grounded) velocity -= TideWaterMotion.SwimDrift(human);
+        rig.Apply(human, human.CharacterRotationY.InverseTransformDirection(velocity), sample);
     }
 
     private static bool IsNearViewer(Human human)
@@ -102,13 +107,16 @@ internal sealed class TideSwimPose : IDisposable
             (human.Position - camera.transform.position).sqrMagnitude <= OtherSwimmerRange * OtherSwimmerRange;
     }
 
-    internal static Vector3 KickAngles(float phase, float weight)
+    private static bool CanStroke(Human human)
     {
-        // Hips lead each flutter kick, followed by knee bend and a smaller ankle stroke.
-        float kick = Mathf.Sin(phase);
-        float kneeFlex = Mathf.Max(0f, Mathf.Sin(phase + 0.83f));
-        float ankleFlex = Mathf.Sin(phase - 0.57f);
-        return new Vector3(-10f - 22f * kick, 10f + 25f * kneeFlex, -5f - 10f * ankleFlex) * weight;
+        if (!CameraController.IsThirdPerson && (human.IsLocalPlayer ||
+            CameraController.Instance && CameraController.Instance.TrackedEntity == human))
+            return false;
+        // A single tool can use both hands and the entire spine for precision IK.
+        return human.LeftHandSlot?.IsNotEmpty() == false && human.RightHandSlot?.IsNotEmpty() == false &&
+            !human.Animator.GetBool(MovementController.HasItemHash) &&
+            !human.Animator.GetBool(MovementController.CastingHash) &&
+            !human.Animator.GetBool(MovementController.ThrowingHash);
     }
 
     private void ResetSession()
@@ -131,77 +139,146 @@ internal sealed class TideSwimPose : IDisposable
     {
         internal readonly Animator Animator;
         internal readonly Avatar Avatar;
-        private readonly Leg left;
-        private readonly Leg right;
+        private TideSwimStroke stroke;
+        private BoneOffset hips, spine, neck;
+        private readonly Limb leftArm, rightArm, leftLeg, rightLeg;
 
         internal Rig(Animator animator, Avatar avatar)
         {
             Animator = animator;
             Avatar = avatar;
-            left = new Leg(animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg),
-                animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg), animator.GetBoneTransform(HumanBodyBones.LeftFoot));
-            right = new Leg(animator.GetBoneTransform(HumanBodyBones.RightUpperLeg),
-                animator.GetBoneTransform(HumanBodyBones.RightLowerLeg), animator.GetBoneTransform(HumanBodyBones.RightFoot));
+            hips = new BoneOffset(animator.GetBoneTransform(HumanBodyBones.Hips));
+            spine = new BoneOffset(animator.GetBoneTransform(HumanBodyBones.Spine));
+            neck = new BoneOffset(animator.GetBoneTransform(HumanBodyBones.Neck) ??
+                animator.GetBoneTransform(HumanBodyBones.Head));
+            leftLeg = new Limb(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot);
+            rightLeg = new Limb(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot);
+            leftArm = new Limb(animator, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand);
+            rightArm = new Limb(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand);
         }
 
-        internal void Apply(Vector3 axis, float phase, float weight)
+        internal void Stop() => stroke = default;
+
+        internal void Apply(Human human, Vector3 velocity, TideWaterMotion.PoseSample sample)
         {
-            left.Apply(axis, KickAngles(phase, weight));
-            right.Apply(axis, KickAngles(phase + Mathf.PI, weight));
+            stroke.Step(Time.timeAsDouble, human.ReferenceId, sample.Swim, velocity, CanStroke(human), sample.Wade);
+            Transform facing = human.CharacterRotationY;
+            // Use the native walk cycle as the clock. Lift only the swinging
+            // boot, leaving the planted foot, camera and tool IK untouched.
+            if (stroke.Wade > 0f && leftLeg.Foot && rightLeg.Foot)
+            {
+                float height = leftLeg.Foot.position.y - rightLeg.Foot.position.y;
+                float lift = Mathf.InverseLerp(.006f, .115f, Mathf.Abs(height));
+                (height > 0f ? leftLeg : rightLeg).Wade(facing.right, lift * stroke.Wade);
+            }
+            if (stroke.Weight <= 0f) return;
+            // Keep the kick within hip range when a tool or camera holds the
+            // torso upright. Otherwise the legs trail the leaning body.
+            float legLean = Mathf.Min(stroke.Lean, 12f);
+            if (stroke.Arms > 0f)
+            {
+                // Only rotate the visual skeleton. A custom avatar can mount
+                // the camera under the hips, in which case leave its trunk alone.
+                if (hips.Bone && spine.Bone && neck.Bone && hips.Bone != Animator.transform &&
+                    (!human.CameraRig || !human.CameraRig.IsChildOf(hips.Bone)))
+                {
+                    Quaternion look = neck.Bone.rotation;
+                    Quaternion lean = Quaternion.AngleAxis(stroke.Bank * stroke.Arms, facing.forward) *
+                        Quaternion.AngleAxis(stroke.Lean * stroke.Arms, facing.right);
+                    hips.Set(lean * hips.Bone.rotation);
+                    spine.Set(Quaternion.AngleAxis(stroke.Roll * stroke.Arms, lean * facing.up) * spine.Bone.rotation);
+                    neck.Set(look);
+                    legLean = Mathf.Lerp(legLean, stroke.Lean, stroke.Arms);
+                }
+                stroke.Arm(-1f, out Vector3 upper, out Vector3 forearm, out float wrist);
+                leftArm.Apply(facing, upper, forearm, wrist, stroke.Arms);
+                stroke.Arm(1f, out upper, out forearm, out wrist);
+                rightArm.Apply(facing, upper, forearm, wrist, stroke.Arms);
+            }
+            stroke.Leg(-1f, legLean, out Vector3 thigh, out Vector3 shin, out float boot);
+            leftLeg.Apply(facing, thigh, shin, boot, stroke.Weight);
+            stroke.Leg(1f, legLean, out thigh, out shin, out boot);
+            rightLeg.Apply(facing, thigh, shin, boot, stroke.Weight);
         }
 
         internal void Restore()
         {
-            left.Restore();
-            right.Restore();
+            hips.Restore();
+            spine.Restore();
+            neck.Restore();
+            leftArm.Restore();
+            rightArm.Restore();
+            leftLeg.Restore();
+            rightLeg.Restore();
         }
     }
 
-    private sealed class Leg
+    private sealed class Limb
     {
-        private BoneOffset hip;
-        private BoneOffset knee;
-        private BoneOffset foot;
+        private BoneOffset upper, lower, end;
+        internal Transform Foot => end.Bone;
 
-        internal Leg(Transform hip, Transform knee, Transform foot)
+        internal Limb(Animator animator, HumanBodyBones proximal, HumanBodyBones middle, HumanBodyBones distal)
         {
-            this.hip = new BoneOffset(hip);
-            this.knee = new BoneOffset(knee);
-            this.foot = new BoneOffset(foot);
+            upper = new BoneOffset(animator.GetBoneTransform(proximal));
+            lower = new BoneOffset(animator.GetBoneTransform(middle));
+            end = new BoneOffset(animator.GetBoneTransform(distal));
         }
 
-        internal void Apply(Vector3 axis, Vector3 angles)
+        internal void Wade(Vector3 axis, float lift)
         {
-            hip.Apply(axis, angles.x);
-            knee.Apply(axis, angles.y);
-            foot.Apply(axis, angles.z);
+            if (lift <= 0f || !upper.Bone || !lower.Bone || !end.Bone) return;
+            // Equal and opposite leg swings increase knee clearance without
+            // pointing the toe downward or shortening the trailing stride.
+            Quaternion foot = end.Bone.rotation;
+            upper.Set(Quaternion.AngleAxis(-17f * lift, axis) * upper.Bone.rotation);
+            lower.Set(Quaternion.AngleAxis(34f * lift, axis) * lower.Bone.rotation);
+            end.Set(foot);
+        }
+
+        internal void Apply(Transform facing, Vector3 first, Vector3 second, float bend, float weight)
+        {
+            if (!upper.Bone || !lower.Bone || !end.Bone)
+                return;
+            // Swing each live segment into place after its parent. This keeps
+            // rig lengths and native twist regardless of the stock jump pose.
+            upper.Aim(lower.Bone, facing.TransformDirection(first), weight);
+            lower.Aim(end.Bone, facing.TransformDirection(second), weight);
+            end.Set(Quaternion.AngleAxis(bend * weight, facing.right) * end.Bone.rotation);
         }
 
         internal void Restore()
         {
-            hip.Restore();
-            knee.Restore();
-            foot.Restore();
+            upper.Restore();
+            lower.Restore();
+            end.Restore();
         }
     }
 
     private struct BoneOffset
     {
-        private readonly Transform bone;
+        internal readonly Transform Bone;
         private Quaternion original;
         private Quaternion applied;
         private bool pending;
 
-        internal BoneOffset(Transform bone) => this.bone = bone;
+        internal BoneOffset(Transform bone) => Bone = bone;
 
-        internal void Apply(Vector3 axis, float degrees)
+        internal void Aim(Transform child, Vector3 target, float weight)
         {
-            if (!bone)
+            Vector3 direction = child.position - Bone.position;
+            if (!(direction.sqrMagnitude > 0.000001f))
                 return;
+            Quaternion swing = Quaternion.FromToRotation(direction, target);
+            Set(Quaternion.Slerp(Quaternion.identity, swing, weight) * Bone.rotation);
+        }
 
-            original = bone.localRotation;
-            bone.rotation = Quaternion.AngleAxis(degrees, axis) * bone.rotation;
-            applied = bone.localRotation;
+        internal void Set(Quaternion rotation)
+        {
+            // Both layers can touch a leg during the wade/swim transition.
+            if (!pending) original = Bone.localRotation;
+            Bone.rotation = rotation;
+            applied = Bone.localRotation;
             pending = true;
         }
 
@@ -210,8 +287,8 @@ internal sealed class TideSwimPose : IDisposable
             if (!pending)
                 return;
 
-            if (bone && bone.localRotation.Equals(applied))
-                bone.localRotation = original;
+            if (Bone && Bone.localRotation.Equals(applied))
+                Bone.localRotation = original;
             pending = false;
         }
     }

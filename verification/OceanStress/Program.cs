@@ -60,7 +60,7 @@ Check(cells.Cells.Contains(new Vector2Int(5,5)) && !cells.Cells.Contains(new Vec
 Console.WriteLine("PASS same-size room edits");
 
 const int columns = 11;
-int rows = TideWaveLook.MeshRowCount;
+int rows = TideWaveLook.RenderRows;
 var points = new Vector3[columns * rows];
 var texture = new Vector2[points.Length];
 var faces = new List<int>();
@@ -69,9 +69,9 @@ for (int col = 0; col < columns; col++)
 {
     int i = row * columns + col, j = i + columns;
     float lateral = (col - 5) * 16;
-    TideWaveLook.GetColumn(lateral).GetMeshPoint(row, out float y, out float z);
-    points[i] = new(lateral, 180f * y, z);
-    texture[i] = new(lateral / TideWaveLook.TextureRepeatMetres, TideWaveLook.MeshV(row));
+    TideWaveLook.GetColumn(lateral).GetRenderPoint(row, 180f, new TideWaveLook.Shoulder(0f), out float y, out float z, out float v);
+    points[i] = new(lateral, y, z);
+    texture[i] = new(lateral / TideWaveLook.TextureRepeatMetres, v);
     if (row + 1 < rows && col + 1 < columns)
         faces.AddRange([i,j,i+1,i+1,j,j+1,i,i+1,j,i+1,j+1,j]);
 }

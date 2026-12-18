@@ -35,33 +35,6 @@ internal static class TideLightningTargets
         return TryColumn(world, observer, center, sky, false, out impact, 0f) && impact.Target == device;
     }
 
-    // A gale can bypass the whole bank of rods. Look down from the sky around
-    // the chosen tip, independently of any player's camera or facing.
-    internal static bool TryFindNearRod(Vector3 rodTip, System.Random random, out Impact impact)
-    {
-        impact = default;
-        GridController world = GridController.World;
-        if (random == null || !float.IsFinite(rodTip.sqrMagnitude) || world?.RoomController == null ||
-            WorldManager.CurrentWorldId != TidePlugin.WorldId || !WorldManager.HasGravityAtHeight(rodTip.y))
-            return false;
-
-        float skyHeight = Mathf.Max(rodTip.y + MaximumHeightDifference + 30f, PlanetaryAtmosphereSimulation.SpaceHeight);
-        float angle = Between(random, 0f, 2f * Mathf.PI);
-        for (int i = 0; i < LandProbes; i++, angle += 2.399963f)
-        {
-            // Space successive rays by the golden angle. Reserve the last four
-            // for a narrow roof or platform surrounded by open sea.
-            float range = i < LandProbes - 4 ? Between(random, 4f, 23f) : (LandProbes - i) * 0.85f;
-            var column = new Vector3(rodTip.x + range * Mathf.Cos(angle), rodTip.y, rodTip.z + range * Mathf.Sin(angle));
-            if (!TryColumn(world, rodTip, column, skyHeight, false, out var hit, 0.8f, TideLightningRodProtection.Radius) ||
-                hit.Target && (hit.Target is not Structure || hit.Target.PrefabName == TideLightningRodBuildable.StructureName))
-                continue;
-            impact = hit;
-            return true;
-        }
-        return false;
-    }
-
     // Called once when scheduling an outdoor flash, on the Unity main thread.
     internal static bool TryFindImpact(Vector3 observer, Vector3 forward, Camera camera, System.Random random, out Impact impact)
     {
@@ -148,14 +121,14 @@ internal static class TideLightningTargets
     }
 
     private static bool TryColumn(GridController world, Vector3 observer, Vector3 column, float skyHeight,
-        bool testView, out Impact impact, float minimumRange = MinimumRange, float maximumRange = MaximumRange)
+        bool testView, out Impact impact, float minimumRange = MinimumRange)
     {
         impact = default;
         var origin = new Vector3(column.x, skyHeight, column.z);
         float sea = TideSchedule.SeaLevelAt(column.x);
         if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, skyHeight - sea,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || !hit.collider || hit.normal.y < 0.30f ||
-            !IsInRange(hit.point, observer, minimumRange, maximumRange) ||
+            !IsInRange(hit.point, observer, minimumRange) ||
             (testView && !MaySeeChannel(hit.point)) || hit.point.y <= sea + SurfaceInset)
             return false;
 
@@ -188,11 +161,11 @@ internal static class TideLightningTargets
         return owner is Structure || owner is DynamicThing { ParentSlot: null, IsBurnable: true } ? owner : null;
     }
 
-    private static bool IsInRange(Vector3 point, Vector3 observer, float minimum = MinimumRange, float maximum = MaximumRange)
+    private static bool IsInRange(Vector3 point, Vector3 observer, float minimum = MinimumRange)
     {
         Vector3 offset = point - observer;
         float distanceSquared = offset.x * offset.x + offset.z * offset.z;
-        return distanceSquared >= minimum * minimum && distanceSquared <= maximum * maximum &&
+        return distanceSquared >= minimum * minimum && distanceSquared <= MaximumRange * MaximumRange &&
             Mathf.Abs(offset.y) <= MaximumHeightDifference;
     }
 

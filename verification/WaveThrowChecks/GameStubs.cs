@@ -17,6 +17,7 @@ namespace UnityEngine
     public record struct ContactPoint(Vector3 normal);
     public class Collision(params Vector3[] normals)
     {
+        public Vector3 relativeVelocity;
         public int contactCount => normals.Length;
         public ContactPoint GetContact(int i) => new(normals[i]);
     }
@@ -78,16 +79,57 @@ namespace Assets.Scripts.GridSystem
         public static bool IsInCrewModule(WorldGrid grid, out Cabin cabin) { cabin = new(CabinOpen); return grid == CabinCell; }
     }
 }
+namespace Assets.Scripts.Objects
+{
+    public class RagdollPart { public Rigidbody Rigidbody = new(); }
+    public enum ChangeDamageType { Increment }
+    public enum DamageUpdateType { Brute }
+    public class State
+    {
+        public bool Indestructable, Defend;
+        public float MaxDamage = 100f, Brute;
+        public void Damage(ChangeDamageType type, float amount, DamageUpdateType update) => Brute += amount;
+    }
+    public class Thing : Component
+    {
+        public bool IsBeingDestroyed, Protected;
+        public State DamageState = new();
+    }
+    public class Slot
+    {
+        public Clothing.ISuit Suit = new();
+        public T Get<T>() where T : class => Suit as T;
+    }
+}
+namespace Assets.Scripts.Objects.Items
+{
+    public class AtmosphericItem : Thing { public List<int> LeakReferences = [1]; }
+}
+namespace Assets.Scripts.Objects.Clothing
+{
+    public class ISuit
+    {
+        public Thing AsThing = new Items.AtmosphericItem();
+        public bool Indestructable;
+        public float LeakRatio;
+    }
+}
+namespace Assets.Scripts.Objects.Clothing.Suits { public class HARMSuit : ISuit { } }
 namespace Assets.Scripts.Objects.Entities
 {
     public class Brain { public bool IsOnline = true; }
     public class Human : Component
     {
+        public Slot SuitSlot = new();
+        public float Invulnerability;
+        public State DamageState = new();
         public static Human LocalHuman;
         public static List<Human> AllHumans = new();
         public Brain OrganBrain = new();
         public bool Protected;
         public bool HasAuthority = true, IsLocalPlayer = true;
+        public bool IsRagdoll;
+        public List<RagdollPart> RagdollParts = new();
         public bool IsDead, IsBeingDestroyed, Joint, IsBeingDragged, IsForceKinematic;
         public object ParentSlot;
         public long ReferenceId = 42;
@@ -107,7 +149,13 @@ namespace Assets.Scripts.Networking
 {
     public enum NetworkRole { Server, Client }
     public enum ClientState { Ready, Joining }
-    public class Client { public bool IsHost; public ClientState state; public ulong ClientId; }
+    public class Client
+    {
+        public bool IsHost;
+        public ClientState state;
+        public ulong ClientId;
+        public static Client Find(long sender) => NetworkBase.Clients.FirstOrDefault(c => (long)c.ClientId == sender);
+    }
     public static class NetworkBase { public static List<Client> Clients = new(); }
     public static class NetworkManager
     {
@@ -141,6 +189,8 @@ namespace LaunchPadBooster.Networking
     {
         public static List<(TidePlayerWaveMessage Hit, Client Client)> Sent = new();
         public static List<(TideBreachPushMessage Push, Client Client)> Pushes = new();
+        public static List<TideThrowImpactMessage> Contacts = new();
+        public static void SendToHost(this TideThrowImpactMessage hit) => Contacts.Add(hit);
         public static void SendToClient(this TidePlayerWaveMessage hit, Client client) => Sent.Add((hit,client));
         public static void SendToClient(this TideBreachPushMessage hit, Client client) => Pushes.Add((hit,client));
     }
@@ -148,7 +198,11 @@ namespace LaunchPadBooster.Networking
 namespace MillersTide
 {
     internal static class TidePlugin { public const string ModId = "test", WorldId = "MillerTide"; }
-    internal static class TideArrivalProtection { internal static bool Protects(Human player) => player.Protected; }
+    internal static class TideArrivalProtection
+    {
+        internal static bool Protects(Human player) => player.Protected;
+        internal static bool Protects(Assets.Scripts.Objects.Thing item) => item.Protected;
+    }
     internal sealed partial class WaveImpact
     {
         internal readonly HashSet<long> _playersHit = new();

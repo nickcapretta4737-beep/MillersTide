@@ -77,12 +77,13 @@ internal static class BreachChecks
         {
             // At crest speed the whole 10 m fixture would be behind the
             // front in a default half-second tick. Inspect it in transit.
-            GameManager.GameTickSpeedSeconds = .16f;
+            GameManager.GameTickSpeedSeconds = .16f / 3f;
             ShortRoom(check);
             Corridor(check, .5f);
             Corridor(check, .1f);
             Corridor(check, .01f);
             Bend(check);
+            UnreadPushes(check);
             Hangar(check);
             Roof(check);
             NativeMix(check);
@@ -106,13 +107,13 @@ internal static class BreachChecks
             check(Litres(path[depth - 1]) < Litres(path[depth - 2]) && Litres(path[depth - 2]) < Litres(path[0]),
                 $"breach {sign} has a falling surface toward its leading edge");
             var pushes = TideRoomWater.TakeBreachPushes(basin.World);
-            // The unwelded frame is itself traversable. Its own cell can be part
-            // of the jet if the aperture search places the cut on its outer face.
-            Grid3 opening = path[0] - inward;
-            check(pushes is { Count: > 0 } && pushes.ContainsKey(path[0]) &&
-                pushes.All(p => (path.Take(depth).Contains(p.Key) || p.Key == opening && Litres(opening) > 0d) &&
-                    p.Value == inward),
-                $"breach {sign} pushes only newly wet cells straight in from the opening");
+            var firstFront = TideRoomWater.TakeSurges(basin.World);
+            check(pushes is { Count: > 0 } && path.Take(depth).All(p => pushes.GetValueOrDefault(p) == inward)
+                && pushes.GetValueOrDefault(path[0] + Grid3.North) == Grid3.North
+                && pushes.GetValueOrDefault(path[0] - Grid3.North) == -Grid3.North &&
+                pushes.All(p => p.Value.y == 0 && Litres(p.Key) > 0d &&
+                    firstFront.Any(c => c.Grid == p.Key && c.Direction == p.Value)),
+                $"breach {sign} pushes along the advancing front, including both sides of the doorway");
             check(TideRoomWater.TakeBreachPushes(basin.World) is not { Count: > 0 },
                 "each breach impulse can only be consumed once");
 
@@ -180,8 +181,8 @@ internal static class BreachChecks
             basin.Wave.SweepSupports(doors, Vector3.right * sign, sign > 0 ? 32.1f : -9.9f, 228f);
             Basin.Mix();
             cells = TideRoomWater.TakeSurges(basin.World);
-            check(cells?.Any(c => c.Grid == far && Near(.1d + c.Delay, 22d / 46d)) == true &&
-                cells.Any(c => c.Grid.x == far.x && c.Grid.z == near.z && Near(.1d + c.Delay, 20d / 46d)),
+            check(cells?.Any(c => c.Grid == far && Near(.1d + c.Delay, 24d / 138d)) == true &&
+                cells.Any(c => c.Grid.x == far.x && c.Grid.z == near.z && Near(.1d + c.Delay, 20d / 138d)),
                 $"hangar {sign} keeps earlier interior arrivals ahead of the far doorway");
         }
     }
@@ -197,11 +198,13 @@ internal static class BreachChecks
         Basin.Mix();
         var cells = TideRoomWater.TakeSurges(basin.World);
         check(cells != null && row.Select((grid, i) => cells.Any(c => c.Grid == grid &&
-            c.Direction == -Grid3.Up && Near(c.Delay, 2d * i / 46d))).All(ok => ok),
-            "nine open roof panels admit water downward in crest order within a single half-second mix");
-        check(cells?.Any(c => c.Grid == row[0] - Grid3.Up && Near(c.Delay, 2d / 46d)) == true &&
-            TideRoomWater.TakeBreachPushes(basin.World) is not { Count: > 0 },
-            "a roof rush crosses the next storey without a vertical player launch");
+            c.Direction == (i == 0 ? -Grid3.Up : Grid3.East) && Near(c.Delay, 2d * i / 138d))).All(ok => ok),
+            "the inner rush reaches later roof panels before the slower exterior crest");
+        var pushes = TideRoomWater.TakeBreachPushes(basin.World);
+        check(cells?.Any(c => c.Grid == row[0] - Grid3.Up && Near(c.Delay, 2d / 138d)) == true &&
+            pushes is { Count: > 0 } && pushes.All(p => p.Value.y == 0) &&
+            cells.Where(c => c.Direction.y != 0).All(c => !pushes.ContainsKey(c.Grid)),
+            "roof inflow can shove a player as it fans out, without a vertical launch");
 
         basin = new Basin(x: 11, y: 23, z: -13, width: 11, length: 10, depth: 3, roof: true, panels: true);
         SealedRoomChecks.RegisterConnectedRoom(basin);
@@ -212,8 +215,8 @@ internal static class BreachChecks
         basin.Wave.SweepSupports([hatch], Vector3.right, 29.1f, 228f);
         Basin.Mix();
         cells = TideRoomWater.TakeSurges(basin.World);
-        check(cells?.Any(c => c.Grid == row[^1] && c.Direction == -Grid3.Up && Near(c.Delay, 16d / 46d)) == true,
-            "a single wide roof door admits later panels as the crest crosses them");
+        check(cells?.Any(c => c.Grid == row[^1] && c.Direction == Grid3.East && Near(c.Delay, 16d / 138d)) == true,
+            "an internal rush across a wide roof opening outruns the outside crest");
     }
 
     private static void NativeMix(Action<bool, string> check)
@@ -231,7 +234,7 @@ internal static class BreachChecks
         });
         Basin.Mix();
         var cues = TideRoomWater.TakeSurges(basin.World);
-        check(cues is { Length: 5 } && cues.Select((c, i) => Near(c.Delay, 2d * i / 46d)).All(ok => ok),
+        check(cues is { Length: 5 } && cues.Select((c, i) => Near(c.Delay, 2d * i / 138d)).All(ok => ok),
             "native water redistribution before the postfix preserves the arrival of every layer");
         TideRoomWater.TakeBreachPushes(basin.World);
         var threshold = AtmosphericsController.World.GetAtmosphereLocal(new WorldGrid(basin.At(0, 0, 0)), false);
@@ -245,7 +248,7 @@ internal static class BreachChecks
     private static void Corridor(Action<bool, string> check, float dt)
     {
         GameManager.GameTickSpeedSeconds = dt;
-        var basin = RegisteredInlet(25, 1);
+        var basin = RegisteredInlet(75, 1);
         var events = new List<(TideSurgeCell Cell, double Time)>();
         bool exact = true;
         for (int tick = 0; tick * (double)dt < 1.2d; tick++)
@@ -263,15 +266,15 @@ internal static class BreachChecks
                 }
             exact &= TideRoomWater.TakeSurges(basin.World) == null;
             if (dt == .5f && tick == 0)
-                check(events.Count == 12 && TideRoomWater.IsFlooded(basin.World, new WorldGrid(basin.At(10, 0, 0))) &&
-                    !TideRoomWater.IsFlooded(basin.World, new WorldGrid(basin.At(11, 0, 0))) &&
-                    Litres(basin.At(11, 0, 0)) > 0 && Litres(basin.At(12, 0, 0)) == 0d,
-                    "a half-second rush covers 23 m with a shallow tip below the equipment damage threshold");
+                check(events.Count == 35 && TideRoomWater.IsFlooded(basin.World, new WorldGrid(basin.At(33, 0, 0))) &&
+                    !TideRoomWater.IsFlooded(basin.World, new WorldGrid(basin.At(34, 0, 0))) &&
+                    Litres(basin.At(34, 0, 0)) > 0 && Litres(basin.At(35, 0, 0)) == 0d,
+                    "a half-second rush covers 69 m with a shallow tip below the equipment damage threshold");
         }
         Console.WriteLine($"Inlet {dt:F2}s, {events.Count} arrivals. Last cell entry at {events.LastOrDefault().Time:F6}s.");
-        check(exact && events.Count == 25 && events.Select((e, i) => e.Cell.Grid == basin.At(i, 0, 0) &&
-            Math.Abs(e.Time - 2d * i / 46d) < 1e-6).All(ok => ok),
-            $"a 50 m hallway advances at 46 m/s across {dt:F2} s ticks without repeating or skipping cells");
+        check(exact && events.Count == 75 && events.Select((e, i) => e.Cell.Grid == basin.At(i, 0, 0) &&
+            Math.Abs(e.Time - 2d * i / 138d) < 1e-6).All(ok => ok),
+            $"a 150 m hallway advances at 138 m/s across {dt:F2} s ticks without repeating or skipping cells");
         Basin.Mix();
         check(TideRoomWater.TakeSurges(basin.World) == null && basin.Volume.All(g => TideRoomWater.IsFlooded(basin.World, g)),
             "deep, continuously supplied cells do not restart the leading edge");
@@ -287,35 +290,64 @@ internal static class BreachChecks
         var cells = TideRoomWater.TakeSurges(basin.World);
         var rear = basin.At(0, 0, 1);
         check(cells is { Length: 6 } && cells.Any(c => c.Grid == rear && c.Direction == -Grid3.East &&
-            Near(c.Delay, 10d / 46d)) && !TideRoomWater.TakeBreachPushes(basin.World).ContainsKey(rear),
-            "a rush follows a ten-metre U-turn around closed doors without throwing players around the bend");
+            Near(c.Delay, 10d / 138d)) && TideRoomWater.TakeBreachPushes(basin.World)[rear] == -Grid3.East,
+            "a U-turn around closed doors shoves a player along the final open face");
 
         basin = RegisteredInlet(2, 1, 2);
         Basin.Mix();
         cells = TideRoomWater.TakeSurges(basin.World);
-        check(cells is { Length: 4 } && cells.Any(c => c.Direction == Grid3.Up && Near(c.Delay, 2d / 46d)),
+        check(cells is { Length: 4 } && cells.Any(c => c.Direction == Grid3.Up && Near(c.Delay, 2d / 138d)),
             "the arrival snapshot includes vertical branches");
         GameManager.GameTickSpeedSeconds = .1f;
-        basin = RegisteredInlet(8, 1);
+        basin = RegisteredInlet(16, 1);
         Basin.Mix();
         GameManager.GameState = GameState.Paused;
         try
         {
             Basin.Mix();
-            check(TideRoomWater.TakeSurges(basin.World) == null && Litres(basin.At(3, 0, 0)) == 0d,
+            check(TideRoomWater.TakeSurges(basin.World) == null && Litres(basin.At(7, 0, 0)) == 0d,
                 "a paused host neither advances nor consumes the wave");
         }
         finally { GameManager.GameState = GameState.Running; }
         basin.Water.Publish(basin.World, basin.Volume);
         Basin.Mix();
         check(TideRoomWater.TakeSurges(new GridController()) == null &&
-            TideRoomWater.TakeSurges(basin.World) is { Length: 5 } combined && Near(combined[4].Delay, 8d / 46d) && cells.Length == 4,
+            TideRoomWater.TakeSurges(basin.World) is { Length: 14 } combined && Near(combined[13].Delay, 26d / 138d) && cells.Length == 4,
             "two short mixes survive a selection refresh and leave earlier snapshots unchanged");
+        var combinedPushes = TideRoomWater.TakeBreachPushes(basin.World);
+        check(combinedPushes is { Count: 14 } && Enumerable.Range(0,14)
+            .All(i => combinedPushes.GetValueOrDefault(basin.At(i, 0, 0)) == Grid3.East),
+            "the main thread sees arrivals from both short mixes after a selection refresh");
         basin = RegisteredInlet(2, 1);
         Basin.Mix();
         basin.Water.Clear();
         basin.Water.Publish(basin.World, basin.Volume);
         check(TideRoomWater.TakeSurges(basin.World) == null && TideRoomWater.TakeBreachPushes(basin.World) == null,
             "a cleared crest cannot replay into a later wave");
+    }
+
+    private static void UnreadPushes(Action<bool, string> check)
+    {
+        GameManager.GameTickSpeedSeconds = .5f;
+        var basin = RegisteredInlet(2, 1);
+        var first = basin.At(0, 0, 0);
+        var back = basin.At(1, 0, 0);
+        var bulkhead = basin.World.AddDoor(first.Middle(back));
+        var wet = AtmosphericsController.World.GetAtmosphereLocal(new WorldGrid(first), false);
+        TideSeawater.Add(ref wet.GasMixture, 4000d / (TideSeawater.MolarVolume * TideSeawater.WorldScale), new(280d));
+        wet.UpdateCache();
+        check(wet.LiquidVolumeRatio is > .4f and < .6f, "a half-full room precedes the first hit");
+        Basin.Mix();
+        bulkhead.IsOpen = false;
+        Basin.Mix();
+        var pushes = TideRoomWater.TakeBreachPushes(basin.World);
+        check(pushes is { Count: 1 } && pushes.GetValueOrDefault(first) == Grid3.East && !pushes.ContainsKey(back),
+            "a missed render retains the connected hit on a swimmer and drops the one behind a closed door");
+        Basin.Mix();
+        check(TideRoomWater.TakeBreachPushes(basin.World) == null, "standing water cannot replay a consumed hit");
+
+        basin = RegisteredInlet(2, 1);
+        for (int i = 0; i < 5; i++) Basin.Mix();
+        check(TideRoomWater.TakeBreachPushes(basin.World) == null, "a stale unread impulse expires while the room stays open");
     }
 }

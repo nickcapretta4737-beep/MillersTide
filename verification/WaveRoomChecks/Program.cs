@@ -99,7 +99,7 @@ foreach (float height in new[] { 150f, 180f, 210f })
 foreach (int direction in new[] { -1, 1 })
 {
     const int columns = 3;
-    int rows = TideWaveLook.MeshRowCount;
+    int rows = TideWaveLook.RenderRows;
     var points = new Vector3[rows * columns];
     var texture = new Vector2[points.Length];
     var faces = new List<int>();
@@ -108,9 +108,9 @@ foreach (int direction in new[] { -1, 1 })
     {
         int i = row * columns + col;
         float lateral = (col - 1) * 25f;
-        TideWaveLook.GetColumn(lateral).GetMeshPoint(row, out float y, out float z);
-        points[i] = new(lateral, height * y, z);
-        texture[i] = new(lateral / TideWaveLook.TextureRepeatMetres, TideWaveLook.MeshV(row));
+        TideWaveLook.GetColumn(lateral).GetRenderPoint(row, height, new TideWaveLook.Shoulder(0f), out float y, out float z, out float v);
+        points[i] = new(lateral, y, z);
+        texture[i] = new(lateral / TideWaveLook.TextureRepeatMetres, v);
         if (row < rows - 1 && col < columns - 1)
             foreach (int index in indices) faces.Add(i + (index / 2) * columns + index % 2);
     }

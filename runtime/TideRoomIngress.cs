@@ -10,7 +10,7 @@ namespace MillersTide;
 
 internal sealed partial class TideRoomWater
 {
-    private const double LayerSeconds = 2d / TideSchedule.CrestSpeed;
+    private const double LayerSeconds = TideFlowTiming.SurgeCellSeconds;
     private const double ArrivalDepth = .30d;
 
     // The active crest can gain or release compartments between mixes.
@@ -24,8 +24,27 @@ internal sealed partial class TideRoomWater
         internal Dictionary<WorldGrid, float> Unreached = new();
         internal double Phase = double.NegativeInfinity;
         private double unreadDuration;
+        private double unreadPushAge;
         internal TideSurgeCell[] Events;
         internal Dictionary<Grid3, Grid3> Pushes;
+
+        internal void PublishPushes(Dictionary<Grid3, Grid3> current, double dt)
+        {
+            // Mixing can run more than once between player updates. Preserve
+            // unread contacts through a short hitch, but a closed door, a dry
+            // cell or the end of the pass must invalidate the old contact.
+            var earlier = Interlocked.Exchange(ref Pushes, null);
+            if (earlier == null || (unreadPushAge += dt) > 1d)
+                unreadPushAge = 0d;
+            else
+                foreach (var contact in earlier)
+                    if (Crossing.ContainsKey(new WorldGrid(contact.Key)))
+                    {
+                        current ??= new Dictionary<Grid3, Grid3>();
+                        current.TryAdd(contact.Key, contact.Value);
+                    }
+            Volatile.Write(ref Pushes, current);
+        }
 
         internal void Publish(List<TideSurgeCell> arrivals, double dt)
         {
@@ -54,23 +73,21 @@ internal sealed partial class TideRoomWater
         }
     }
 
-    // The queued direction is the last crossed face. A turn breaks the
-    // straight jet that can knock someone back, but water keeps spreading.
+    // The direction follows the last open face crossed by the leading
+    // water. A player around a corner feels that turn in the rush.
     private readonly struct Front
     {
         internal readonly WorldGrid Grid;
         internal readonly Grid3 Direction;
         internal readonly int Inlet;
         internal readonly double Delay;
-        internal readonly bool Straight;
 
-        internal Front(WorldGrid grid, Grid3 direction, int inlet, double delay, bool straight)
+        internal Front(WorldGrid grid, Grid3 direction, int inlet, double delay)
         {
             Grid = grid;
             Direction = direction;
             Inlet = inlet;
             Delay = delay;
-            Straight = straight;
         }
     }
 
@@ -182,7 +199,7 @@ internal sealed partial class TideRoomWater
                 if (onset >= dt - 1e-8d || earliest.TryGetValue(grid, out double best) && best <= onset + 1e-8d)
                     continue;
                 Grid3 direction = grid.Value - outside;
-                QueueFront(new Front(grid, direction, supply.Count, onset, surge && direction.y == 0), 0);
+                QueueFront(new Front(grid, direction, supply.Count, onset), 0);
                 if (surge)
                 {
                     supply.Add(double.PositiveInfinity);
@@ -193,7 +210,7 @@ internal sealed partial class TideRoomWater
                 // opening. Two open doors admit more water than one.
                 double head = Math.Max(0d, TideSchedule.SeaLevelAt(outside.x * .1f) - outside.y * .1d + 1d);
                 double speed = Math.Sqrt(2d * Math.Abs(WorldManager.WorldGravity) * head);
-                supply.Add(1000d * dt * .7d * (door ? 1.2d : 2d) * Math.Min(2d, head) * speed);
+                supply.Add(1000d * dt * TideFlowTiming.Multiplier * .7d * (door ? 1.2d : 2d) * Math.Min(2d, head) * speed);
                 break;
             }
         }
@@ -204,13 +221,15 @@ internal sealed partial class TideRoomWater
             Front front = pending[i];
             if (supply[front.Inlet] < MinimumRefillLitres || earliest[front.Grid] < front.Delay - 1e-8d) continue;
             var grid = front.Grid;
+            if (!surge) flow.SeaFed.Add(grid);
             bool room = RoomController.IsRoomValid(rooms.GetRoom(grid));
             var cell = atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false);
             double before = cell?.TotalVolumeLiquids.ToDouble() ?? 0d;
             double depth = cell?.LiquidVolumeRatio ?? 0d;
             double crossing = 0d;
             double prior = surge && state.Before.TryGetValue(grid, out float sampled) ? sampled : depth;
-            bool advancing = surge && !state.Crossing.TryGetValue(grid, out crossing) && prior < .97d;
+            bool firstContact = surge && !state.Crossing.TryGetValue(grid, out crossing);
+            bool advancing = firstContact && prior < .97d;
             if (advancing) crossing = LayerSeconds;
             // Lower the leading edge of a horizontal surge. The following
             // water catches up on the next mix, feeding a visible cascade.
@@ -230,17 +249,27 @@ internal sealed partial class TideRoomWater
             // Native mixing can deliver part or all of the rise before our
             // refill. The first crossing still needs a visible, timed front.
             if (advancing && cell.LiquidVolumeRatio > prior + .0001d)
-            {
                 arrivals.Add(new TideSurgeCell(grid.Value, front.Direction, (float)front.Delay));
-                if (front.Straight && prior < ArrivalDepth && cell.LiquidVolumeRatio >= ArrivalDepth)
-                {
-                    pushes ??= new Dictionary<Grid3, Grid3>();
-                    pushes[grid.Value] = front.Direction;
-                }
+
+            // A wave can also hit a swimmer in an already wet compartment.
+            // Only the first connected horizontal wave front imparts momentum.
+            // Finite drainage, ordinary tidal fill and vertical drops do not.
+            if (firstContact && front.Direction.y == 0 && cell.LiquidVolumeRatio >= ArrivalDepth)
+            {
+                pushes ??= new Dictionary<Grid3, Grid3>();
+                pushes[grid.Value] = front.Direction;
             }
 
-            if (supply[front.Inlet] < MinimumRefillLitres || (!surge && depth < .65d * fraction)) continue;
-            // A 0.5 s mix advances 23 m, or 11.5 two-metre cells. Carry
+            if (supply[front.Inlet] < MinimumRefillLitres) continue;
+            // Normal sea feed can advance through three newly wet layers
+            // per mix. Charge only those layers, leaving a wet path open.
+            // The same finite inlet budget is shared by every branch.
+            if (!surge && depth < .65d * fraction)
+            {
+                if (cell.LiquidVolumeRatio < .65d * fraction) continue;
+                crossing = 1d;
+            }
+            // A 0.5 s mix advances 69 m, or 34.5 two-metre cells. Carry
             // the unfinished distance on each branch, including turns.
             // Filled cells transmit pressure, but closed faces stop it.
             double delay = front.Delay + crossing;
@@ -251,6 +280,7 @@ internal sealed partial class TideRoomWater
                 state.Next[grid] = Math.Max(0d, delay - dt);
                 if (delay >= dt - 1e-8d) continue;
             }
+            else if (delay >= TideFlowTiming.Multiplier) continue;
             int count = Neighbors(grid.Value, cell, room, neighbors);
             for (int j = 0; j < count; j++)
             {
@@ -263,8 +293,7 @@ internal sealed partial class TideRoomWater
                 if (!Usable(other, world, nextRoom) || (nextRoom && !TideFloodFlow.HasLink(other, grid.Value)) ||
                     !TideFloodFlow.OpenFace(world, grid.Value, next.Value, out _)) continue;
                 Grid3 direction = next.Value - grid.Value;
-                QueueFront(new Front(next, direction, front.Inlet, delay,
-                    front.Straight && front.Direction.Equals(direction)), i + 1);
+                QueueFront(new Front(next, direction, front.Inlet, delay), i + 1);
             }
         }
         if (surge && ReferenceEquals(state, Volatile.Read(ref selection)?.Surge))
@@ -272,7 +301,7 @@ internal sealed partial class TideRoomWater
             (state.Crossing, state.Next) = (state.Next, state.Crossing);
             state.Phase += dt;
             state.Publish(arrivals, dt);
-            Interlocked.Exchange(ref state.Pushes, pushes);
+            state.PublishPushes(pushes, dt);
         }
     }
 

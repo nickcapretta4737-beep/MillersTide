@@ -101,4 +101,5 @@ first.Process(10);
 relay.ResetSession();
 Check(relay.TakeReceived() == null, "Queued snapshot survived reset");
 Console.WriteLine("PASS malformed packets, host change, world and session reset");
+DrainChecks.Run(relay, Check);
 SurgeChecks.Run(Check);

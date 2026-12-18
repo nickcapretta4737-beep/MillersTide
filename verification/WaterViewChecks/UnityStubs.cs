@@ -119,6 +119,7 @@ namespace UnityEngine
     }
     internal record struct Vector3(float x, float y, float z)
     {
+        internal static Vector3 up => new(0f, 1f, 0f);
         internal static Vector3 zero => default;
         internal static Vector3 one => new(1f, 1f, 1f);
         internal static Vector3 right => new(1f, 0f, 0f);

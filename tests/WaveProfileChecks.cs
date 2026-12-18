@@ -53,5 +53,65 @@ internal static class WaveProfileChecks
         if (smallestBend < 19f || leastOverhang < 0.5f)
             throw new Exception("The crest needs to reach forward over the hollow and the foot.");
         Console.WriteLine($"PASS 6,201 wave profiles, minimum curl {smallestBend:F1} m, maximum reach {furthest:F1} m.");
+        CheckBreaker();
+    }
+
+    private static void CheckBreaker()
+    {
+        const int summit = TideWaveLook.SurfRows + TideWaveLook.MeshHighestRow;
+        var flat = new TideWaveLook.Shoulder(0f);
+        foreach (float height in new[] { 150f, 180f, 210f })
+        {
+            for (int x = -9300; x <= 9300; x += 3)
+            {
+                var shape = TideWaveLook.GetColumn(x);
+                float lastY = float.NegativeInfinity, lastV = 0f;
+                for (int i = 0; i < TideWaveLook.RenderRows; i++)
+                {
+                    shape.GetRenderPoint(i, height, flat, out float y, out float z, out float v);
+                    if (!float.IsFinite(y + z + v) || z < -TideSchedule.WaveTailReach || z > 21f ||
+                        v < lastV || v > 1f || (i <= summit ? y <= lastY : y >= lastY))
+                        throw new Exception($"Invalid breaking surface at x={x}, row={i}");
+                    if ((i == 0 || i == TideWaveLook.RenderRows - 1) && y > -5f ||
+                        i == TideWaveLook.SurfRows && y < 1.4f || i == summit && z != 0f)
+                        throw new Exception("Gap at the foot, missing bow or changed impact timing.");
+                    lastY = y;
+                    lastV = v;
+                }
+            }
+
+            foreach (int sign in new[] { -1, 1 })
+            {
+                float previous = 1f;
+                for (int i = 0; i <= 128; i++)
+                {
+                    float u = sign * i / 128f;
+                    var side = new TideWaveLook.Shoulder(u);
+                    if (side.Scale > previous || previous - side.Scale > .023f || i < 58 && side.Scale != 1f ||
+                        i == 96 && (side.Scale > .5f || side.Forward(0f) > -250f))
+                        throw new Exception("Stepped or missing horizon fold.");
+                    previous = side.Scale;
+                    var shape = TideWaveLook.GetColumn(u * TideWaveLook.HalfWidth);
+                    shape.GetRenderPoint(summit, height, side, out float y, out float z, out _);
+                    // Project the silhouette against a trough from beach and airborne viewpoints.
+                    foreach (float eye in new[] { 2f, 280f })
+                    {
+                        float distance = MathF.Sqrt(MathF.Pow(u * TideWaveLook.HalfWidth, 2) + MathF.Pow(2700f - z, 2));
+                        if (i >= 124 && MathF.Atan2(y - eye, distance) > MathF.Atan2(-4.5f - eye, distance))
+                            throw new Exception("An exposed end cap is visible above a trough.");
+                    }
+                }
+            }
+        }
+        int light = 0, dark = 0;
+        for (int x = 0; x < TideWaveLook.TextureWidth; x++)
+        {
+            TideWaveLook.GetTexel(x, 36, out byte r, out _, out byte b);
+            if (r > 145) light++;
+            if (r < 93) dark++;
+            if (b < r) throw new Exception("Unexpected warm foam.");
+        }
+        if (light < 50 || dark < 50) throw new Exception("Missing broken whitewater.");
+        Console.WriteLine("PASS submerged seams, bow foam, timing, both shoulders and beach/flight sight lines.");
     }
 }

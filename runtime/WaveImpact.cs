@@ -365,7 +365,8 @@ internal sealed partial class WaveImpact
 
     private static bool CanAffectStructure(Structure structure) => structure && !structure.IsCursor && !structure.IsBeingDestroyed &&
         structure.GridController == GridController.World && !structure.Indestructable &&
-        structure.PrefabName is not ("StructureWeatherStation" or "StructureAirlock" or "StructureAirlockWide" or "StructureBlastDoor" or
+        structure.PrefabName is not ("StructureWeatherStation" or "StructureNaniteMiningHub" or
+            "StructureAirlock" or "StructureAirlockWide" or "StructureBlastDoor" or
             "StructureAirlockGate" or "StructureMediumHangerDoor" or "StructureLargeHangerDoor" or
             "StructureManualHatch" or "StructureManualFloorHatch") &&
         !TideRollCover.IsClosed(structure) && !IsSteelFrame(structure) && !IsReinforcedShell(structure) &&

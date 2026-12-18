@@ -6,15 +6,19 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../runtime/TideFlowTiming.cs" />
     <Compile Include="../../runtime/TideFloodApertures.cs" />
     <Compile Include="../../runtime/TideFloodEntrances.cs" />
     <Compile Include="../../runtime/TideFloodFlow.cs" />
+    <Compile Include="../../runtime/TideDrainCurrent.cs" />
+    <Compile Include="../../runtime/TideDrainFlow.cs" />
     <Compile Include="../../runtime/TideSpillStream.cs" />
     <Compile Include="../../runtime/TideOutflow.cs" />
     <Compile Include="../../runtime/TideOpenBasins.cs" />
     <Compile Include="../../runtime/TideOceanTemperature.cs" />
     <Compile Include="../../runtime/TideSeawater.cs" />
     <Compile Include="../../runtime/TideRoomWater.cs" />
+    <Compile Include="../../runtime/TideLiquidCapacity.cs" />
     <Compile Include="../../runtime/TideRoomIngress.cs" />
     <Compile Include="../../runtime/TideSurgeCell.cs" />
     <Compile Include="../../runtime/WaveRoomFlooding.cs" />

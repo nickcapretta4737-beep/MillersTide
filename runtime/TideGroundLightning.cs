@@ -14,7 +14,6 @@ internal sealed class TideGroundLightning
 {
     private const double ContactChance = 0.42d;
     private const double GaleContactChance = 0.85d;
-    private const double GaleBypassChance = 0.50d;
     private const double ExposedPlayerChance = 0.05d;
     private const double ElevatedPlayerChance = 0.15d;
     private const int MaximumAreasPerCycle = 8;
@@ -86,12 +85,12 @@ internal sealed class TideGroundLightning
             rodProtection.Clear();
             surgeTargets.Clear();
             LogFailure(error);
-            // Never trip equipment when we could not establish rod coverage.
-            if (front.Electrical) return;
+            // Skip this discharge rather than risk hitting a protected base.
+            return;
         }
-        if (!front.Electrical && !gale && rodProtection.TrySelect(random, rodStorm, out var rainRod, out Vector3 rainTip))
+        if (!front.Electrical && !gale && rodProtection.TrySelect(random, out var rainRod, out Vector3 rainTip, out long rainGrid))
         {
-            StrikeRod(rainRod, rainTip);
+            StrikeRod(rainRod, rainTip, rainGrid);
             return;
         }
 
@@ -149,32 +148,31 @@ internal sealed class TideGroundLightning
                 if (!device || !device.OnOff || (device.CenterPosition - position).sqrMagnitude > 65f * 65f) continue;
                 probes++;
                 if (!TideLightningTargets.TryFindDevice(position, device, out var strike)) continue;
-                if (GroundElectrical(device.CenterPosition) || GroundElectrical(strike.Point)) return;
-                device.SetLogicValue(LogicType.On, 0d);
-                StrikeSurface(strike);
+                StrikeSurface(strike, device);
                 return;
             }
         }
-        if (GroundElectrical(position) ||
+        if (Intercept(position) ||
             !TideLightningTargets.TryFindImpact(position, forward, null, random, out var ground) ||
-            ground.Target is Human || GroundElectrical(ground.Point) ||
-            (ground.Target && GroundElectrical(ground.Target.CenterPosition)))
+            ground.Target is Human)
             return;
         StrikeSurface(ground);
     }
 
-    private bool GroundElectrical(Vector3 position)
+    private bool Intercept(Vector3 position)
     {
         if (!rodProtection.TryFindCover(position, out var rod, out Vector3 tip, out long grid)) return false;
-        StrikeRod(rod, tip, rodStorm.TryCapture(grid));
+        StrikeRod(rod, tip, grid);
         return true;
     }
 
-    private void StrikeRod(Device rod, Vector3 tip, bool supply = true)
+    private void StrikeRod(Device rod, Vector3 tip, long grid)
     {
         try
         {
-            if (supply) TideLightningRodPower.BeginStrike(rod);
+            // Only generation uses the storm allowance. Every interception
+            // still goes to the tip, including unwired and exhausted rods.
+            if (rodStorm.TrySpend(grid)) TideLightningRodPower.BeginStrike(rod);
         }
         catch (Exception error)
         {
@@ -198,7 +196,6 @@ internal sealed class TideGroundLightning
             if (!IsOnlineOnSurface(candidate) || candidate.State != EntityState.Alive || candidate.IsSleeping ||
                 !SameArea(candidate.CenterPosition, observer) ||
                 !consideredPlayers.Add(candidate.ReferenceId) ||
-                rodProtection.Protects(candidate.CenterPosition) ||
                 !TideLightningExposure.TryMeasure(candidate, out Vector3 contact, out bool elevated))
                 continue;
 
@@ -206,6 +203,7 @@ internal sealed class TideGroundLightning
                 continue;
 
             struckPlayer = true;
+            if (Intercept(contact) || Intercept(candidate.CenterPosition)) continue;
             int seed = random.Next();
             try
             {
@@ -224,46 +222,27 @@ internal sealed class TideGroundLightning
     {
         // Anchor a sheltered area's gale strike at its nearest exposed mast.
         // Check the impact too, for observers outside the protected perimeter.
-        if (gale && TryGaleRod(position))
+        if (gale && Intercept(position))
             return;
         if (!TideLightningTargets.TryFindImpact(position, forward, view, random, out var contact))
             return;
-        if (gale)
-        {
-            if (TryGaleRod(contact.Point) || (contact.Target && TryGaleRod(contact.Target.CenterPosition)))
-                return;
-        }
-        else if (rodProtection.Protects(contact.Point) ||
-                 (contact.Target && rodProtection.Protects(contact.Target.CenterPosition)))
-            return;
-
         StrikeSurface(contact);
     }
 
-    private bool TryGaleRod(Vector3 point)
-    {
-        if (!rodProtection.TryFindCover(point, out var rod, out Vector3 tip, out long grid))
-            return false;
-
-        // One roll for the whole protected area, even under overlapping rods.
-        // A spent grid can still be bypassed but cannot supply another pulse.
-        if (random.NextDouble() < GaleBypassChance)
-        {
-            if (TideLightningTargets.TryFindNearRod(tip, random, out var nearby))
-                StrikeSurface(nearby);
-        }
-        else if (rodStorm.TryCapture(grid))
-            StrikeRod(rod, tip);
-        return true;
-    }
-
-    private void StrikeSurface(TideLightningTargets.Impact contact)
+    private void StrikeSurface(TideLightningTargets.Impact contact, Device surgeTarget = null)
     {
         if (!IsStormAt(contact.Point.y)) return;
+        // A roof can cross the perimeter even if its center lies outside.
+        // Resolve coverage before switching off a load or igniting anything.
+        if (Intercept(contact.Point) || (contact.Target && Intercept(contact.Target.CenterPosition))) return;
+        if (surgeTarget) surgeTarget.SetLogicValue(LogicType.On, 0d);
         int seed = random.Next();
         try
         {
-            TideLightningIgnition.TryIgnite(contact.Target, contact.Point, contact.Normal);
+            // Preserve the bolt and thunder. Neither the hub nor the air at
+            // its contact point should be ignited by a direct strike.
+            if (!contact.Target || contact.Target.PrefabName != "StructureNaniteMiningHub")
+                TideLightningIgnition.TryIgnite(contact.Target, contact.Point, contact.Normal);
         }
         finally
         {

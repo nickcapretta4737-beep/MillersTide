@@ -91,6 +91,10 @@ internal static partial class ElevatedTankChecks
             {
                 first = before - Inside(basin);
                 outward = donor.LiquidFlow.HasFlag(LiquidFlowDirection.RightFlowOut);
+                var currents = TideRoomWater.TakeCurrents(basin.World);
+                check(currents.Any(c => c.Grid == donor.WorldGrid.Value && c.Velocity.x > 0f) &&
+                    currents.Any(c => c.Grid == basin.At(2, 0, 3) && c.Velocity.x > 0f),
+                    "a missing frame pulls water from inside an unregistered tank toward its sill");
             }
             if (tick == 10) afterFiveSeconds = before - Inside(basin);
             if (crossed == 0 && Cells.Values.Any(c => c.WorldGrid.Value.x >= lip.x && Litres(c) >= 1d)) crossed = tick;
@@ -162,6 +166,10 @@ internal static partial class ElevatedTankChecks
         Basin.Mix();
         double first = initial - Inside(basin);
         check(first > InitialLitres * .5d && Near(Total(), initial), "a removed floor frame discharges immediately into empty air");
+        var field = TideRoomWater.TakeCurrents(basin.World);
+        check(field.All(c => Litres(Cells[new WorldGrid(c.Grid)]) > 25d) &&
+            field.Any(c => c.Grid == floor + Grid3.Up - Grid3.East && c.Velocity.x > 0f),
+            "a floor breach draws water sideways to the shaft and leaves emptied cells alone");
         for (int i = 0; i < 8; i++) Basin.Mix();
         check(Cells.Values.Any(c => c.WorldGrid.Value.y == 290 && Litres(c) > 1d) && Near(Total(), initial),
             "a floor breach drains through an initially unallocated shaft");
@@ -247,11 +255,12 @@ internal static partial class ElevatedTankChecks
         RefreshLinks();
         double initial = Total();
         Basin.Mix();
-        var a = from.GasMixture.LiquidHydrochloricAcid;
-        var b = to.GasMixture.LiquidHydrochloricAcid;
-        check(b.Quantity.Value > .005d && Math.Abs(a.Quantity.Value + b.Quantity.Value - .008d) < 1e-10 &&
-            Near(a.Energy.Value + b.Energy.Value, 280d * .008d),
-            "a nearly full receiver adds incoming trace acid and its energy to the existing trace");
+        // Later rounds can overflow over the surrounding single wall.
+        double acid = Cells.Values.Sum(c => c.GasMixture.LiquidHydrochloricAcid.Quantity.Value);
+        double energy = Cells.Values.Sum(c => c.GasMixture.LiquidHydrochloricAcid.Energy.Value);
+        check(to.GasMixture.LiquidHydrochloricAcid.Quantity.Value > .005d &&
+            Math.Abs(acid - .008d) < 1e-10 && Near(energy, 280d * .008d),
+            "a nearly full receiver gains trace acid and the overflow conserves all acid and energy");
         check(Near(Total(), initial) && Litres(to) <= to.Volume.Value - Atmosphere.GetMinimumGasVolume(to.Mode).Value,
             "a nearly full landing cell takes only the discharge that fits below its gas reserve");
     }
@@ -300,9 +309,9 @@ internal static partial class ElevatedTankChecks
         double first = Deck();
         check(donor.LiquidFlow.HasFlag(LiquidFlowDirection.LeftFlowOut) && Inside(basin) < before,
             "trace condensate on donor and sill permits westward discharge");
-        check(first > 0d && spills?.Any(s => s.Landed && s.Direction.x < -.99f && s.Distance > 26f &&
-            Math.Abs(s.Lip.z + 13f) < .1f && s.Lip.y - s.Distance is >= 21.99f and <= 24f) == true,
-            "the 28 m fall lands on the steel deck in the measured tank layout");
+        check(first > 0d && spills?.Count(s => s.Landed && s.Direction.x < -.99f && s.Distance > 26f &&
+            Math.Abs(s.Lip.z + 13f) < .1f && s.Lip.y - s.Distance is >= 21.99f and <= 24f) == 1,
+            "three rounds at one opening publish a single 28 m jet landing on the steel deck");
         for (int i = 1; i < 10; i++) Basin.Mix();
         Console.WriteLine($"6×8 elevated tank, {initial:F1} L, deck received {first:F1} L on the first tick " +
             $"and holds {Deck():F1} L at 5 s. Liquid delta {Total() - initial:F6} L.");
@@ -346,6 +355,9 @@ internal static partial class ElevatedTankChecks
             }
             if (tick is not (10 or 20 or 60 or 120)) continue;
             double time = tick * GameManager.GameTickSpeedSeconds;
+            // At the former pace this exact collector released 153,326 L in 30 seconds.
+            if (tick == 20)
+                check(volume is > 150000d and < 157000d, $"{surface} receives 30 seconds of previous flow in 10 seconds");
             double rate = (volume - lastVolume) / (time - previousTime);
             Console.WriteLine($"{surface} {time:F0} s, {rate:F1} L/s interval, {initial - volume:F1} L left, " +
                 $"{active}/{tick} active, {Cells.Count - startCount} outdoor cells, highest pool surface {highest:F3} m.");

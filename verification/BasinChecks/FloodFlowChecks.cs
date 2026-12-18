@@ -4,6 +4,7 @@ using Assets.Scripts.GridSystem;
 using Assets.Scripts.Networking;
 using Assets.Scripts.Util;
 using MillersTide;
+using UnityEngine;
 using static Assets.Scripts.Atmospherics.Chemistry.GasType;
 using static Assets.Scripts.Atmospherics.LiquidFlowDirection;
 
@@ -13,6 +14,7 @@ internal static class FloodFlowChecks
     private const double Kelvin = 280d;
     private static double Litres(Atmosphere cell) => cell.TotalVolumeLiquids.Value;
     private static bool Near(double a, double b) => Math.Abs(a - b) < 1e-6;
+    private static TideDrainCurrent[] Currents() => TideRoomWater.TakeCurrents(GridController.World);
 
     // Two adjacent cells on the upper floor, above the ocean. Use an unusual
     // clean/dirty ratio so replacing the donor with fresh seawater would fail.
@@ -56,17 +58,22 @@ internal static class FloodFlowChecks
         var initial = a.GasMixture;
         initial.Add(b.GasMixture);
         Basin.Mix();
-        check(Near(Litres(a), FloodLitres) && Litres(b) == 0d,
+        check(Near(Litres(a), FloodLitres) && Litres(b) == 0d && Currents() is { Length: 0 },
             "a closed door blocks stale reciprocal neighbors");
 
         // Room membership and wave state do not change when this door opens.
         door.IsOpen = true;
         Basin.Mix();
         double first = Litres(b);
-        check(first > .2d * FloodLitres && first <= .5d * FloodLitres,
-            "a full cell rushes through the open door on the first dry-floor tick without overshoot");
+        check(first > .499d * FloodLitres && first <= .5d * FloodLitres,
+            "a full cell nearly equalizes through an open door on the first half-second tick without overshoot");
         check(a.LiquidFlow.HasFlag(RightFlowOut) && b.LiquidFlow.HasFlag(LeftFlowIn),
             "both native flow directions point through the door");
+        check(TideRoomWater.TakeCurrents(new GridController()) == null, "a different world cannot consume the current");
+        var jet = Currents();
+        check(jet.Length == 1 && jet[0].Grid == a.WorldGrid.Value && jet[0].Velocity.x is > 3f and <= 6f &&
+            jet[0].Velocity.y == 0f && jet[0].Velocity.z == 0f && Currents() == null,
+            "level doorway discharge pulls toward the opening once per mix without pulling the receiver backward");
         check(Near(a.Pressure, pressure) && Near(b.Pressure, pressure),
             "displaced air returns to the wet side without a pressure spike");
         check(Near(b.GasMixture.Water.Quantity.Value, .63d * b.GasMixture.GetTotalMolesLiquids.Value),
@@ -74,15 +81,17 @@ internal static class FloodFlowChecks
 
         door.IsOpen = false;
         Basin.Mix();
-        check(Near(Litres(b), first) && a.LiquidFlow == None && b.LiquidFlow == None,
+        check(Near(Litres(b), first) && a.LiquidFlow == None && b.LiquidFlow == None && Currents() is { Length: 0 },
             "reclosing the door stops discharge and leaves no stale flow flags");
         door.IsOpen = true;
         Basin.Mix();
         double second = Litres(b) - first;
-        check(second > 0d && second < first, "the flow slows as the two water levels approach each other");
+        check(Near(second, 0d) && Currents() is { Length: 0 },
+            "an already balanced pair does not create a second pulse when reopened");
         Console.WriteLine($"Doorway flow per {GameManager.GameTickSpeedSeconds:F2} s open tick: {first:F1} L, then {second:F1} L.");
         for (int i = 0; i < 20; i++) Basin.Mix();
-        check(Math.Abs(Litres(a) - Litres(b)) < 100d, "level floors settle near equilibrium");
+        check(Math.Abs(Litres(a) - Litres(b)) < 100d && Currents() is { Length: 0 },
+            "level floors settle near equilibrium and the pull stops");
         var final = a.GasMixture;
         final.Add(b.GasMixture);
         check(Near(Litres(a) + Litres(b), FloodLitres) && Near(initial.Water.Quantity.Value, final.Water.Quantity.Value) &&
@@ -93,6 +102,81 @@ internal static class FloodFlowChecks
             Near(initial.PollutedWater.Energy.Value, final.PollutedWater.Energy.Value) &&
             Near(initial.Gas.Energy.Value, final.Gas.Energy.Value),
             "repeated flow conserves liquid and gas energy");
+
+        // A shallower head takes multiple ticks to settle even at the faster pace.
+        (a, b) = Pair(Grid3.East, wet: 400d);
+        GridController.World.AddDoor(a.WorldGrid.Value.Middle(b.WorldGrid.Value));
+        Basin.Mix();
+        first = Litres(b);
+        var initialPull = Currents().Single().Velocity.x;
+        Basin.Mix();
+        second = Litres(b) - first;
+        check(first is > 130d and < 145d && second > 0d && second < first && Currents().Single().Velocity.x < initialPull,
+            "flow and current slow together as a shallow doorway approaches equilibrium");
+    }
+
+    private static void CurrentPaths(Action<bool, string> check)
+    {
+        var (a, b) = Pair(Grid3.East);
+        var world = GridController.World;
+        var center = a.WorldGrid.Value;
+        var side = Cell(center + Grid3.North, FloodLitres);
+        var corner = Cell(side.WorldGrid.Value - Grid3.East, FloodLitres);
+        var behind = Cell(center - Grid3.East, FloodLitres);
+        Connect(a, side);
+        Connect(side, corner);
+        Connect(a, behind);
+        world.AddDoor(center.Middle(b.WorldGrid.Value));
+        world.AddDoor(center.Middle(behind.WorldGrid.Value)).IsOpen = false;
+        Basin.Mix();
+        var field = Currents().ToDictionary(c => c.Grid, c => c.Velocity);
+        check(field[center].x > 0f && field[side.WorldGrid.Value].z < 0f && field[corner.WorldGrid.Value].x > 0f &&
+            field[corner.WorldGrid.Value].x < -field[side.WorldGrid.Value].z &&
+            !field.ContainsKey(behind.WorldGrid.Value), "a door draws around a wet bend but not through a closed panel");
+
+        var (drain, pool) = Pair(Grid3.East, 7989.99d, 7989.99d);
+        world = GridController.World;
+        var grid = drain.WorldGrid;
+        var upper = Cell(grid.Value + Grid3.Up, FloodLitres);
+        Connect(drain, upper);
+        RoomController.World.RoomLookup.Clear();
+        TideRoomWater.RecordInlet(world, grid, 8d);
+        TideRoomWater.RecordInlet(world, grid, 12d);
+        Basin.Mix();
+        field = Currents().ToDictionary(c => c.Grid, c => c.Velocity);
+        check(field[grid.Value].y is < -1.2f and > -1.3f && field[pool.WorldGrid.Value].x < 0f &&
+            field[upper.WorldGrid.Value].y < 0f,
+            "an unsealed passive inlet sums shell transfers at the grate and draws neighboring and upper water toward it");
+        Basin.Mix();
+        check(Currents() is { Length: 0 }, "a passive inlet with no new transfer loses suction");
+        pool.OpenNeighbors.Clear();
+        pool.ClosedNeighbors.Add(grid.Value);
+        TideRoomWater.RecordInlet(world, grid, 20d);
+        Basin.Mix();
+        check(!Currents().Any(c => c.Grid == pool.WorldGrid.Value), "suction does not cross one-way links");
+        drain.GasMixture.Water = drain.GasMixture.PollutedWater = default;
+        drain.OpenNeighbors.Clear();
+        drain.ClosedNeighbors.Add(upper.WorldGrid.Value);
+        TideRoomWater.RecordInlet(world, grid, 20d);
+        Basin.Mix();
+        check(Currents() is { Length: 0 }, "an empty inlet cell cannot keep pulling");
+
+        var basin = new Basin(width: 14, length: 14, depth: 1, roof: true);
+        SealedRoomChecks.RegisterConnectedRoom(basin);
+        foreach (var cell in AtmosphericsController.World.Atmospheres.Values)
+        {
+            TideSeawater.Add(ref cell.GasMixture, 4000d / (TideSeawater.WorldScale * TideSeawater.MolarVolume), new(280d));
+            TideRoomWater.RecordInlet(basin.World, cell.WorldGrid, 10000d);
+        }
+        Basin.Mix();
+        var sampled = Currents();
+        check(sampled.Length == 128 && sampled.Select(c => c.Grid).Distinct().Count() == 128 &&
+            sampled.All(c => c.Velocity.y <= 0f && Vector3.Dot(c.Velocity, c.Velocity) <= 36f),
+            "many concurrent inlets publish at most 128 unique, bounded cell velocities");
+        TideRoomWater.RecordInlet(basin.World, basin.Volume.First(), 20d);
+        basin.Water.ResetSession();
+        Basin.Mix();
+        check(Currents() is { Length: 0 }, "unread inlet samples do not survive a session reset");
     }
 
     private static void SplitFlow(Action<bool, string> check)
@@ -121,8 +205,8 @@ internal static class FloodFlowChecks
         for (int i = 1; i < path.Length; i++) Connect(path[i - 1], path[i]);
         basin.World.AddDoor(path[0].WorldGrid.Value.Middle(path[1].WorldGrid.Value));
         Basin.Mix();
-        check(Litres(path[1]) > 0d && path.Skip(2).All(c => Litres(c) == 0d),
-            "a newly wet floor cannot transmit liquid the entire length of a corridor in one tick");
+        check(path.Take(4).All(c => Litres(c) > 0d) && Litres(path[4]) == 0d && Near(path.Sum(Litres), FloodLitres),
+            "the front advances three blocks through a door in one tick and cannot skip to a fourth");
         for (int i = 0; i < 6; i++) Basin.Mix();
         check(Litres(path[^1]) > 0d && Near(path.Sum(Litres), FloodLitres),
             "the finite front keeps advancing across the dry floor beyond a doorway");
@@ -154,6 +238,7 @@ internal static class FloodFlowChecks
     internal static void Run(Action<bool, string> check)
     {
         Doorway(check);
+        CurrentPaths(check);
         SplitFlow(check);
         Corridor(check);
         OutdoorStep(check);
@@ -166,6 +251,12 @@ internal static class FloodFlowChecks
         Basin.Mix();
         check(Litres(b) > flat && Near(Litres(a) + Litres(b), FloodLitres),
             "an open drop drains faster than a level opening");
+        check(Litres(a) < 25d && Currents() is { Length: 0 },
+            "a hatch drains down to a puddle in one tick and releases its pull");
+        (a, b) = Pair(-Grid3.Up, dry: 2300d);
+        Basin.Mix();
+        check(Currents().Any(c => c.Grid == a.WorldGrid.Value && c.Velocity.y is >= -6f and < -3f),
+            "a still-wet hatch cell pulls down through the opening at a bounded speed");
         (a, b) = Pair(-Grid3.Up, dry: 7700d);
         Basin.Mix();
         check(Litres(b) > 7700d && Litres(b) <= b.Volume.Value - Atmosphere.GetMinimumGasVolume(b.Mode).Value &&

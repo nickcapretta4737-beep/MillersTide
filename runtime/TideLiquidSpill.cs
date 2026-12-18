@@ -28,7 +28,7 @@ internal sealed class TideLiquidSpill : IDisposable
         int count = surface.CollectSpills(world, flows, camera.transform.position, sheets);
         if (count == 0) return;
         if (!mesh && !Initialize()) return;
-        float time = Time.time;
+        float time = Time.time * TideFlowTiming.Multiplier;
         for (int i = 0; i < count; i++) WriteSheet(i, time);
         int vertices = count * Rows * Columns;
         mesh.Clear(false);

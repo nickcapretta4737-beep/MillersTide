@@ -21,6 +21,8 @@ internal sealed class TideLiquidMotion : IDisposable
     internal Action BeforeDraw;
     private bool failed;
 
+    internal TideLiquidSurface WakeSurface => failed ? null : surface;
+
     internal void AcceptSurges(GridController world, TideSurgeCell[] cells) =>
         surface.AcceptSurges(world, cells, Time.unscaledTimeAsDouble);
 

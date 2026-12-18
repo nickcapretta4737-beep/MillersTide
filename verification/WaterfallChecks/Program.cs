@@ -42,8 +42,9 @@ foreach (var axis in new[] { Vector3.right, Vector3.forward, Vector3.right * -1,
     int impactVertices = mesh.Vertices;
     Start(.17f);
     mesh.Add(fall, 5);
-    Check(Mathf.Repeat(uv.y - mesh.UV[middle + top].y, 1f) is > .2f and < .34f &&
-        !Near(mesh.Points[middle + top], before), "Static sheet");
+    // 1.57 repeats/s at 3x speed. Allow for the moving ripple at both samples.
+    Check(Mathf.Repeat(uv.y - mesh.UV[middle + top].y, 1f) is > .74f and < .86f &&
+        !Near(mesh.Points[middle + top], before), "Sheet did not follow the accelerated discharge");
     Start(7235.25f);
     mesh.Add(fall, 5);
     Check(MathF.Abs(mesh.UV[middle].y - mesh.UV[middle + 11].y) < .09f, "Texture aliasing along side");

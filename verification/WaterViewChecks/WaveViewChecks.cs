@@ -17,7 +17,7 @@ internal sealed class TideVisuals
     internal float Front = 30;
     internal float SurfaceHeightAt(Vector3 point) => 0f;
     internal const int Columns = 5;
-    internal readonly Vector3[] Vertices = new Vector3[Columns * TideWaveLook.MeshRowCount];
+    internal readonly Vector3[] Vertices = new Vector3[Columns * TideWaveLook.RenderRows];
     internal float WaveDepthAt(Vector3 p) => WaveVisible
         ? TideWaveImmersion.DepthAt(new Vector3(-Direction * p.z, p.y - TideSchedule.SeaLevel,
             Direction * p.x - Front), Vertices, Columns)
@@ -43,14 +43,15 @@ internal static class WaveViewChecks
             {
                 float x = (i - 2) * 16;
                 var shape = TideWaveLook.GetColumn(x + anchor);
-                for (int row = 0; row < TideWaveLook.MeshRowCount; row++)
+                for (int row = 0; row < TideWaveLook.RenderRows; row++)
                 {
-                    shape.GetMeshPoint(row, out float height, out float z);
-                    vertices[columns * row + i] = new(x, height * TideSchedule.CrestHeight, z);
+                    shape.GetRenderPoint(row, TideSchedule.CrestHeight, new TideWaveLook.Shoulder(0f), out float y, out float z, out _);
+                    vertices[columns * row + i] = new(x, y, z);
                 }
             }
 
-            for (int row = 0; row < TideWaveLook.MeshRowCount - 1; row++)
+            const int crest = TideWaveLook.SurfRows + TideWaveLook.MeshHighestRow;
+            for (int row = 0; row < TideWaveLook.RenderRows - 1; row++)
             for (int i = 0; i < columns - 1; i++)
             {
                 int start = columns * row + i, next = start + columns;
@@ -58,13 +59,15 @@ internal static class WaveViewChecks
                 foreach (int corner in new[] { start, next + 1 })
                 {
                     Vector3 face = shared + vertices[corner] * 0.4f;
-                    Vector3 inward = new(0, 0, row < TideWaveLook.MeshHighestRow ? -0.03f : 0.03f);
+                    if (face.y < 0f) continue; // Below the sea the immersion query samples at sea level.
+                    Vector3 inward = new(0, 0, row < crest ? -0.03f : 0.03f);
                     Require(Depth(face - inward) == 0f && Depth(face + inward) is > 0f and < 0.031f,
                         $"Camera missed rendered triangle on row {row}, column {i}, anchor {anchor}");
                 }
             }
 
-            var ascending = Enumerable.Range(0, TideWaveLook.MeshHighestRow).Select(row => vertices[row * columns + 2]);
+            var ascending = Enumerable.Range(0, crest).Select(row => vertices[row * columns + 2]);
+            Require(Depth(new(0, 0, 16)) > 0f && Depth(new(0, 0, 21)) == 0f, "Bow waterline");
             var hollow = ascending.MinBy(p => p.z);
             var lip = ascending.Where(p => p.y > hollow.y).MaxBy(p => p.z);
             float underLip = lip.z - 1f;

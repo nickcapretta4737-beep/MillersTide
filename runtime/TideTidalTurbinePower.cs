@@ -115,18 +115,19 @@ internal sealed class TideTidalTurbinePower : IDisposable
         double seconds = GameManager.GameTickSpeedSeconds;
         Atmosphere inlet = null, outlet = null;
         double joulesPerLitre = 0;
+        bool overflow = false;
         TurbineState state = !IsBuilt(turbine) ? TurbineState.Unbuilt :
             turbine.GridController != GridController.World || turbine.Position.y >= PlanetaryAtmosphereSimulation.SpaceHeight
                 ? TurbineState.OffWorld :
             !CableIsLive(cable) ? (GetLiquidPort(turbine, TideTidalTurbineBuildable.Inlet) == null &&
                 GetLiquidPort(turbine, TideTidalTurbineBuildable.Outlet) == null ? TurbineState.Unconnected : TurbineState.Cable) :
-            ResolveHead(turbine, out inlet, out outlet, out joulesPerLitre);
+            ResolveHead(turbine, out inlet, out outlet, out joulesPerLitre, out overflow);
         if (state == TurbineState.Running && !RegisteredForPower(turbine, cable))
             state = TurbineState.GridPending;
         double litres = 0;
         if (state == TurbineState.Running)
         {
-            litres = MoveWater(inlet, outlet, seconds);
+            litres = MoveWater(inlet, outlet, seconds, overflow);
             if (!(litres > 0))
                 state = WaterLitres(inlet.GasMixture) > 0 ? TurbineState.Full : TurbineState.Dry;
         }
@@ -159,11 +160,12 @@ internal sealed class TideTidalTurbinePower : IDisposable
     }
 
     private static TurbineState ResolveHead(RadioscopicThermalGenerator turbine, out Atmosphere inlet,
-        out Atmosphere outlet, out double joulesPerLitre)
+        out Atmosphere outlet, out double joulesPerLitre, out bool overflow)
     {
         inlet = null;
         outlet = null;
         joulesPerLitre = 0d;
+        overflow = false;
         PipeNetwork inletPipe = GetLiquidPort(turbine, TideTidalTurbineBuildable.Inlet);
         PipeNetwork outletPipe = GetLiquidPort(turbine, TideTidalTurbineBuildable.Outlet);
         if (inletPipe == null) return TurbineState.Inlet;
@@ -189,7 +191,8 @@ internal sealed class TideTidalTurbinePower : IDisposable
         if ((!source.HasStoredWater && !source.HasInlineTank) || !(WaterLitres(inlet.GasMixture) > 0))
             return TurbineState.Dry;
 
-        state = InspectOutlet(turbine, outletPipe, inletPipe, source.Upstream, out double highestOutlet, out double receiverPressure);
+        state = InspectOutlet(turbine, outletPipe, inletPipe, source.Upstream, out double highestOutlet,
+            out double receiverPressure, out overflow);
         if (state != TurbineState.Running) return state;
         double drop = source.MinSupplyHeight - highestOutlet;
         if (drop < TideTidalHydraulics.MinimumDropMetres) return TurbineState.Drop;
@@ -221,7 +224,7 @@ internal sealed class TideTidalTurbinePower : IDisposable
         foreach (var member in network.StructureList)
         {
             var thing = member?.GetAsThing;
-            if (thing is FloorDrain intake)
+            if (thing is FloorDrain intake && !TideOverflowBuildable.IsEmitter(intake))
             {
                 double height = intake.Position.y;
                 if (height <= TideSchedule.SeaLevel)
@@ -296,18 +299,30 @@ internal sealed class TideTidalTurbinePower : IDisposable
     }
 
     private static TurbineState InspectOutlet(Device turbine, PipeNetwork network, PipeNetwork inlet, PipeNetwork upstream,
-        out double highest, out double receiverPressure)
+        out double highest, out double receiverPressure, out bool overflow)
     {
         double turbineHeight = turbine.Position.y;
         highest = turbineHeight;
         receiverPressure = 0d;
+        overflow = false;
         bool hasReceiver = false;
         var blocked = TurbineState.Receiver;
         foreach (var member in network.StructureList)
         {
             var thing = member?.GetAsThing;
-            if (thing is FloorDrain)
-                return TurbineState.WrongDrain;
+            if (thing is FloorDrain drainPipe)
+            {
+                if (!TideOverflowBuildable.IsEmitter(drainPipe)) return TurbineState.WrongDrain;
+                // The ordinary return cut-off is below the pop-up's opening
+                // level. Leave it in force unless a usable overflow is fitted.
+                if (drainPipe.IsStructureCompleted && !drainPipe.IsBroken && !drainPipe.IsBeingDestroyed &&
+                    !drainPipe.IsCursor && drainPipe.HasOpenGrid && drainPipe.PipeNetwork == network)
+                {
+                    hasReceiver = true;
+                    overflow = true;
+                }
+                else blocked = TurbineState.DrainBlocked;
+            }
             if (thing is not Pipe pipe)
                 continue;
 
@@ -386,11 +401,11 @@ internal sealed class TideTidalTurbinePower : IDisposable
     private static double LiquidLitres(GasMixture mix, Chemistry.GasType type) =>
         mix.GetMoleValue(type).Quantity.ToDouble() * Mole.MolarVolume(type).ToDouble();
 
-    private static double MoveWater(Atmosphere inlet, Atmosphere outlet, double seconds)
+    private static double MoveWater(Atmosphere inlet, Atmosphere outlet, double seconds, bool overflow)
     {
         double outletVolume = outlet.Volume.ToDouble();
-        double outletLimit = Math.Min(MaximumReceiverFill * outletVolume,
-            outletVolume - Atmosphere.GetMinimumGasVolume(outlet.Mode).ToDouble());
+        double outletLimit = overflow ? TidePipeOverflow.LiquidLimit(outletVolume) :
+            Math.Min(MaximumReceiverFill * outletVolume, outletVolume - Atmosphere.GetMinimumGasVolume(outlet.Mode).ToDouble());
         double available = WaterLitres(inlet.GasMixture);
         double litres = TideTidalHydraulics.TransferLitres(seconds, available,
             outletLimit - outlet.TotalVolumeLiquids.ToDouble());

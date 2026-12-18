@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../runtime/TideNativeAudio.cs" />
+    <Compile Include="../../runtime/TideWorldAudio.cs" />
     <Compile Include="../../runtime/TideSound.cs" />
   </ItemGroup>
 </Project>

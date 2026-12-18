@@ -10,6 +10,7 @@
     <Compile Include="../../runtime/TideOceanFog.cs;../../runtime/TideWeatherFront.cs" />
     <Compile Include="../../runtime/TideUnderwaterSurface.cs;../../runtime/TideWaveImmersion.cs" />
     <Compile Include="../../runtime/TideWaveLook.cs;../../runtime/TideSchedule.cs" />
+    <Compile Include="../../runtime/TideWaveSpray.cs" />
     <Compile Include="../../runtime/TideOceanNearMesh.cs;../../runtime/TideOceanPattern.cs;../../runtime/TideOceanMask.cs" />
     <Compile Include="../../runtime/TideOceanRoomCells.cs" />
     <Compile Include="../../runtime/TideOceanStarlight.cs" />

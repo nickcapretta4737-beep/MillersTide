@@ -22,7 +22,7 @@ internal sealed class TideLightningRodPower : IDisposable
     {
         internal readonly Device Rod;
         internal readonly CableNetwork Output;
-        internal float SecondsLeft = StrikeSeconds;
+        internal double SecondsLeft = StrikeSeconds;
         internal float OfferedWatts;
 
         internal StrikePulse(Device rod, CableNetwork output)
@@ -61,17 +61,26 @@ internal sealed class TideLightningRodPower : IDisposable
             return;
 
         CableNetwork output = rod.PowerCableNetwork;
-        if (output == null || output.BeingDestroyed)
+        if (output == null || output.BeingDestroyed || !output.IsNetworkValid())
             return;
 
         lock (pulseLock)
         {
             if (!isRegistered)
                 return;
-            foreach (StrikePulse pulse in pulses)
+            for (int i = 0; i < pulses.Count; i++)
             {
-                if (ReferenceEquals(pulse.Rod, rod))
-                    return;
+                StrikePulse pulse = pulses[i];
+                if (!ReferenceEquals(pulse.Rod, rod)) continue;
+
+                // The storm has already approved this strike. Queue its second
+                // of output without changing the wattage of the current solve.
+                // A replacement cable never inherits the old circuit's charge.
+                if (ReferenceEquals(pulse.Output, output))
+                    pulse.SecondsLeft += StrikeSeconds;
+                else
+                    pulses[i] = new StrikePulse(rod, output);
+                return;
             }
             pulses.Add(new StrikePulse(rod, output));
         }
@@ -109,14 +118,14 @@ internal sealed class TideLightningRodPower : IDisposable
         }
     }
 
-    private static float OfferForTick(ref float secondsLeft, float tickSeconds)
+    private static float OfferForTick(ref double secondsLeft, float tickSeconds)
     {
         if (!float.IsFinite(tickSeconds) || tickSeconds <= 0f || secondsLeft <= 0f)
             return 0f;
 
-        float activeSeconds = Math.Min(tickSeconds, secondsLeft);
+        double activeSeconds = Math.Min(tickSeconds, secondsLeft);
         secondsLeft -= activeSeconds;
-        return StrikeWatts * (activeSeconds / tickSeconds);
+        return (float)(StrikeWatts * (activeSeconds / tickSeconds));
     }
 
     private static bool OfferRodPower(RadioscopicThermalGenerator __instance, CableNetwork __0, ref float __result)
@@ -143,7 +152,7 @@ internal sealed class TideLightningRodPower : IDisposable
         rod.IsStructureCompleted;
 
     private static bool HasLiveOutput(StrikePulse pulse) => CanSupply(pulse.Rod) && !pulse.Output.BeingDestroyed &&
-        ReferenceEquals(pulse.Rod.PowerCableNetwork, pulse.Output);
+        ReferenceEquals(pulse.Rod.PowerCableNetwork, pulse.Output) && pulse.Output.IsNetworkValid();
 
     private static void FinishPulseTick()
     {

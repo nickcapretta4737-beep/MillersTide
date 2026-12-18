@@ -1,4 +1,25 @@
-# Miller's Tide release history through 0.1.131
+# Miller's Tide release history through 0.3.1
+
+## 0.3.1 · Low Orbit and Endurance
+
+- Endurance keeps its full ring, EVA walkway and habitat. New stations have no launch mount. The original fitting on an older station is removed when clear of rockets, inventory and active routes. Player-built or renamed mounts stay in place.
+- Orbital payloads avoid the station and solid terrain. Rocket flight paths account for the underside of the Moon.
+- Miller retains the stock Low Orbit footprint and deployment region, all 48 asteroids and extra flight space for the Moon.
+
+## 0.3.0 · Miller’s Moon
+
+- The Moon and the islands now run in one release. Back up your world, disable Lunar Test and enable Miller’s Tide. Use the same version on the host and every client. If the game asks to reset terrain, cancel and check your files.
+- Start on the Moon, opt in during Round Robin or fly there. Both lunar Brutal starts include food, water and seeds.
+- Build in 0.165 g across a 2,000 × 2,000 m lunar surface. Mine polar ice, coal and temporary cobalt deposits from asteroid impacts.
+- Watch for solar storms and showers. Lunar Defense Lasers intercept rocks threatening your buildings. Buried frames stay protected.
+- Fly between bases, complete first-landing mounts and send cargo using the [Moon] bay label. Share power and eight logic channels with microwave pylons. Monitor a rocket from both bases.
+- Reduced repeated terrain scans, wave clipping work, sky mesh uploads and checks for buildings and lasers during asteroid showers.
+- See MOON.md for the flight guide and upgrade notes.
+
+## 0.1.132
+
+- Use the native Low Orbit crew and mount recipes and preserve printer order.
+- Avoid asteroid terrain during orbital mount deployment.
 
 ## 0.1.131
 

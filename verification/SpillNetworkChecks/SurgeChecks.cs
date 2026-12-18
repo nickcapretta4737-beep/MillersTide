@@ -121,7 +121,7 @@ internal static class SurgeChecks
         check(surge.TakeReceived() == null, "Reset retained surge");
         surge.Dispose();
         using var next = new TideSurgeNetwork();
-        check(Relay.Registered.SequenceEqual([typeof(TideSpillMessage), typeof(TideSurgeMessage)]) &&
+        check(Relay.Registered.SequenceEqual([typeof(TideSpillMessage), typeof(TideDrainMessage), typeof(TideSurgeMessage)]) &&
             next.TakeReceived() == null, "Registration collision or session leak");
         Console.WriteLine("PASS nearby recipients, host-only delivery, invalid payloads, ordering, reset and registration");
     }

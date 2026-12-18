@@ -18,13 +18,7 @@ internal sealed class TideWaveMist : IDisposable
     private const int TileCount = MistTileCount + 1;
     private const int ShelterSubdivisions = 3;
 
-    // The lip sheds bright spray, the leading foot throws up low mist, and the wake carries diffuse billows.
-    private static readonly Band[] Bands =
-    {
-        new(10, 6f, 34f, -4f, 22f, 106f, 34f, 0.55f),
-        new(0, 10f, 56f, 8f, 18f, 94f, 28f, 0.37f),
-        new(17, -12f, -65f, 5f, 18f, 124f, 39f, 0.27f)
-    };
+    private static readonly TideWaveSpray[] Bands = TideWaveSpray.Bands;
 
     private readonly GameObject container;
     private readonly Mesh mesh;
@@ -62,8 +56,9 @@ internal sealed class TideWaveMist : IDisposable
         renderer.allowOcclusionWhenDynamic = false;
     }
 
-    internal void Update(Camera camera, int layer, Vector3 forward, float front, float seaLevel, float crestHeight,
-        float waveExtent, float waveAnchor, float waveTime, float daylight, float crosswind, Bounds? shelter,
+    internal void Update(Camera camera, int layer, Vector3 forward, float front, float seaLevel,
+        float waveAnchor, float waveTime, Vector3[] waveVertices, int columns,
+        float daylight, float crosswind, Bounds? shelter,
         float compressionStart, float compressionEnd, TideOceanCoast coast, TideStructureImpactFeedback.SprayContact? structureContact,
         IReadOnlyList<Bounds> roomVolumes = null)
     {
@@ -77,6 +72,7 @@ internal sealed class TideWaveMist : IDisposable
         var view = new View(pose.position, pose.forward, pose.right, pose.up,
             Mathf.Max(0.1f, camera.nearClipPlane), compressionStart, compressionEnd - compressionStart);
         Vector3 across = Vector3.Cross(Vector3.up, forward);
+        Vector3 origin = across * waveAnchor + forward * front + Vector3.up * seaLevel;
         float observerLateral = Vector3.Dot(view.Eye, across);
         int nearestLane = Mathf.RoundToInt(observerLateral / LaneSpacing);
         byte light = (byte)Mathf.RoundToInt(Mathf.Lerp(182f, 236f, daylight));
@@ -91,12 +87,12 @@ internal sealed class TideWaveMist : IDisposable
             float edge = 1f - Smooth(0.78f, 1f, Mathf.Abs(lateral - observerLateral) / (LaneSpacing * LanesPerSide));
             if (edge <= 0f)
                 continue;
-            // The lane's profile and random seed are fixed in world space.
+            // The lane's lateral anchor and random seed are fixed in world space.
             // Only replace the slot that enters view as the camera moves.
             int slot = ((lane % LaneCount + LaneCount) % LaneCount) * Bands.Length;
             for (int bandIndex = 0; bandIndex < Bands.Length; bandIndex++)
             {
-                Band band = Bands[bandIndex];
+                TideWaveSpray band = Bands[bandIndex];
                 ref var source = ref emitters[slot + bandIndex];
                 if (source.Rate == 0f || source.Lane != lane)
                     source = Emitter.At(lane, bandIndex, lateral);
@@ -106,35 +102,25 @@ internal sealed class TideWaveMist : IDisposable
                 if (fade <= 0.005f)
                     continue;
 
-                float spawnLateral = source.Lateral;
-                float edgeHeight = 1f - Smooth(0.85f, 1f, Mathf.Abs(spawnLateral - waveAnchor) / waveExtent);
-                if (edgeHeight <= 0f)
-                    continue;
-                float curl = Mathf.Sin(age * Mathf.PI * 2f + variation * Mathf.PI);
-                float billowLateral = spawnLateral + (crosswind * 47f + (variation - 0.5f) * 33f) * age + curl * 5f;
-                float height = seaLevel + crestHeight * source.Height * edgeHeight + band.Lift + band.Rise * age + curl * 2.8f;
-                Vector3 center = across * billowLateral + Vector3.up * height +
-                    forward * (front + source.Depth + band.Offset + band.Drift * age);
+                band.Place(waveVertices, columns, origin, forward, across, source.Lateral - waveAnchor,
+                    age, variation, crosswind, out Vector3 center, out Vector3 span, out Vector3 vertical);
                 Vector3 relative = center - view.Eye;
                 float distance = relative.magnitude;
-                float halfWidth = 0.5f * band.Width * Mathf.Lerp(0.55f, 1.45f, age) * Mathf.Lerp(0.77f, 1.23f, variation);
-                float halfHeight = 0.5f * band.Height * Mathf.Lerp(0.58f, 1.55f, age);
+                float halfWidth = .5f * span.magnitude;
+                fade *= TideWaveSpray.Visibility(span, relative);
                 fade *= Smooth(0.23f, 0.65f, distance / halfWidth) * (1f - Smooth(2950f, 4850f, distance));
-                float eyeDepth = Vector3.Dot(relative, view.Forward);
+                float eyeDepth = Vector3.Dot(relative, view.Forward) + .5f *
+                    (Mathf.Abs(Vector3.Dot(span, view.Forward)) + Mathf.Abs(Vector3.Dot(vertical, view.Forward)));
                 if (fade <= 0.005f || eyeDepth <= view.NearPlane + 0.45f)
                     continue;
 
-                float roll = (variation - 0.5f) * 0.52f + curl * 0.13f;
-                float sin = Mathf.Sin(roll);
-                float cos = Mathf.Cos(roll);
-                Vector3 acrossCard = (view.Right * cos + view.Up * sin) * (2f * halfWidth);
-                Vector3 upCard = (view.Up * cos - view.Right * sin) * (2f * halfHeight);
                 byte alpha = (byte)Mathf.RoundToInt(255f * fade * band.Opacity * Mathf.Lerp(0.72f, 1f, variation));
                 var tint = new Color32(light, (byte)Mathf.Min(255, light + 13), (byte)Mathf.Min(255, light + 23), alpha);
-                AddCard(center, acrossCard, upCard, source.Tile, tint, shelter, view);
+                AddCard(center, span, vertical, source.Tile, tint, shelter, view);
             }
         }
 
+        AddBowFoam(waveVertices, columns, forward, across, front, seaLevel, waveAnchor, waveTime, light, shelter, view);
         foreach (TideWaveShore.ShoreContact contact in shore.ContactsNear(coast, view.Eye, forward, across, front, seaLevel))
         {
             float age = (front - Vector3.Dot(contact.Point, forward)) / TideWaveShore.CrestSpeed;
@@ -167,16 +153,14 @@ internal sealed class TideWaveMist : IDisposable
             container.SetActive(true);
     }
 
-    private readonly record struct Emitter(int Lane, float Variation, float Rate, float Offset, float Lateral,
-        float Height, float Depth, int Tile)
+    private readonly record struct Emitter(int Lane, float Variation, float Rate, float Offset, float Lateral, int Tile)
     {
         internal static Emitter At(int lane, int index, float lateral)
         {
             float variation = TideWaveLook.Noise(lane, index, 79);
             float spawn = lateral + (TideWaveLook.Noise(lane, index, 701) - 0.5f) * LaneSpacing * 0.65f;
-            TideWaveLook.GetColumn(spawn).GetPoint(Bands[index].Row, out float height, out float depth);
             return new Emitter(lane, variation, Mathf.Lerp(0.17f, 0.29f, variation),
-                TideWaveLook.Noise(lane, index, 271), spawn, height, depth, MistTile(lane, index));
+                TideWaveLook.Noise(lane, index, 271), spawn, MistTile(lane, index));
         }
     }
 
@@ -207,6 +191,50 @@ internal sealed class TideWaveMist : IDisposable
             AddCard(center, width, height, MistTile(seed, billow),
                 SprayTint(light, 220f * fade * Mathf.Lerp(0.70f, 1f, force)), shelter, view);
         }
+    }
+
+    // Fine streaks roll down the bow into the leading froth. Sample the
+    // actual render rows, so the foam stays attached across column changes.
+    // Reuse the clipped spray atlas and draw call only near the observer.
+    private void AddBowFoam(Vector3[] wave, int columns, Vector3 forward, Vector3 across, float front,
+        float seaLevel, float anchor, float time, byte light, Bounds? shelter, View view)
+    {
+        const float reach = 145f, pitch = 2.8f;
+        float ahead = Vector3.Dot(view.Eye, forward) - front;
+        if (ahead < -10f || ahead > reach + 21f || Mathf.Abs(view.Eye.y - seaLevel) > reach) return;
+        float eyeX = Vector3.Dot(view.Eye, across);
+        int first = Mathf.CeilToInt((eyeX - reach) / pitch);
+        int last = Mathf.FloorToInt((eyeX + reach) / pitch);
+        Vector3 origin = across * anchor + forward * front + Vector3.up * seaLevel;
+        float step = wave[1].x - wave[0].x;
+        for (int lane = first; lane <= last; lane++)
+        {
+            float variation = TideWaveLook.Noise(lane, 0, 919);
+            float x = lane * pitch + (variation - .5f) * pitch;
+            float cell = (x - anchor - wave[0].x) / step;
+            int left = Mathf.FloorToInt(cell);
+            float t = cell - left;
+            int lower = 3 * columns + left;
+            // The mesh's X axis runs along the crest and its Z axis points
+            // forward. Rotate both ends of the streak just like the mesh.
+            Vector3 low = ToWorld(Vector3.Lerp(wave[lower], wave[lower + 1], t));
+            Vector3 high = ToWorld(Vector3.Lerp(wave[lower + columns], wave[lower + columns + 1], t));
+            float age = Mathf.Repeat(time * (.84f + .48f * variation) + TideWaveLook.Noise(lane, 1, 991), 1f);
+            Vector3 point = Vector3.Lerp(high, low, age) + (forward + Vector3.up) * .08f;
+            Vector3 ray = point - view.Eye;
+            if (ray.sqrMagnitude >= reach * reach || Vector3.Dot(ray, view.Forward) < view.NearPlane + .35f) continue;
+            float opacity = Smooth(0f, .18f, age) * (1f - Smooth(.59f, 1f, age)) *
+                (1f - Smooth(85f, reach, ray.magnitude));
+            Vector3 streak = across * (3.1f + 2f * variation + age);
+            Vector3 slope = (high - low) * (1.3f + age);
+            AddCard(point, slope, streak, FoamTile, SprayTint(light, 205f * opacity), shelter, view);
+            float lift = 4f * age * (1f - age);
+            Vector3 cloud = point + (forward * .45f + Vector3.up * (.25f + variation)) * lift;
+            AddCard(cloud, across * (2.3f + 2f * age), Vector3.up * (1.1f + variation),
+                MistTile(lane, 3), SprayTint(light, 128f * opacity), shelter, view);
+        }
+
+        Vector3 ToWorld(Vector3 p) => origin + across * p.x + Vector3.up * p.y + forward * p.z;
     }
 
     private void AddRetreatFoam(TideWaveShore.ShoreContact contact, float age, byte light, Bounds? shelter, View view)
@@ -387,7 +415,6 @@ internal sealed class TideWaveMist : IDisposable
         Object.Destroy(texture);
     }
 
-    private readonly record struct Band(int Row, float Offset, float Drift, float Lift, float Rise, float Width, float Height, float Opacity);
     private readonly record struct View(Vector3 Eye, Vector3 Forward, Vector3 Right, Vector3 Up, float NearPlane,
         float CompressionStart, float CompressionSpan);
 }

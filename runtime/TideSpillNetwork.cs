@@ -10,9 +10,9 @@ using UnityEngine;
 
 namespace MillersTide;
 
-// Only the host simulates discharge. These snapshots describe visible water
-// between cells and never create liquid, change a room or move a player.
-internal sealed class TideSpillNetwork : IDisposable
+// Only the host simulates discharge. Falling sheets and the currents in
+// their source rooms have separate snapshots and lifetimes.
+internal sealed partial class TideSpillNetwork : IDisposable
 {
     internal const int MaxStreams = 16;
     private static readonly FieldInfo HostConnectionId = typeof(NetworkManager).GetField("_hostId",
@@ -34,6 +34,7 @@ internal sealed class TideSpillNetwork : IDisposable
         {
             var mod = new LaunchPadBooster.Mod(TidePlugin.ModId + ".spills", "1");
             mod.Networking.RegisterMessage<TideSpillMessage>();
+            mod.Networking.RegisterMessage<TideDrainMessage>();
             registered = true;
         }
         active = this;
@@ -154,6 +155,8 @@ internal sealed class TideSpillNetwork : IDisposable
             if (!accepting)
             {
                 pending = null;
+                currentUpdate = null;
+                currentSequence = 0;
                 receivedSequence = 0;
                 return null;
             }
@@ -171,8 +174,11 @@ internal sealed class TideSpillNetwork : IDisposable
         {
             accepting = false;
             pending = null;
+            currentUpdate = null;
+            currentSequence = 0;
             receivedSequence = 0;
         }
+        flowingClients.Clear();
         sentActive = false;
         warned = false;
         sequence = 0;

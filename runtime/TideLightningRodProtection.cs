@@ -12,6 +12,7 @@ namespace MillersTide;
 internal sealed class TideLightningRodProtection
 {
     internal const float Radius = 25f;
+    private const double AttractionChance = .30d;
     private const float TipClearance = 0.06f;
     private readonly List<(Device Rod, Vector3 Base, Vector3 Tip, long Grid)> rods = new();
     private readonly HashSet<long> candidates = new();
@@ -49,17 +50,6 @@ internal sealed class TideLightningRodProtection
         }
     }
 
-    internal bool Protects(Vector3 position)
-    {
-        foreach (var entry in rods)
-        {
-            Vector3 offset = position - entry.Base;
-            if (offset.x * offset.x + offset.z * offset.z <= Radius * Radius)
-                return true;
-        }
-        return false;
-    }
-
     internal bool TryFindCover(Vector3 point, out Device rod, out Vector3 tip, out long grid)
     {
         rod = null;
@@ -79,20 +69,20 @@ internal sealed class TideLightningRodProtection
         return rod != null;
     }
 
-    internal bool TrySelect(System.Random random, TideRodStormBudget budget, out Device rod, out Vector3 tip)
+    internal bool TrySelect(System.Random random, out Device rod, out Vector3 tip, out long selectedGrid)
     {
         rod = null;
         tip = default;
         // Sample grids uniformly, then towers on the winning grid. A bank of rods
         // gets exactly the same odds as a single rod, with one roll per check.
         candidates.Clear();
-        long selectedGrid = 0;
+        selectedGrid = 0;
         foreach (var entry in rods)
         {
-            if (budget.CanSpend(entry.Grid) && candidates.Add(entry.Grid) && random.Next(candidates.Count) == 0)
+            if (candidates.Add(entry.Grid) && random.Next(candidates.Count) == 0)
                 selectedGrid = entry.Grid;
         }
-        if (candidates.Count == 0 || !budget.TrySpend(selectedGrid, random.NextDouble()))
+        if (candidates.Count == 0 || random.NextDouble() >= AttractionChance)
             return false;
 
         int count = 0;
@@ -124,11 +114,13 @@ internal sealed class TideLightningRodProtection
                 onlyWhenLiquidRendered: false))
             return false;
 
+        float skyDistance = Mathf.Max(24f, PlanetaryAtmosphereSimulation.SpaceHeight - air.y);
+        // A distant asteroid or the Moon above this column is not a roof.
         VoxelTerrain terrain = VoxelTerrain.Instance;
-        if (terrain && VoxelTerrain.Octree != null && terrain.OctreeRaycast(air, Vector3.up))
+        if (terrain && VoxelTerrain.Octree != null && terrain.OctreeRaycast(air, Vector3.up, out Vector3? rock) &&
+            (!rock.HasValue || rock.Value.y - air.y <= skyDistance))
             return false;
 
-        float skyDistance = Mathf.Max(24f, PlanetaryAtmosphereSimulation.SpaceHeight - air.y);
         int count = Physics.RaycastNonAlloc(air, Vector3.up, coverHits, skyDistance, Physics.DefaultRaycastLayers,
             QueryTriggerInteraction.Ignore);
         bool covered = count == coverHits.Length;

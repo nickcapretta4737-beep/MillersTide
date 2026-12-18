@@ -59,8 +59,8 @@ foreach (int side in new[] { 1, -1 })
         "host mixing fills the entire 70-cell basin with real water and leaves gas headroom");
     var cues = TideRoomWater.TakeSurges(basin.World);
     Check(cues is { Length: 70 } && cues.All(c =>
-        Math.Abs(c.Delay - (Vector3.Dot(c.Grid.ToVector3(), normal) - first - 1d + (290 - c.Grid.y) * .1d) / TideSchedule.CrestSpeed) < 1e-6),
-        $"direction {side} sweeps across the open top and down into the basin at crest speed");
+        Math.Abs(c.Delay - (Vector3.Dot(c.Grid.ToVector3(), normal) - first - 1d + (290 - c.Grid.y) * .1d) / 138d) < 1e-6),
+        $"direction {side} sweeps across the open top and down into the basin at 138 m/s");
     Check(liquid.Values.All(cell => Math.Abs(WaterKelvin(cell) - initialKelvin) < 1e-8 &&
         cell.Pressure <= 350d * 280d / 8000d + 1e-6d),
         $"all 70 cells receive {initialKelvin} K water without exceeding initial gas pressure");

@@ -104,7 +104,7 @@ internal sealed partial class TideLiquidSurface
         // No render call is made for an empty batch. Never interpolate from a
         // cell that disappeared, a prior world, or a frame before a long stall.
         bool continuous = ReferenceEquals(lastWorld, world) && frame == lastFrame + 1 && seconds > 0 && seconds < 0.25f;
-        float retention = continuous ? Mathf.Exp(-14f * seconds) : 0f;
+        float retention = continuous ? Mathf.Exp(-14f * TideFlowTiming.Multiplier * seconds) : 0f;
         lastWorld = world;
         lastFrame = frame;
         visible.Clear();

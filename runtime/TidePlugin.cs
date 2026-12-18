@@ -17,7 +17,7 @@ namespace MillersTide;
 public sealed class TidePlugin : BaseUnityPlugin
 {
     public const string ModId = "local.millerstide";
-    public const string Version = "0.3.11";
+    public const string Version = "0.3.15";
     public const string WorldId = "MillerTide";
     private const double ImpactInterval = 0.25d;
     private const double MaximumImpactSlice = 0.35d;
@@ -27,6 +27,7 @@ public sealed class TidePlugin : BaseUnityPlugin
 
     private WaveImpact impact;
     private readonly TideSoilRefill soilRefill = new();
+    private static volatile TideSoilRefill observedSoil;
     private TideVisuals visuals;
     private TideSkyClouds skyClouds;
     private TideUnderwaterView underwaterView;
@@ -41,9 +42,12 @@ public sealed class TidePlugin : BaseUnityPlugin
     private TideApcSubmersion apcSubmersion;
     private TideWaterMotion waterMotion;
     private TideSwimPose swimPose;
+    private TideSwimWake swimWake;
     private TideJetpackBubbles jetpackBubbles;
     private TideFootsteps footsteps;
     private OceanIntakes oceanIntakes;
+    private TidePipeOverflow pipeOverflow;
+    private TideOverflowFeedback overflowFeedback;
     private TideMediumRadiator mediumRadiator;
     private TideOceanScanner oceanScanner;
     private FuelElectrolysis fuelElectrolysis;
@@ -167,6 +171,12 @@ public sealed class TidePlugin : BaseUnityPlugin
             Debug.Log(line);
     }
 
+    private static void OnSoilEdit(Vector3 __0, RoomChangeSource __2)
+    {
+        if (__2 == RoomChangeSource.VoxelRemove)
+            observedSoil?.NoteRemoval(__0);
+    }
+
     private void Awake()
     {
         soilRefill.Report = LogTerrain;
@@ -200,6 +210,20 @@ public sealed class TidePlugin : BaseUnityPlugin
                 soilPatches.UnpatchSelf();
                 Logger.LogWarning($"Miller's Tide could not register client dirt updates. {exception}");
             }
+        }
+        try
+        {
+            // Listen on dedicated servers as well as hosts. A removal only
+            // flags an active survey, never mutates the terrain from the hook.
+            var edit = AccessTools.DeclaredMethod(typeof(TerrainSystem.VoxelTerrain), "SetDensityWorldSpace",
+                new[] { typeof(Vector3), typeof(float), typeof(RoomChangeSource), typeof(bool), typeof(bool), typeof(TerrainSystem.VoxelNodeType) })
+                ?? throw new MissingMethodException("VoxelTerrain.SetDensityWorldSpace");
+            soilPatches.Patch(edit, postfix: new HarmonyMethod(typeof(TidePlugin), nameof(OnSoilEdit)));
+            observedSoil = soilRefill;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning($"Miller's Tide will survey digs only at wave start. {exception}");
         }
         try
         {
@@ -537,11 +561,11 @@ public sealed class TidePlugin : BaseUnityPlugin
         try
         {
             if (waterMotion != null && !Application.isBatchMode && !GameManager.IsBatchMode)
-                swimPose = new TideSwimPose(TideWaterMotion.SwimPoseWeight);
+                swimPose = new TideSwimPose();
         }
         catch (Exception exception)
         {
-            Logger.LogError($"Miller's Tide could not register the swimmer leg animation. {exception}");
+            Logger.LogError($"Miller's Tide could not register the swim animation. {exception}");
         }
 
         try
@@ -573,6 +597,23 @@ public sealed class TidePlugin : BaseUnityPlugin
             Logger.LogError($"Miller's Tide could not register its ocean intakes. {exception}");
         }
 
+        try
+        {
+            pipeOverflow = new TidePipeOverflow();
+            TideOverflowBuildable.Install();
+        }
+        catch (Exception exception)
+        {
+            TideOverflowBuildable.Dispose();
+            pipeOverflow?.Dispose();
+            pipeOverflow = null;
+            Logger.LogError($"Miller's Tide could not register the pop-up overflow. {exception}");
+        }
+        if (pipeOverflow != null)
+        {
+            try { overflowFeedback = new TideOverflowFeedback(); }
+            catch (Exception error) { Logger.LogWarning($"Pop-up overflow animation unavailable. {error}"); }
+        }
         try
         {
             mediumRadiator = new TideMediumRadiator();
@@ -714,6 +755,7 @@ public sealed class TidePlugin : BaseUnityPlugin
 
     private void LateUpdate()
     {
+        if (pipeOverflow != null) TideOverflowBuildable.Tick();
         if (GameManager.GameState == GameState.None)
             menuScene.Tick(Config);
         if (!IsWorldSession())
@@ -802,6 +844,7 @@ public sealed class TidePlugin : BaseUnityPlugin
         Camera camera = renderClient ? LocalWorldCamera() : null;
         if (running)
         {
+            overflowFeedback?.Tick();
             UpdateSurges();
             UpdateFalls(camera);
         }
@@ -850,6 +893,7 @@ public sealed class TidePlugin : BaseUnityPlugin
             StopCoastalAudio();
             structureFeedback?.Stop();
             jetpackBubbles?.Hide();
+            swimWake?.Hide();
             cameraMotion?.Stop();
             SetSolarFlareHidden(false);
             return;
@@ -936,6 +980,9 @@ public sealed class TidePlugin : BaseUnityPlugin
         bool host = GameManager.RunSimulation && !NetworkManager.IsClient;
         var next = host ? TideRoomWater.TakeSpills(GridController.World) : spillNetwork?.TakeReceived();
         if (host && next != null) spillNetwork?.Send(next);
+        var currents = host ? TideRoomWater.TakeCurrents(GridController.World) : spillNetwork?.TakeCurrents();
+        if (host && currents != null) spillNetwork?.SendCurrents(currents);
+        TideDrainMotion.Update(currents);
         if (next != null)
         {
             visibleFalls = next;
@@ -1110,6 +1157,9 @@ public sealed class TidePlugin : BaseUnityPlugin
             if (surfaceView && !camera.orthographic && !submerged && !cabinClosed)
                 visuals.DrawWindowWater(camera, renderLayer, light.y);
             visuals.UpdateRain(camera, renderLayer, surfaceView && !submerged, light.y);
+            if (surfaceView && !cabinClosed && !camera.orthographic && !WorldManager.IsGamePaused)
+                (swimWake ??= new TideSwimWake()).Update(camera, renderLayer, visuals, liquidMotion);
+            else swimWake?.Hide();
             UpdateSkyClouds(camera, renderLayer, light, submerged);
             UpdateJetpackBubbles(camera, renderLayer, nearSurface);
             SetSolarFlareHidden(visuals.BlackHoleVisible);
@@ -1473,14 +1523,14 @@ public sealed class TidePlugin : BaseUnityPlugin
             return;
 
         if (player.HasAuthority)
-            ApplyLocalWaveHit(player, direction, pressurePsi);
+            ApplyLocalWaveHit(player, direction, pressurePsi, pass);
         else
             playerWaveNetwork?.Send(player, direction, pressurePsi, pass);
     }
 
-    private static void ApplyLocalWaveHit(Human player, Vector3 direction, float pressurePsi)
+    private static void ApplyLocalWaveHit(Human player, Vector3 direction, float pressurePsi, long pass)
     {
-        TidePlayerWaveMotion.Apply(player, direction, pressurePsi);
+        TidePlayerWaveMotion.Apply(player, direction, pressurePsi, pass);
         TideSuitPressureWarning.Update(player, pressurePsi);
     }
 
@@ -1710,6 +1760,8 @@ public sealed class TidePlugin : BaseUnityPlugin
         TideOceanFog.Release(ref oceanFog);
         ventVisuals?.Dispose();
         ventVisuals = null;
+        swimWake?.Dispose();
+        swimWake = null;
         skyClouds?.RestoreLighting();
         TideVisuals previous = visuals;
         visuals = null;
@@ -1731,8 +1783,10 @@ public sealed class TidePlugin : BaseUnityPlugin
         impactPass = -1;
         impact?.StopRoomFlooding();
         roomWater?.ResetSession();
+        overflowFeedback?.ResetSession();
         liquidMotion?.ResetSession();
         visibleFalls = null;
+        TideDrainMotion.Clear();
         waterfall?.ResetSession();
         spillNetwork?.ResetSession();
         surgeNetwork?.ResetSession();
@@ -1835,6 +1889,7 @@ public sealed class TidePlugin : BaseUnityPlugin
         suitLeakPatches.UnpatchSelf();
         daylightPatches.UnpatchSelf();
         puddlePatches.UnpatchSelf();
+        observedSoil = null;
         soilPatches.UnpatchSelf();
         stationProtection.UnpatchSelf();
         rollCoverPlacement.UnpatchSelf();
@@ -1854,6 +1909,9 @@ public sealed class TidePlugin : BaseUnityPlugin
         spillNetwork?.Dispose();
         surgeNetwork?.Dispose();
         oceanIntakes?.Dispose();
+        overflowFeedback?.Dispose();
+        TideOverflowBuildable.Dispose();
+        pipeOverflow?.Dispose();
         mediumRadiator?.Dispose();
         oceanScanner?.Dispose();
         fuelElectrolysis?.Dispose();

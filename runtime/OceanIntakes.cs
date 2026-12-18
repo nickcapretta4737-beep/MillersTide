@@ -24,13 +24,16 @@ internal sealed class OceanIntakes : IDisposable
             Type.EmptyTypes);
         var inletTick = AccessTools.DeclaredMethod(typeof(FloorDrain), nameof(FloorDrain.OnAtmosphericTick),
             Type.EmptyTypes);
-        if (inlet == null || vacuum == null || inletTick == null)
+        var shell = AccessTools.DeclaredMethod(typeof(FloorDrain), "DrainFromNextShell",
+            new[] { typeof(VolumeLitres).MakeByRefType() });
+        if (inlet == null || vacuum == null || inletTick == null || shell == null)
             throw new MissingMethodException("Stationeers liquid intake ticks could not be found.");
 
         try
         {
             patches.Patch(inlet, postfix: new HarmonyMethod(typeof(OceanIntakes), nameof(FillInlet)));
             patches.Patch(inletTick, transpiler: new HarmonyMethod(typeof(OceanIntakes), nameof(PatchInletGasMix)));
+            patches.Patch(shell, transpiler: new HarmonyMethod(typeof(OceanIntakes), nameof(PatchInletTransfers)));
             patches.Patch(vacuum, transpiler: new HarmonyMethod(typeof(OceanIntakes), nameof(PatchVacuumTransfers)));
         }
         catch
@@ -69,7 +72,7 @@ internal sealed class OceanIntakes : IDisposable
 
     private static void MixInletGas(Atmosphere source, Atmosphere target, AtmosphereHelper.MatterState state, FloorDrain inlet)
     {
-        if (!IsOpenOcean(source, inlet.Position))
+        if (!IsOpenOcean(source, inlet.Position) && TidePassiveDrain.AllowGasMix(source, target))
             AtmosphereHelper.Mix(source, target, state);
     }
 
@@ -87,35 +90,57 @@ internal sealed class OceanIntakes : IDisposable
         double oceanScale = TideSeawater.WorldScale;
         if (oceanScale > 0d)
         {
-            double collected = StoreWater(pipe, worldLitres / oceanScale, 0.99f, __instance.Position);
+            double collected = TidePassiveDrain.CollectOcean(__0, pipe, worldLitres / oceanScale,
+                TideVentTemperature.At(__instance.Position));
             __1 = new VolumeLitres(Math.Max(0d, worldLitres - collected * oceanScale));
         }
     }
 
-    private static IEnumerable<CodeInstruction> PatchVacuumTransfers(IEnumerable<CodeInstruction> instructions)
+    private static IEnumerable<CodeInstruction> PatchInletTransfers(IEnumerable<CodeInstruction> instructions) =>
+        PatchTransfers(instructions, nameof(TransferInletLiquid), 1, passInlet: true);
+
+    private static IEnumerable<CodeInstruction> PatchVacuumTransfers(IEnumerable<CodeInstruction> instructions) =>
+        PatchTransfers(instructions, nameof(TransferVacuumLiquid), 2, passInlet: false);
+
+    private static IEnumerable<CodeInstruction> PatchTransfers(IEnumerable<CodeInstruction> instructions,
+        string method, int expected, bool passInlet)
     {
         var vanilla = AccessTools.DeclaredMethod(typeof(AtmosphereHelper), nameof(AtmosphereHelper.DrainLiquids),
             new[] { typeof(Atmosphere), typeof(Atmosphere), typeof(VolumeLitres), typeof(float) });
-        var wrapper = AccessTools.DeclaredMethod(typeof(OceanIntakes), nameof(TransferVacuumLiquid));
+        var wrapper = AccessTools.DeclaredMethod(typeof(OceanIntakes), method);
         if (vanilla == null || wrapper == null)
             throw new MissingMethodException("Stationeers liquid transfer could not be found.");
 
-        var result = new List<CodeInstruction>(instructions);
+        var result = new List<CodeInstruction>();
         int matches = 0;
-        foreach (CodeInstruction instruction in result)
+        foreach (CodeInstruction instruction in instructions)
         {
-            if (instruction.Calls(vanilla))
+            if (!instruction.Calls(vanilla))
             {
-                instruction.opcode = OpCodes.Call;
-                instruction.operand = wrapper;
-                matches++;
+                result.Add(instruction);
+                continue;
             }
+            instruction.opcode = passInlet ? OpCodes.Ldarg_0 : OpCodes.Call;
+            instruction.operand = passInlet ? null : wrapper;
+            result.Add(instruction);
+            if (passInlet) result.Add(new CodeInstruction(OpCodes.Call, wrapper));
+            matches++;
         }
 
-        if (matches != 2)
-            throw new InvalidOperationException("Stationeers changed the liquid vacuum transfer paths.");
+        if (matches != expected)
+            throw new InvalidOperationException($"Stationeers changed the liquid transfer path for {method}.");
 
         return result;
+    }
+
+    private static void TransferInletLiquid(Atmosphere source, Atmosphere pipe, VolumeLitres limit,
+        float safetyRatio, FloorDrain inlet)
+    {
+        double moved = TidePassiveDrain.CollectLiquid(source, pipe, limit, safetyRatio);
+        // Shells can draw from several neighboring cells. They all flow
+        // toward the same inlet. The separate infinite sea feed never counts.
+        if (moved > 0d && !IsOpenOcean(source, inlet.Position))
+            TideRoomWater.RecordInlet(source.ParentGridController, inlet.WorldGrid, moved);
     }
 
     private static void TransferVacuumLiquid(Atmosphere source, Atmosphere target, VolumeLitres limit,

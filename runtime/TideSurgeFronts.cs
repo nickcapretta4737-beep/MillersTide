@@ -12,8 +12,8 @@ internal sealed partial class TideLiquidSurface
     // branches of a mixing pass on its first rendered wet cell. Never create
     // a liquid instance, or replay the front on water already in view.
     private const double NativeWait = 1d;
-    private const float Transit = (float)(2d / TideSchedule.CrestSpeed);
-    private const float FlowTransit = .18f;
+    private const float Transit = (float)TideFlowTiming.SurgeCellSeconds;
+    private const float FlowTransit = TideFlowTiming.FlowCellSeconds;
     private const float Trail = .48f;
     private const int MaxSurges = 2048;
     private sealed class SurgeClock
@@ -91,7 +91,6 @@ internal sealed partial class TideLiquidSurface
         }
         // Never consume a whole two-metre crossing on the first frame of a
         // slow atmosphere tick. One frame of the leading face must survive.
-        double first = now - Math.Clamp(seconds, 0f, 1f / 30f);
         for (int i = surgeKeys.Count - 1; i >= 0; --i)
         {
             Grid3 key = surgeKeys[i];
@@ -108,6 +107,9 @@ internal sealed partial class TideLiquidSurface
             }
             if (!s.Seen)
             {
+                // The wave can now cover a cell in less than one video
+                // frame. Show its leading edge, then use elapsed time.
+                double first = now - Math.Clamp(seconds, 0f, .4f * s.Clock.Crossing);
                 ref readonly var incoming = ref native[index];
                 if (continuous && previous.TryGetValue(key, out var before) &&
                     Mathf.Abs(incoming.m13 - incoming.m11 * .5f - before.bottom) < Tolerance)

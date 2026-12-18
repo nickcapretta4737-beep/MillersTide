@@ -1,6 +1,6 @@
 # Miller's Tide
 
-Miller's Tide is free, and I'm not asking for donations. If you're enjoying the mod, please give it a thumbs-up on Steam. It helps other players discover it.
+I don't ask for donations, and I don't want them. If you enjoy Miller's Tide, please give it a thumbs-up on Steam. It means a lot to me and helps other players find the mod.
 
 [Play on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3853645585) · [Report a bug on Steam](https://steamcommunity.com/sharedfiles/filedetails/discussions/3853645585/) · [Build from source](#build)
 
@@ -111,6 +111,8 @@ The moon changes the crest each night. The weather station forecasts the local p
 
 The sea starts withdrawing 100 seconds before the local crest, reaches its lowest point 20 seconds before impact and returns in the last five seconds. Shallow intakes can run dry. In open water, currents pull toward the incoming wave and reverse in its wake. Swim across a strong current to find a gentler channel.
 
+A foamy swell rolls along the base of the giant wave. Its far ends curve back and submerge along the horizon. The incoming crest still travels at 46 m/s.
+
 **Structural leaks** apply even with corrosion off. When a closed exterior wall, door or frame reaches 50% damage and water reaches the exposed side, it can admit 6–30 L/s to a neighboring room cell. Repair it below that threshold to stop the leak, then pump out the water already inside.
 
 New worlds begin in early night, after the wake has cleared every island. You have the rest of the night and the following daylight to build. Loading a save, joining a server or respawning keeps the world's current time. The crest reaches Landing Shelf at sunset and alternates direction each evening.
@@ -147,9 +149,9 @@ Sharing a grid or stairwell with surface equipment does not transfer wave damage
 
 The crest checks launch gear separately. Exposed Launch Mounts, Rocket Launch Towers, attached access bridges and stairwells, umbilicals, Rocket Manufactories and Rocket Datalinks can all be lost. A Rocket Control Motherboard in an exposed computer can be destroyed too. A protected ship can survive the loss of its mount. Check that your return mount is still available before leaving orbit.
 
-As the crest crosses a dig, the wave restores missing soil in two-metre strips, up to the original ground profile. Once the wake clears a strip, unfinished ground waits for the next wave. Player-added dirt stays intact and mined ore stays depleted. Place a frame in a tunnel to keep its covered passages and entrance open. Rooms, cables and pipes also protect nearby ground, with a one-cell buffer around construction. The wave leaves four metres of clearance around each player and keeps the columns above them open. Exposed parts of the same mine can still fill.
+As the crest crosses a dig, it restores missing soil in two-metre strips up to the original surface. Player-added dirt stays intact and mined ore stays depleted. Place a frame in a tunnel to keep the covered passage and entrance open. The wave leaves a metre of clearance around occupied cells, including rooms, cables and pipes. It can fill an open pit above an intact tunnel roof.
 
-The host scans saved terrain edits once per wave and checks the live terrain again before each addition. Dedicated hosts process up to 128 additions per frame with a four-millisecond time budget. Other hosts process up to 16 with a one-millisecond budget. New digs may wait until the next wave. If more than 262,144 samples need checking, the host skips that pass and logs a warning so a partial survey cannot bury a tunnel.
+The wave leaves four metres clear around players and keeps their path to the surface open. It checks again during the wake if a player moves away. The host also checks for fresh digging ahead of the crest. Once the wake passes, unfinished ground waits for the next wave. Dedicated hosts process up to 128 additions per frame with a four-millisecond budget. Other hosts process up to 16 with a one-millisecond budget. If more than 262,144 samples need checking, the host skips the pass and logs a warning so a partial survey cannot bury a tunnel.
 
 Use the same version on the server and all clients. Each client reads the original soil colors from its terrain tiles when it joins and as the wave restores ground. Search the dedicated console or BepInEx log for `Dirt refill pass` to see how much soil was restored, protected or deferred.
 
@@ -161,7 +163,7 @@ Exposed body bags, boxes and crates lose their contents when the crest or wave f
 
 The dark navy crest remains visible outside through windows as it passes. The waterline, wake and spray stay outside your sealed room and nearby sealed compartments. Swells pass over submerged roofs. The wave can enter through an exposed open door, an unfinished frame or a gap in a wall or roof. Water keeps flowing into connected rooms until you seal the opening or the wake passes. Submerged printers take repairable damage once per wave. After the wake passes, water drains where it has an outlet and can evaporate or remain in low areas. Water from new breaches can also collect in low spots.
 
-**Stand clear of open doors during a wave.** Water enters each exposed opening as the crest reaches it. Watch for the foaming edge at the doorway or water pouring down from an open hatch. It travels through connected rooms at 46 m/s, covers a 10 m corridor in about 0.22 seconds and can knock you farther inside. Close interior doors before the wave arrives. Sealing a room traps any water already inside.
+**Stand clear of open doors during a wave.** Water enters each exposed opening as the crest reaches it. Watch for the foaming edge at the doorway or water pouring down from an open hatch. It travels through connected rooms at 138 m/s, covers a 10 m corridor in about 0.07 seconds and can knock you farther inside. Close interior doors before the wave arrives. Sealing a room traps any water already inside.
 
 Outside the wave, water rushes toward the lower side, falls through open hatches and slows as levels even out. A submerged outlet can admit more seawater, so pump the room dry or wait until the outside water level falls.
 
@@ -177,7 +179,9 @@ Outside the wave, water rushes toward the lower side, falls through open hatches
 
 **Get inside before the crest.** The wave wraps around walls and buildings. If you stand outside on the far side, you take the same hit as a player in the open at the same height. An airtight room, a closed crew module or a tunnel with solid rock overhead and toward the incoming wave protects you and your suit.
 
-The crest lifts exposed players and carries them at least 60 m in its direction of travel when the path is clear. Stronger hits carry farther. Solid obstacles can stop the throw. The suit HUD warns about high exterior pressure briefly on contact. The HARM Suit protects against direct wave damage but still lets the wave carry you. Each crest takes half of an exposed hard suit's maximum health and destroys a standard space suit.
+The crest lifts exposed players and carries them 80–96 m in its direction of travel when the path is clear, even if lightning has knocked them unconscious. Stronger hits carry farther. Solid obstacles can stop the throw. The suit HUD warns about high exterior pressure briefly on contact. The HARM Suit protects against direct wave damage but still lets the wave carry you. Each crest takes half of an exposed hard suit's maximum health and destroys a standard space suit.
+
+The Mining Hub survives direct lightning strikes, the crest and wave flooding. Electrical trips can still interrupt its power.
 
 The wave curves inward through the middle and rolls forward at the top. The air beneath the lip stays clear until water reaches your eyes. Inside the surge, dark blue-green water limits visibility to a few metres. As the wake clears, swimmers return to normal underwater visibility.
 
@@ -220,9 +224,9 @@ Each nearby lightning strike has a 5% chance to hit an exposed player. That rise
 
 Print a **Lightning Rod Kit** at the Autolathe for 2 g of steel. Use smart placement (C by default) or the manual rotation keys to turn, tilt and roll the 6 m mast. Smart placement looks for a matching cable first. Press C again to cycle through the other clear orientations. Leave three grid cells clear along the mast and keep the tip exposed to the sky. The preview arrow marks the cable socket at the base.
 
-Weld the mast with 8 steel sheets. Use a screwdriver to install 10 regular cable coils and wire cutters to remove the wiring. Each exposed rod protects players and structures within 25 m horizontally during rain. Connect the socket to a battery input or another load. Each captured strike supplies 5,000 W for one second. All rods on the same power grid share a limit of three captures per storm, or 15 kJ total. Protection stays active after the third capture.
+Weld the mast with 8 steel sheets. Use a screwdriver to install 10 regular cable coils and wire cutters to remove the wiring. A finished, intact rod with its tip exposed to the sky intercepts every direct strike within **25 m horizontally from its base**. It protects players, buildings and equipment during rain, Dawn Gales and electrical superstorms, even with no cable connected to the output.
 
-During rain, each strike check has a 30% chance to hit an eligible rod. Each eligible grid has the same chance of selection regardless of tower count. Unwired rods share a separate allowance and produce no usable power. Joining two grids combines their counts for the rest of that storm. Rewiring or reloading a save keeps the spent strikes.
+Connect the socket to a battery input or another load. The first **five strikes per power grid** each supply 5 kW for one second, up to 25 kJ per continuous storm. All rods on that grid share the count and keep intercepting bolts after the fifth strike. Joining grids combines their counts. Rewiring or reloading a save preserves the count.
 
 Every six to eight local days, the Weather Station gives two minutes of warning before a four-minute **Dawn Gale**. Outdoor air drops to 10 °C when the gale starts and follows the normal temperature cycle again when it ends. The wind compass turns amber and shows the current speed. Wind rises from 36 m/s to as much as 60 m/s. Exposed jetpack pilots get thrown up and downwind every 1.6–2.8 seconds, subject to their movement speed limit. Land before the gale hits. Sealed rooms, seats and submersion protect against the jetpack effect.
 
@@ -230,7 +234,7 @@ Use the warning to stow loose items and retract Large Extendable Radiators. Duri
 
 During the gale, low dark clouds race overhead. Branching lightning travels across the cloud deck, brightens again along the same path and fades over 2.6 seconds. Exposed turbines follow the game's storm power limits, including turbines in bays with a clear air path outdoors.
 
-**Gale lightning can bypass a rod.** The first nearby strike check comes after 1.5–3.5 seconds. Every 4–8 seconds afterward, each occupied area has an 85% chance of a nearby strike attempt. Each bolt headed for a rod has a 50% chance to bypass all overlapping rods and look for exposed ground or a roof within 25 m of the mast. These bolts can ignite flammables and shake the camera. They give no power, use no grid allowance and never directly target players. The bypass chance stays the same after the third capture. Rain keeps its usual strike rules.
+Gale lightning can strike every few seconds. For a large base, place enough rods to cover the entire roof. Exposed areas outside their reach can still catch fire.
 
 The orange electrical crate includes six upright wind turbine kits and a station battery kit with the two steel sheets needed for assembly, plus a stack of 100 kW heavy cable. Put the battery and controls inside your shelter. Indoor turbines need a dry inlet and outlet on different sides of the bay. Place the blades between the openings and leave a wide, straight passage between them. A single open door yields zero power. Wind blowing across the openings, narrow passages, and long or winding paths give lower output. Close both ends before the crest. Solid east and west baffles can shield the bay from both wave directions. Give the electrolyzer a dedicated branch so it cannot drain the circuits that run shelter and life support. The portable generator releases hot exhaust into its surroundings. Run it in a protected, separately ventilated space.
 
@@ -248,7 +252,7 @@ The default priority is wave, Dawn Gale, electrical superstorm, rain, then ocean
 
 Every 90 minutes of elapsed world time brings two three-minute banks of fog and one two-minute electrical superstorm. Timing varies with the world seed. The HUD gives 45 seconds of warning for fog and 90 seconds for electrical storms. Fog thins with altitude. From a sealed room you can see the fog through exterior windows and glass doors while the air inside stays clear. Underwater visibility follows the water instead.
 
-During an electrical superstorm, exposed powered equipment can trip off. Restore the On switch by hand or with IC10. Roofs and working lightning rods within 25 m protect equipment from direct electrical strikes. Rods continue protecting it when the grid has spent its three captures. Weather Stations remain immune.
+During an electrical superstorm, exposed powered equipment can trip off. Restore the On switch by hand or with IC10. Roofs and working lightning rods within 25 m protect equipment from direct electrical strikes. Weather Stations remain immune.
 
 For independent alarms, assign a separate station to each pin you use. Run the matching lines once. The selection stays with the station across saves and server restarts.
 
@@ -284,7 +288,9 @@ On a new or existing save, the host checks each location before placing a ruin. 
 
 ## Ocean water and fuel
 
-In a sealed base, only liquid in your own room affects movement. A fully flooded room gives you neutral buoyancy even if a doorway opens. Displaced air stops pushing you once the water reaches your knees. Use the ascend and descend controls to swim vertically. Draining the room removes lift as the water falls. Open water still floats you toward the surface.
+In a sealed base, only liquid in your own room affects movement. A fully flooded room gives you neutral buoyancy even if a doorway opens. Displaced air stops pushing you once the water reaches your knees. As you swim through a flooded doorway, the game holds off the air current for up to a second and eases ocean lift back in. Use the ascend and descend controls to swim vertically.
+
+Water rushing through a breach during a wave can throw you at up to 18 m/s in the direction it enters your part of the room. This works around corners and in partly flooded rooms. The shove is horizontal and happens once per wave. A hard impact against an obstacle during a throw can crack a vulnerable suit. Ordinary swimming and standing on the floor do not trigger this extra damage.
 
 While you are swimming, the handheld atmos analyzer shows water only. Away from vents the sea follows the outdoor temperature through the day and night. Point the tablet at a pipe or tank to see the liquid it actually holds.
 
@@ -296,7 +302,7 @@ Before dawn, the eastern sky turns from blue to peach. Morning shadows soften as
 
 Look down through the shallows to see the sand and rocks below. The water looks darker toward the horizon. Swells meet sealed rooms at the walls. As you surface, the haze fades with the swell at eye level and the edges of nearby structures stay sharp. At night the stars and moonlight come back into view gradually.
 
-Wading adds resistance as the water deepens. With the jetpack off, use your usual movement controls to swim and Ascend and Descend to change depth. Swimmers kick their legs, rise and fall with the surface, and can swim against the gentle shoreward current. Buoyancy brings you back up when you release the controls. Firing a jetpack underwater leaves a trail of bubbles.
+Wading adds resistance as the water deepens. Each step lifts a boot and sends ripples and spray forward. With the jetpack off, use your usual movement controls to swim and Ascend and Descend to change depth. Swimmers tread water at rest and adjust their strokes and kicks to their speed through the water. Motion at the surface leaves a wake. Your head makes a splash as you surface, even in a flooded room. Buoyancy brings you back up in the ocean when you release the controls. Firing a jetpack underwater leaves a trail of bubbles.
 
 Build a **Passive Liquid Inlet** below the average sea level at 18 m and connect it to a liquid pipe and storage. The Normal kit's Hydraulic Pipe Bender prints the inlet and pipes using iron and copper. The inlet keeps outdoor gas out of its water line when drawing from the sea. A **Liquid Vacuum** in inward mode can also collect seawater while held in the shallows. Switch it to outward mode over a dry catch sump with a drain to get the water into pipes.
 
@@ -304,7 +310,21 @@ Sealing a flooded room traps the water on every flooded level. If the room cross
 
 Install a **Passive Liquid Inlet** at the lowest point and connect it to liquid storage. The game saves the remaining water with the room.
 
+As water escapes through an opening or a working inlet, the current draws you and loose items toward it. The pull is strongest near a fast outflow and weakens over six connected wet cells. Closed doors, walls and dry cells break the current. You can still swim up against a downward pull.
+
 Warm, dry air can evaporate shallow puddles of clean or polluted water. The limit is 25 L or 0.5% of the atmosphere cell's capacity, whichever is smaller, measured in world litres. The water becomes steam and cools the room. In a sealed room the air can become saturated, and cooling humid air can make water condense again. Remove steam from the air to keep the floor dry, or use a **Liquid Vacuum** in inward mode for immediate cleanup. Flooded rooms still need draining.
+
+Passive Liquid Inlets stop collecting as pipe pressure approaches 20 kPa above the surrounding air pressure. They also stop at half the pipe pressure rating in high-pressure rooms. They leave at least 1% of the network empty and reserve at least 0.11 L for gas. If flow stops early, check for trapped gas or a full tank. Pumps, heating and freezing can still damage the line.
+
+### Pop-up Overflow
+
+On Miller's Tide, hold the regular **Kit (Liquid Pipe)** and scroll to **Pop-up Overflow**. Rotate the elbow to meet a horizontal pipe and leave the green cap in open space. It costs one pipe and needs no power or wiring. Use a wrench to recover the pipe.
+
+The cap opens outward only. It spills liquid when the whole network has 0.11 L of space left, or 19.89 L of liquid in a 20 L line. The spill carries the original mix and heat. The fitting then checks the gas pressure. If it still exceeds the pressure outside by about 4.80 MPa, the cap vents gas in a pale puff. The usual creak starts near 4.86 MPa.
+
+Leave space for the discharge and route hazardous fluids away from living areas. A blocked outlet, a full receiving cell or a sudden pressure spike can still leave the pipe under stress.
+
+### Collecting water and generating power
 
 For a simple reservoir, weld an airtight floor and sides and leave the top open to the sky. The wave fills the basin up to the lowest opening. Run a Passive Liquid Inlet from the bottom to a tank to collect the water after the wake.
 
@@ -312,7 +332,7 @@ For a covered catch chamber, build above the calm sea. Put a wave-facing airtigh
 
 Print the **Tidal Backup Turbine Kit** at the Autolathe with 3 g steel and 1 g copper. Place it at least 2 m below the catch tank, weld it with four steel sheets, and finish it with four cable coils and wire cutters. Connect the raised tank to the blue inlet and wire the front output to a battery or load. Optionally add a Liquid Pipe Valve or a one-way valve facing the inlet. The turbine waits for its power network before drawing water. The impeller behind the bolted inspection port turns with the flow. Aim at the steel housing to see flow, gross power or the cause of a stoppage.
 
-Keep the amber line at or below turbine height. Use a lower tank, Passive Liquid Drain, powered Active Liquid Outlet or powered liquid volume pump drawing away from the turbine. A pump needs startup power, a positive flow setting and a separate discharge pipe. Backpressure reduces output. A full return stops the flow.
+Keep the amber line at or below turbine height. Use a lower tank, Passive Liquid Drain, powered Active Liquid Outlet or powered liquid volume pump drawing away from the turbine. A pump needs startup power, a positive flow setting and a separate discharge pipe. A working Pop-up Overflow allows the return to fill to the valve's opening level. Backpressure reduces output. A full return stops the flow.
 
 At 10 L/s with a clear return, one frame of drop gives about 153 W. Two frames (4 m) or more give the full 900 W before pump consumption. A 600 L supply lasts one minute at full flow. The turbine preserves the mix of clean and polluted water, so you can collect the outflow for purification.
 

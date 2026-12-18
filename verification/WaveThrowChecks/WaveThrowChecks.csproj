@@ -10,5 +10,6 @@
     <Compile Include="../../runtime/TidePlayerWaveMotion.cs" />
     <Compile Include="../../runtime/TidePlayerWaveNetwork.cs" />
     <Compile Include="../../runtime/TideBreachPush.cs" />
+    <Compile Include="../../runtime/TideThrowImpact.cs" />
   </ItemGroup>
 </Project>

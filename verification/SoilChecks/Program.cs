@@ -23,7 +23,8 @@ internal static class Program
             LoadedMidWave, ChangedDuringPass, MovedCable, PlayerEntersDuringFill, ResetAndWorldSwap,
             HeterogeneousSibling, CableMovedDuringFill, UnrelatedCableDuringFill, ConstructionBuffer, PlayerEarthworks,
             SeparatePits, PlayerBetweenBranches, ConstructionBesideTrench, PartialWaveProgress,
-            TunnelOpeningIntoMine, ShaftAboveConstruction, AdvanceInStripes,
+            TunnelOpeningIntoMine, ShaftAboveConstruction, AdvanceInStripes, SurfaceAboveTunnel,
+            RecoverNewDigs, RecheckMovingPlayer, LateTunnelConnection, ProtectionSurvivesResurvey, ExpiredRetry,
             PlayersBesideOpenMine, ChangingRemoteCables, BusyServerWithNewTunnelCable,
             LongTrenchInWave, StalledWaveExpires, DedicatedThroughput, ClientChecks.ClientColors
         };
@@ -298,7 +299,9 @@ internal static class Program
         foreach (var p in trench) Edit(p);
         World.Cells[Grid(new(-2, 20, 0))] = new Cell { AllStructures = { new object() } };
         Sweep();
-        ExpectWrites(trench.Skip(2).ToArray());
+        // The first sample is half a metre from the frame. The second is
+        // 1.5 m away and can safely fill even though they share a grid cell.
+        ExpectWrites(trench.Skip(1).ToArray());
     }
 
     private static void PartialWaveProgress()
@@ -333,6 +336,113 @@ internal static class Program
         for (int y = 8; y <= 21; y++) Edit(new(0, y, 0));
         World.Cells[Grid(new(0, 8, 0))] = new Cell { AllStructures = { new object() } };
         Sweep();
+        ExpectWrites();
+    }
+
+    private static void SurfaceAboveTunnel()
+    {
+        // A protected underground corridor and a separate surface trench
+        // connect through one open shaft at the end.
+        for (int x = -20; x < 0; x++)
+        {
+            Edit(new(x, 12, 0));
+            Edit(new(x, 20, 0));
+        }
+        for (int y = 12; y <= 20; y++) Edit(new(0, y, 0));
+        World.Cells[Grid(new(-20, 12, 0))] = new Cell { AllStructures = { new object() } };
+        Sweep();
+        ExpectWrites(Enumerable.Range(-20, 20).Select(x => new Vector3Int(x, 20, 0)).ToArray());
+    }
+
+    private static void RecoverNewDigs()
+    {
+        for (int direction = 1; direction >= -1; direction -= 2)
+        {
+            long pass = direction == 1 ? 2 : 3;
+            Writes.Clear();
+            Sweep(Start, -500, pass, direction);
+            Vector3Int point = new(20 * direction, 20, 0);
+            Edit(point);
+            for (int i = 0; i < 50; i++) job.NoteRemoval(point);
+            Sweep(-500, -30, pass, direction);
+            ExpectWrites();
+            Sweep(-30, 50, pass, direction);
+            ExpectWrites(point);
+            Edit(point);
+            job.NoteRemoval(point);
+            Sweep(50, 150, pass, direction);
+            Check(GetNodeInfoWorldSpace(point).Density == 0, "A new cut behind the crest was immediately undone");
+            Edit(point, Original(point).Density, Original(point).NodeType);
+        }
+    }
+
+    private static void LateTunnelConnection()
+    {
+        Vector3Int far = new(300, 18, 0);
+        Edit(far);
+        Sweep(Start, -100);
+        for (int x = 280; x < 300; x++)
+        {
+            Vector3Int p = new(x, 18, 0);
+            Edit(p);
+            job.NoteRemoval(p);
+        }
+        World.SmallGridCells[Grid(new(280, 18, 0)).Value] = new object();
+        Sweep(-100, 240);
+        Sweep(240, 340);
+        Drain(340);
+        ExpectWrites();
+    }
+
+    private static void ProtectionSurvivesResurvey()
+    {
+        // A pit connects a cable to a roofed passage. As the crest advances,
+        // the first repairs sever that connection before reaching the tunnel.
+        for (int x = 0; x <= 20; x++)
+        for (int y = 14; y <= 21; y++) Edit(new(x, y, 0));
+        for (int x = 21; x <= 30; x++) Edit(new(x, 14, 0));
+        World.SmallGridCells[Grid(new(0, 14, 0)).Value] = new object();
+        Sweep(Start, 10);
+        Check(Writes.Any(p => p.x == 5), "Pit was not split during the first survey");
+        Vector3Int fresh = new(40, 20, 0);
+        Edit(fresh);
+        job.NoteRemoval(fresh);
+        Sweep(10, 100);
+        Check(Writes.Contains(fresh), "New edit did not trigger a fresh survey");
+        Check(Writes.All(p => p.x < 19 || p == fresh), "Resurvey buried the passage or its exit");
+    }
+
+    private static void RecheckMovingPlayer()
+    {
+        Vector3Int cleared = new(0, 20, 0), occupied = new(0, 20, 20), built = new(0, 20, 40);
+        foreach (var p in new[] { cleared, occupied, built })
+        {
+            Edit(p);
+            Human.AllHumans.Add(new Human((Vector3)p + VoxelConstants.TerrainMeshOffset));
+        }
+        Sweep(Start, 20);
+        ExpectWrites();
+        Human.AllHumans.RemoveAt(2);
+        Human.AllHumans.RemoveAt(0);
+        World.Cells[Grid(built)] = new Cell { AllStructures = { new object() } };
+        Sweep(20, 320);
+        Drain(320);
+        ExpectWrites(cleared);
+        Human.AllHumans.Clear();
+        Sweep(320, 620);
+        Drain(620);
+        ExpectWrites(cleared);
+    }
+
+    private static void ExpiredRetry()
+    {
+        Vector3Int p = new(0, 20, 0);
+        Edit(p);
+        Human.AllHumans.Add(new Human(p));
+        Sweep(Start, 20);
+        Human.AllHumans.Clear();
+        job.Sweep(2, 1, 20, 600);
+        Drain(600);
         ExpectWrites();
     }
 
@@ -450,7 +560,8 @@ internal static class Program
         Human.AllHumans.Add(new Human(new Vector3(0.499f, 11.499f, 0.499f)));
         Human.AllHumans.Add(new Human(new Vector3(80.499f, 20.499f, 0.499f)));
         Sweep();
-        ExpectWrites(pit.Where(p => p.x > 4 && p.x < 76).ToArray());
+        // Soil below the upper player's clearance can fill from the bottom.
+        ExpectWrites(pit.Where(p => p.x > 4 && (p.x < 76 || p.y < 16)).ToArray());
         // Keep clear all the way up from a player, even above the clearance radius.
         Human.AllHumans.Clear();
         Sweep(pass: 3, direction: -1);

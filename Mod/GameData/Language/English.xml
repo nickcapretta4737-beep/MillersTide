@@ -78,7 +78,12 @@
     <RecordThing>
       <Key>StructureMillerTideLightningRod</Key>
       <Value>Lightning Rod</Value>
-      <Description>A 6 m steel mast with a copper collector and a cable output at its base. Weld it with 8 steel sheets. Use a screwdriver to install 10 regular cable coils and wire cutters to remove the wiring. A finished rod with an exposed tip protects a 25 m radius in rain. During a Dawn Gale, each bolt has a 50% chance to bypass the rod and strike nearby. Connect it to a {THING:StructureBattery} to collect 5,000 W for one second per strike. All rods on the same grid share three captures per storm.</Description>
+      <Description>A 6 m steel mast with a copper collector and a cable output at its base. Weld it with 8 steel sheets. Use a screwdriver to install 10 regular cable coils and wire cutters to remove the wiring. A finished, intact rod with its tip exposed to the sky intercepts every direct strike within 25 m horizontally, even without a cable connection. Connect it to a {THING:StructureBattery} to collect 5 kW for one second from each of the first five strikes per grid per continuous storm.</Description>
+    </RecordThing>
+    <RecordThing>
+      <Key>StructureMillerTidePipeOverflow</Key>
+      <Value>Pop-up Overflow</Value>
+      <Description>Select this fitting from {THING:ItemKitPipeLiquid} on Miller's Tide. Connect the elbow to a liquid line and leave the green cap clear. It spills the liquid mixture when 0.11 L of space remains in the network. It vents gas if pressure inside exceeds the surrounding pressure by about 4.80 MPa. Flow is outward only. Route hazardous mixtures away from living areas. It needs no power. Use a wrench to recover one pipe.</Description>
     </RecordThing>
     <RecordThing>
       <Key>ItemMillerTideTidalTurbineKit</Key>
@@ -163,7 +168,7 @@ The <b>WAVE IN</b> box counts down to the crest at your location in real minutes
 
 The wave wraps around buildings. Standing outside behind a wall leaves you exposed to the full impact at your height. Take shelter in a sealed room, a closed crew module or a tunnel with solid rock overhead and toward the incoming wave.
 
-The curling front can throw you at least 60 m in its direction of travel if nothing blocks your path. Even a HARM Suit cannot keep you in place. Visibility drops to a few metres inside the dark, churning water.
+The curling front can throw you 80–96 m in its direction of travel if nothing blocks your path. Even a HARM Suit cannot keep you in place. Visibility drops to a few metres inside the dark, churning water.
 
 Keep supplies in a dry, sealed room. The crest and wave flooding destroy loose gear, body bags, boxes and even mounted crates, including their contents.
 Exposed lockers break and drop their inventory. Collect those items before the next wave. Orange salvage lockers at dive sites stay intact.
@@ -218,9 +223,9 @@ Use the warning to stow loose items, protect exposed solar panels and retract ea
 
 Outdoor air drops to 10 °C for the duration of the gale. The usual temperature cycle resumes when it passes. Winds start at 36 m/s and gust up to 60 m/s. Using a jetpack in exposed air can fling you upward and downwind repeatedly. Low clouds race overhead as lightning spreads across the sky. These cloud flashes do not charge lightning rods or start fires.
 
-Watch for separate bolts hitting the ground and roofs every few seconds. Each bolt aimed at an exposed Lightning Rod has a 50% chance to bypass it and land nearby. Keep flammable equipment under cover. Adding more rods to the same spot cannot stop these strikes.
+Gale lightning can strike every few seconds. Place enough rods to cover your entire roof. Exposed areas outside their reach can still catch fire.
 
-<b>Rain</b> appears as HASH("Rain"). Each nearby lightning strike has a 5% chance to hit an exposed player. That rises to 15% on a roof, hilltop, or in flight when you stand above everything within 18 m. A direct hit applies 100% stun, briefly knocking you unconscious, and recharges the batteries in your suit and carried tools. A finished {THING:StructureMillerTideLightningRod} shields a 25 m radius from direct strikes.
+<b>Rain</b> appears as HASH("Rain"). Each nearby lightning strike has a 5% chance to hit an exposed player. That rises to 15% on a roof, hilltop, or in flight when you stand above everything within 18 m. A direct hit applies 100% stun, briefly knocking you unconscious, and recharges the batteries in your suit and carried tools. A working {THING:StructureMillerTideLightningRod} protects you within a 25 m horizontal radius.
 
 To track rain or a gale throughout a wave, use a second station with the matching filter.
 
@@ -234,11 +239,11 @@ The included WeatherDoorControl IC10 example uses an unfiltered station. It clos
 
 Weld the mast with 8 steel sheets. Use a {THING:ItemScrewdriver} to install 10 regular cable coils. Use {THING:ItemWireCutters} to remove the wiring.
 
-Keep the rod tip clear of roofs and terrain. During rain, the completed rod protects players and structures within 25 m horizontally. Each rain strike check has a 30% chance to select an eligible grid and hit one exposed rod.
+Keep the tip exposed to the sky. A finished, intact rod intercepts every direct strike within 25 m horizontally from its base. It protects players, buildings and equipment during rain, Dawn Gales and electrical superstorms, even with no cable connected to the output.
 
-During a Dawn Gale, each bolt headed for a rod has a 50% chance to strike nearby exposed ground or a roof instead. Overlapping rods cannot intercept a missed bolt. A miss can start a fire and gives no power.
+Connect the socket at the base to a station battery input or another load. During each continuous storm, the first five strikes on a power grid each supply 5 kW for one second, up to 25 kJ in total. All rods on that grid share the count and keep intercepting bolts after the fifth strike. Rewiring preserves the count.
 
-Connect the socket at the base to a station battery input or another load. Each captured strike supplies 5,000 W for one simulation second. A grid can collect up to three strikes per storm, or 15 kJ total across all connected rods. Rewiring the same towers during the storm preserves their strike count. The same protection rules apply after the third capture and without a cable. Dismantle a destroyed rod with an angle grinder.]]></Text>
+Stow exposed equipment before a Dawn Gale to prevent wind damage. Dismantle a destroyed rod with an angle grinder.]]></Text>
     </StationpediaPage>
     <StationpediaPage>
       <Key>MillerTideTidalTurbineGuide</Key>
@@ -248,7 +253,7 @@ Connect the socket at the base to a station battery input or another load. Each 
 
 Install a liquid tank at least 2 m above the turbine. Run liquid pipe from the tank to the blue inlet. Fit one {THING:StructureLiquidValve} to save water for the night or point a one-way valve toward the inlet. Wire the front output to a battery or load. Flow starts automatically once the power network connects. The impeller turns with the flow. Aim at the housing to see flow and power or the reason it stopped.
 
-Keep the amber return at or below the turbine on a separate liquid line. Connect a lower tank, a {THING:StructurePassiveLiquidDrain} or a powered {THING:StructureLiquidDrain}. You can also use a powered {THING:StructureLiquidVolumePump} or {THING:StructureLiquidTurboVolumePump} drawing away from the turbine. Set a positive flow and connect the pump discharge to a separate line. A pump needs startup power and consumes some of your output.
+Keep the amber return at or below the turbine on a separate liquid line. Connect a lower tank, a {THING:StructurePassiveLiquidDrain} or a powered {THING:StructureLiquidDrain}. A {THING:StructureMillerTidePipeOverflow} spills liquid near capacity and vents excess gas. You can also use a powered {THING:StructureLiquidVolumePump} or {THING:StructureLiquidTurboVolumePump} drawing away from the turbine. Set a positive flow and connect the pump discharge to a separate line. A pump needs startup power and consumes some of your output.
 
 At 10 L/s, a 600 L tank lasts one minute. With a clear return, one frame of drop gives about 153 W. Two frames (4 m) or more give the full 900 W before pump consumption. A slow pump or a full return reduces output. Collect the water downstream to reuse it. Refill the upper tank from a catch basin above sea level through a {THING:StructureFloorDrain}. Dismantle a destroyed turbine with an angle grinder.]]></Text>
     </StationpediaPage>

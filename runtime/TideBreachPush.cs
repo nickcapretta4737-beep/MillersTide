@@ -24,14 +24,14 @@ internal sealed partial class WaveImpact
             try
             {
                 if (!player || _playersHit.Contains(player.ReferenceId) ||
-                    !TideBreachPush.TryGetPlayerCell(player, out Grid3 cell))
+                    !TideBreachPush.TryGetPlayerCells(player, out Grid3 cell, out Grid3 feet))
                     continue;
 
                 if (!newlyFlooded.TryGetValue(cell, out Grid3 inward))
                 {
-                    cell = player.WorldGrid.Value;
-                    if (!newlyFlooded.TryGetValue(cell, out inward))
+                    if (feet == cell || !newlyFlooded.TryGetValue(feet, out inward))
                         continue;
+                    cell = feet;
                 }
 
                 // A vertical drop or an ambiguous path has no safe horizontal push.
@@ -40,7 +40,7 @@ internal sealed partial class WaveImpact
                     continue;
 
                 bool accepted = player.HasAuthority
-                    ? TideBreachPush.ApplyLocal(player, cell, dx, dz)
+                    ? TideBreachPush.ApplyLocal(player, cell, dx, dz, pass)
                     : relay?.SendBreach(player, cell, dx, dz, pass) == true;
                 if (accepted)
                     _playersHit.Add(player.ReferenceId);
@@ -55,14 +55,12 @@ internal sealed partial class WaveImpact
 
 internal static class TideBreachPush
 {
-    private const float PushSpeed = 5f;
-
     internal static bool IsCardinal(int dx, int dz) =>
         (dx is -1 or 1 && dz == 0) || (dz is -1 or 1 && dx == 0);
 
-    internal static bool TryGetPlayerCell(Human player, out Grid3 center)
+    internal static bool TryGetPlayerCells(Human player, out Grid3 center, out Grid3 feet)
     {
-        center = default;
+        center = feet = default;
         if (!player || player.ReferenceId <= 0 || player.IsDead || player.IsBeingDestroyed ||
             player.GridController != GridController.World || player.ParentSlot != null || player.Joint ||
             player.IsBeingDragged || (!player.IsLocalPlayer && player.OrganBrain?.IsOnline != true) ||
@@ -70,44 +68,38 @@ internal static class TideBreachPush
             return false;
 
         MovementController movement = player.MovementController;
-        if (movement && movement.ControlMode is not (MovementController.Mode.Animation or
-            MovementController.Mode.Jetpack or MovementController.Mode.JetpackGravity))
+        if (movement && movement.ControlMode is MovementController.Mode.Seated or
+            MovementController.Mode.CryoTube or MovementController.Mode.Grab or MovementController.Mode.Ladder)
             return false;
 
         Vector3 position = player.CenterPosition;
         if (!float.IsFinite(position.sqrMagnitude))
             return false;
         var middle = new WorldGrid(position);
-        center = middle.Value;
-        return !Cell.IsInCrewModule(middle, out _) && !Cell.IsInCrewModule(player.WorldGrid, out _);
+        var occupied = player.WorldGrid;
+        if (Cell.IsInCrewModule(middle, out _) || Cell.IsInCrewModule(occupied, out _))
+            return false;
+        center = feet = middle.Value;
+        // The cached grid can lag the player's body across a doorway. Only
+        // count an alternate cell directly below them in the same room.
+        var lower = occupied.Value;
+        if (lower.x == center.x && lower.z == center.z && lower.y == center.y - 20 &&
+            GridController.World?.RoomController is { } rooms &&
+            ReferenceEquals(rooms.GetRoom(middle), rooms.GetRoom(occupied)))
+            feet = lower;
+        return true;
     }
 
-    internal static bool ApplyLocal(Human player, Grid3 cell, int dx, int dz)
+    internal static bool ApplyLocal(Human player, Grid3 cell, int dx, int dz, long pass)
     {
         // A packet may arrive after the player has moved behind a closed door.
         if (!IsCardinal(dx, dz) || !player || !player.HasAuthority || !player.IsLocalPlayer ||
-            player.IsForceKinematic || !TryGetPlayerCell(player, out Grid3 center) ||
-            (cell != center && cell != player.WorldGrid.Value))
+            !TryGetPlayerCells(player, out Grid3 center, out Grid3 feet) ||
+            (cell != center && cell != feet))
             return false;
 
-        Rigidbody body = player.ActiveRigidbody;
-        MovementController movement = player.MovementController;
-        if (!body || body.isKinematic || !body.detectCollisions || !movement || !movement.enabled ||
-            movement.controllingBody != body)
-            return false;
-
-        // One physical impulse. Preserve existing vertical and sideways velocity,
-        // leave collision response and subsequent water drag to the normal motor.
-        Vector3 direction = new(dx, 0f, dz);
-        Vector3 velocity = body.velocity;
-        float limit = player.MaxMovementSpeed;
-        if (!float.IsFinite(velocity.sqrMagnitude) || !float.IsFinite(limit) || limit <= 0f)
-            return false;
-        float forward = Vector3.Dot(velocity, direction);
-        float available = Mathf.Sqrt(Mathf.Max(0f, limit * limit - (velocity - direction * forward).sqrMagnitude));
-        float delta = Math.Min(PushSpeed, Math.Min(PushSpeed, available) - forward);
-        if (delta > 0f)
-            body.AddForce(direction * delta, ForceMode.VelocityChange);
-        return true;
+        // Share the owner's movement hook with the outdoor throw. A single
+        // pre-physics force can be erased by the native walking motor.
+        return TidePlayerWaveMotion.ApplyBreach(player, new Vector3(dx, 0f, dz), pass);
     }
 }

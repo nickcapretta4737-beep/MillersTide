@@ -17,7 +17,6 @@ internal sealed partial class TideRoomWater : IDisposable
     private const double PrinterFloodFraction = 0.65d;
     private const double MinimumCellLitres = 100d;
     private const double MinimumRefillLitres = 1d;
-    private const double HeadspaceRoundingMargin = 0.01d;
     private readonly Harmony patches = new(TidePlugin.ModId + ".roomwater");
     private FloodSelection selection;
     private LeakBatch pendingLeaks;
@@ -108,6 +107,7 @@ internal sealed partial class TideRoomWater : IDisposable
     {
         Clear();
         Interlocked.Exchange(ref discharge, null);
+        Interlocked.Exchange(ref drains, new DrainSession());
         Volatile.Write(ref pendingLeaks, null);
         Volatile.Write(ref indexedRooms, null);
     }
@@ -231,11 +231,13 @@ internal sealed partial class TideRoomWater : IDisposable
         bool evaluated = previousRooms == world.RoomController;
         bool refresh = evaluated || Volatile.Read(ref owner.indexedRooms) != world.RoomController;
         var leaks = Interlocked.Exchange(ref owner.pendingLeaks, null);
+        var drains = Volatile.Read(ref owner.drains);
+        var wave = current?.World == world ? current.Cells : null;
         // Finite water keeps moving between room evaluations, including after
         // the wave has receded and above the ocean's high-water mark.
         try
         {
-            var streams = owner.flow.Step(__instance, world, current?.World == world ? current.Cells : null);
+            var streams = owner.flow.Step(__instance, world, wave);
             Interlocked.Exchange(ref owner.discharge, new Discharge(world, streams));
         }
         catch (Exception exception)
@@ -243,7 +245,10 @@ internal sealed partial class TideRoomWater : IDisposable
             owner.LogFailure(exception);
         }
         if (!refresh && owner.submerged.Count == 0 && current == null && leaks == null)
+        {
+            owner.PublishCurrents(__instance, world, wave, drains);
             return;
+        }
 
         // Mixing is complete. Native reactions, submersion, machines and saves will
         // all see the same finite supply in the room's own atmospheres.
@@ -271,6 +276,7 @@ internal sealed partial class TideRoomWater : IDisposable
             owner.LogFailure(exception);
         }
 
+        owner.PublishCurrents(__instance, world, wave, drains);
         if (displacedGas.GetTotalMolesGasses > MoleQuantity.Zero)
         {
             try
@@ -405,26 +411,6 @@ internal sealed partial class TideRoomWater : IDisposable
         if (!(oldHeadspace > 0d) || !double.IsFinite(originalTemperature) || originalTemperature <= 0d)
             return 0d;
         return Math.Clamp(newHeadspace / oldHeadspace * (originalTemperature / Math.Max(originalTemperature, waterTemperature)), 0d, 1d);
-    }
-
-    internal static double WaterMolesToFill(double target, double liquidVolume, double liquidMoles, double oldMultiplier,
-        double waterMolarVolume, double waterMultiplier)
-    {
-        double a = waterMolarVolume * waterMultiplier;
-        if (!(target > 0d) || !(a > 0d))
-            return 0d;
-        if (liquidMoles <= 0d)
-            return target / a;
-
-        // Game world volume is base liquid volume times the mole-weighted liquid multiplier.
-        // Solve (oldVolume + waterVolume) * (oldWeightedMoles + newWeightedMoles) = target * totalMoles.
-        double b = liquidVolume * waterMultiplier + waterMolarVolume * liquidMoles * oldMultiplier - target;
-        double c = liquidMoles * (liquidVolume * oldMultiplier - target);
-        if (!(c < 0d))
-            return 0d;
-        double discriminant = Math.Sqrt(b * b - 4d * a * c);
-        double result = b >= 0d ? -2d * c / (b + discriminant) : (discriminant - b) / (2d * a);
-        return double.IsFinite(result) ? result : 0d;
     }
 
     private void LogFailure(Exception exception)

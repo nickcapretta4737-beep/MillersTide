@@ -155,6 +155,7 @@ Require(Near(AfterTenthOfSecond(30), AfterTenthOfSecond(120)), "Exit speed depen
 Console.WriteLine("PASS smooth exit, repeated render, 30 and 120 FPS, depth cleanup");
 
 WaveViewChecks.Run();
+WaveSprayChecks.Run();
 foreach (float sun in new[] { -1f, 0f, 1f })
 {
     Step(5f, 30, sun);

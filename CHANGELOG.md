@@ -1,5 +1,34 @@
 # Miller's Tide changelog
 
+## 0.3.15 · Lightning protection and terrain refill
+
+- Rods intercept every bolt within 25 m, even in gales. Each grid collects up to five strikes per storm for 25 kJ total.
+- Waves restore more exposed ground near builds and tunnels, check fresh digs and retry once players move clear.
+
+## 0.3.14 · Faster floods and stronger waves
+
+- Wave hits carry players 80–96 m in the open. Breaches push horizontally at up to 18 m/s.
+- Water moves three times as fast between blocks and through doors.
+- Wading follows each step with ripples and spray across shorelines and doorways.
+
+## 0.3.13 · Wave impacts and spray
+
+- Spray follows the curved wave front in either direction and stays aligned as you turn.
+- Wave knockback starts on contact and continues while a player is unconscious. A breach can throw players in the direction the water enters their cell, even around corners and in partly flooded rooms.
+- The Mining Hub survives direct lightning strikes, the crest and wave flooding. Electrical trips can still interrupt power.
+- Return borrowed sounds to the game before deleting world objects on map exit. This prevents a fading sound from losing its audio source during cleanup.
+
+## 0.3.12 · Breaking waves, swimming and Pop-up Overflow
+
+- A low swell rolls along the foot of the giant wave with a band of broken foam. Both ends curve back and sink into the horizon.
+- Swimmers tread water and reach, pull and kick in time with their movement through the water. Swimming leaves a wake, with a splash as your head breaks the surface in the ocean or a flooded room.
+- Water draining through openings and passive inlets pulls swimmers and loose gear toward the outlet. Closed barriers and dry cells stop the pull.
+- Added an unpowered, one-way overflow to the standard liquid pipe kit on Miller's Tide. Its green lid lifts when liquid spills and reseats afterward. One pipe builds the elbow and dismantling returns it.
+- The valve spills liquid with 0.11 L of headspace left and vents gas above a 4.80 MPa pressure difference. Each release preserves the mixture and its heat.
+- Passive Liquid Inlets limit intake as backpressure builds, including in ocean lines with trapped gas.
+- Crossing a flooded doorway briefly blocks the displaced air that could launch a swimmer. Incoming waves give a stronger horizontal shove. A hard collision during a throw can crack a suit.
+- The Tidal Backup Turbine accepts a working pop-up on the return line. Other returns keep their existing fill limit.
+
 ## 0.3.11 · Swimming in flooded rooms
 
 - Swimmers in flooded bases keep neutral buoyancy when an opening breaks the room seal. Displaced air no longer throws them upward. An incoming wave can still knock them deeper inside.
@@ -60,24 +89,3 @@
 - A terrain ray could hit the Moon or an asteroid and stop exposed turbines. Both overhead checks now use the same 96 m range. The power curve is unchanged.
 - Turbines use gas pressure at the blades. A failed rotor sample retries independently at the next quarter-second check. Reopening a world refreshes the turbine list.
 - Structure Thermodynamics remains optional. On Miller's Tide the host applies heat transfer, clients can inspect it with F8, and the mod prevents overlapping room scans.
-
-## 0.3.1 · Low Orbit and Endurance
-
-- Endurance keeps its full ring, EVA walkway and habitat. New stations have no launch mount. The original fitting on an older station is removed when clear of rockets, inventory and active routes. Player-built or renamed mounts stay in place.
-- Orbital payloads avoid the station and solid terrain. Rocket flight paths account for the underside of the Moon.
-- Miller retains the stock Low Orbit footprint and deployment region, all 48 asteroids and extra flight space for the Moon.
-
-## 0.3.0 · Miller’s Moon
-
-- The Moon and the islands now run in one release. Back up your world, disable Lunar Test and enable Miller’s Tide. Use the same version on the host and every client. If the game asks to reset terrain, cancel and check your files.
-- Start on the Moon, opt in during Round Robin or fly there. Both lunar Brutal starts include food, water and seeds.
-- Build in 0.165 g across a 2,000 × 2,000 m lunar surface. Mine polar ice, coal and temporary cobalt deposits from asteroid impacts.
-- Watch for solar storms and showers. Lunar Defense Lasers intercept rocks threatening your buildings. Buried frames stay protected.
-- Fly between bases, complete first-landing mounts and send cargo using the [Moon] bay label. Share power and eight logic channels with microwave pylons. Monitor a rocket from both bases.
-- Reduced repeated terrain scans, wave clipping work, sky mesh uploads and checks for buildings and lasers during asteroid showers.
-- See MOON.md for the flight guide and upgrade notes.
-
-## 0.1.132
-
-- Use the native Low Orbit crew and mount recipes and preserve printer order.
-- Avoid asteroid terrain during orbital mount deployment.

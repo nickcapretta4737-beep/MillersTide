@@ -113,6 +113,9 @@ if ($turbineRecipe.PrefabName -ne 'ItemMillerTideTidalTurbineKit' -or
     !$english.SelectSingleNode('/Language/HelpPage/StationpediaPage[Key="MillerTideTidalTurbineGuide"]')) {
     throw 'The Tidal Backup Turbine needs its Autolathe recipe, item names and Stationpedia guide.'
 }
+if ($english.SelectNodes('/Language/Things/RecordThing[Key="StructureMillerTidePipeOverflow" and Value="Pop-up Overflow" and contains(Description, "{THING:ItemKitPipeLiquid}")]').Count -ne 1) {
+    throw 'Pop-up Overflow needs one Stationpedia entry pointing to the regular liquid pipe kit.'
+}
 
 if ($world.Id -ne 'MillerTide' -or $body.Id -ne $world.PlayableBody.Id -or $spaceMap.Id -ne $world.SpaceMapData.Id -or
     $worldNode.PrimaryBody.Id -ne $worldNode.CelestialBodies.Body.Parent) {

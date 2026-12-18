@@ -58,7 +58,10 @@ internal sealed class TideWaterfallGeometry
         float phase = 6.28f * Hash(seed, 387);
         // Shared unwrapped V across each cross-section. Interpolating two
         // independent scrolling clocks on the edge triangles causes aliasing.
-        float scroll = Mathf.Repeat(phase - clock * 1.57f, 1f);
+        // Speed up the flowing sheet and its beads, keeping the landing
+        // spray on the original gravity clock to avoid a strobing splash.
+        float flowClock = clock * TideFlowTiming.Multiplier;
+        float scroll = Mathf.Repeat(phase - flowClock * 1.57f, 1f);
         int rows = near ? Math.Min(MaxRows, 12 + (int)(s.Distance * 2f)) : 9;
         int cols = near ? MaxColumns : 5;
         float depth = Mathf.Min(s.Depth, s.Distance * .85f);
@@ -74,7 +77,7 @@ internal sealed class TideWaterfallGeometry
         for (int row = 0; row < rows; row++)
         {
             float t = row / (rows - 1f);
-            float age = clock - flight * t;
+            float age = flowClock - flight * t;
             float motion = phase - age * 9f;
             float swell = Mathf.Sin(motion) + .45f * Mathf.Sin(.61f * motion + phase);
             float width = s.Width * (1f - t * (.14f + .072f * swell));
@@ -124,7 +127,7 @@ internal sealed class TideWaterfallGeometry
             for (int i = 0; i < 12; ++i)
             {
                 float scatter = Hash(seed, i + 5);
-                float t = Mathf.Repeat(clock / flight + Hash(seed, i + 30), 1f);
+                float t = Mathf.Repeat(flowClock / flight + Hash(seed, i + 30), 1f);
                 float fan = (.45f + t * (.21f * scatter - .06f)) * (i % 2 == 0 ? 1f : -1f);
                 Vector3 center = s.Lip + side * (s.Width * fan) + forward * (reach * t) - Vector3.up * (s.Distance * t * t);
                 float radius = (.005f + .014f * scatter) * volume;

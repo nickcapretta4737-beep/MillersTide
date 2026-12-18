@@ -10,7 +10,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace MillersTide;
 
-// One server-side pass over the sparse save edits. The original tiles remain read-only.
+// Survey sparse edits on the host. The original tiles remain read-only.
 internal sealed class TideSoilRefill
 {
     private const int MaximumWritesPerTick = 16;
@@ -36,8 +36,10 @@ internal sealed class TideSoilRefill
     {
         internal readonly List<Block> Blocks = new();
         private readonly Dictionary<WorldGrid, Block> index = new();
-        internal readonly HashSet<(int x, int z)> ProtectedColumns = new();
-        internal readonly HashSet<(int x, int z)> PlayerColumns = new();
+        internal readonly HashSet<Vector3Int> Reserved = new();
+        internal readonly Dictionary<(int x, int z), int> PlayerColumns = new();
+        internal readonly Dictionary<(int x, int z), int> Ceilings = new();
+        internal bool NearBuild;
         internal bool Surveyed;
         internal bool TunnelsChecked;
         internal int CompletedBlocks;
@@ -59,6 +61,25 @@ internal sealed class TideSoilRefill
             block.Samples.Add(sample);
             min = Vector3.Min(min, point);
             max = Vector3.Max(max, point);
+        }
+
+        internal bool OpenAt(Vector3Int point)
+        {
+            if (index.TryGetValue(new WorldGrid((Vector3)point + VoxelConstants.TerrainMeshOffset), out Block block))
+                foreach (Sample sample in block.Samples)
+                    if (sample.Point == point && sample.Before < 127) return true;
+            return false;
+        }
+
+        internal void KeepShaft(Vector3Int point)
+        {
+            // Stop at intact ground. A pit above a buried frame can belong
+            // to the same dig by way of a distant staircase.
+            while (Reserved.Add(point))
+            {
+                point += new Vector3Int(0, 1, 0);
+                if (!OpenAt(point)) break;
+            }
         }
 
         internal bool WithinConstructionBuffer(WorldGrid grid)
@@ -83,6 +104,7 @@ internal sealed class TideSoilRefill
             if (lastPlayerTick == tick)
                 return;
             lastPlayerTick = tick;
+            PlayerColumns.Clear();
             const float clearance = 4.001f; // allow for round-off on the 4 m boundary
             foreach (Human human in Human.AllHumans)
             {
@@ -108,7 +130,11 @@ internal sealed class TideSoilRefill
                         Vector3 s = (Vector3)sample.Point + VoxelConstants.TerrainMeshOffset;
                         if (Math.Abs(s.x - p.x) <= clearance && Math.Abs(s.y - p.y) <= clearance &&
                             Math.Abs(s.z - p.z) <= clearance)
-                            PlayerColumns.Add((sample.Point.x, sample.Point.z));
+                        {
+                            var column = (sample.Point.x, sample.Point.z);
+                            if (!PlayerColumns.TryGetValue(column, out int low) || low > sample.Point.y)
+                                PlayerColumns[column] = sample.Point.y;
+                        }
                     }
                 }
             }
@@ -120,6 +146,16 @@ internal sealed class TideSoilRefill
     private float committed;
     private float front;
     private float tail;
+    private float direction;
+    private float cutoff;
+    private float retryAt = float.PositiveInfinity;
+    private float refreshAfter;
+    private bool idle;
+    // A second survey can see a tunnel disconnected from its base after
+    // the first survey filled the adjoining pit. Keep its original protection.
+    private readonly HashSet<Vector3Int> protectedThisWave = new();
+    private readonly object edits = new();
+    private float firstEdit = float.PositiveInfinity;
     private int tick;
     private int filled;
     internal Action<string> Report { get; set; }
@@ -130,7 +166,28 @@ internal sealed class TideSoilRefill
         work?.Dispose();
         work = null;
         pass = long.MinValue;
+        lock (edits)
+        {
+            direction = 0;
+            firstEdit = float.PositiveInfinity;
+        }
+        idle = false;
+        protectedThisWave.Clear();
+        retryAt = float.PositiveInfinity;
         filled = 0;
+    }
+
+    // Mining can happen long after the wave starts at the map edge. Coalesce
+    // the drill's individual voxel edits without reading terrain on its thread.
+    internal void NoteRemoval(Vector3 position)
+    {
+        if (position.y >= TideSchedule.SeaLevel + TideSchedule.CrestHeight) return;
+        lock (edits)
+        {
+            float distance = position.x * direction;
+            if (direction != 0 && distance > committed)
+                firstEdit = Math.Min(firstEdit, distance);
+        }
     }
 
     // Resume the same job across forward jumps between impact stripes. Never
@@ -141,27 +198,54 @@ internal sealed class TideSoilRefill
         {
             Reset();
             pass = currentPass;
-            work = Refill(GridController.World, direction, previousFront - TideSchedule.WaveTailReach);
+            cutoff = previousFront - TideSchedule.WaveTailReach;
+            refreshAfter = previousFront;
+            work = Refill(GridController.World, direction, cutoff);
         }
-        committed = currentFront;
+        lock (edits)
+        {
+            committed = currentFront;
+            this.direction = direction;
+        }
     }
 
     internal void Tick(TideSchedule.Frame live, bool dedicated = false)
     {
-        if (work == null)
-            return;
+        if (pass == long.MinValue) return;
 
         // The impact solver may be catching up after a save or server hitch.
         // Start only behind its confirmed crest and stop at the *live* wake.
         if (live.Pass != pass || !live.Active)
         {
-            Report?.Invoke($"Dirt refill pass {pass}: {filled} restored before the wave cleared. Remaining work deferred.");
-            work.Dispose();
-            work = null;
+            if (work != null)
+                Report?.Invoke($"Dirt refill pass {pass}: {filled} restored before the wave cleared. Remaining work deferred.");
+            Reset();
             return;
         }
         front = Math.Min(live.Front, committed);
         tail = live.Front - TideSchedule.WaveTailReach;
+        // Refresh only between strips, never in the middle of a busy survey.
+        // A full connected survey keeps new branches of a built tunnel safe.
+        const float lead = (float)TideSchedule.CrestSpeed * 2f;
+        if (idle && front >= refreshAfter)
+        {
+            bool refresh;
+            lock (edits)
+            {
+                refresh = front >= retryAt || front + lead >= firstEdit;
+                if (refresh) firstEdit = float.PositiveInfinity;
+            }
+            if (refresh)
+            {
+                retryAt = float.PositiveInfinity;
+                refreshAfter = front + lead;
+                work?.Dispose();
+                filled = 0;
+                work = Refill(GridController.World, direction, Math.Max(cutoff, tail));
+            }
+        }
+        if (work == null) return;
+        idle = false;
         tick++;
         long started = Stopwatch.GetTimestamp();
         // Headless servers run fewer frames. Allow more edits per frame while
@@ -176,9 +260,11 @@ internal sealed class TideSoilRefill
             {
                 work.Dispose();
                 work = null;
+                idle = true;
                 return;
             }
-            if (work.Current == Step.Wait || (work.Current == Step.Added && ++writes >= writeLimit) ||
+            idle = work.Current == Step.Wait;
+            if (idle || (work.Current == Step.Added && ++writes >= writeLimit) ||
                 Stopwatch.GetTimestamp() - started >= budget)
                 return;
         }
@@ -373,10 +459,8 @@ internal sealed class TideSoilRefill
                         {
                             if (!CurrentWorld())
                                 yield break;
-                            candidate.Buffered = Protected(world, smallDevices, candidate.Grid);
-                            if (candidate.Buffered)
-                                foreach (Sample sample in candidate.Samples)
-                                    dig.ProtectedColumns.Add((sample.Point.x, sample.Point.z));
+                            candidate.Buffered = ReserveBuilds(world, smallDevices, dig, candidate);
+                            dig.NearBuild |= candidate.Buffered;
                             yield return Step.Scan;
                         }
                         dig.Surveyed = true;
@@ -384,10 +468,10 @@ internal sealed class TideSoilRefill
                     }
 
                     dig.ReservePlayers(tick);
-                    if (!dig.TunnelsChecked && (dig.ProtectedColumns.Count > 0 || dig.PlayerColumns.Count > 0))
+                    if (!dig.TunnelsChecked && (dig.NearBuild || dig.PlayerColumns.Count > 0))
                     {
                         // An occupied tunnel can open into a large surface mine.
-                        foreach (Step step in ProtectTunnels(dig, dig.ProtectedColumns))
+                        foreach (Step step in ProtectTunnels(dig))
                         {
                             yield return step;
                             if (!CurrentWorld())
@@ -396,7 +480,7 @@ internal sealed class TideSoilRefill
                         dig.TunnelsChecked = true;
                         continue;
                     }
-                    if (!block.Buffered && Protected(world, smallDevices, block.Grid))
+                    if (ReserveBuilds(world, smallDevices, dig, block) && !block.Buffered)
                     {
                         dig.Surveyed = false;
                         continue;
@@ -411,10 +495,18 @@ internal sealed class TideSoilRefill
                             passed++;
                         else if (distance <= tail)
                             deferred++;
-                        else if (dig.PlayerColumns.Contains(column))
-                            byPlayer++;
-                        else if (block.Buffered || dig.ProtectedColumns.Contains(column))
+                        else if (protectedThisWave.Contains(sample.Point) || dig.Reserved.Contains(sample.Point))
+                        {
+                            protectedThisWave.Add(sample.Point);
                             sheltered++;
+                        }
+                        else if (dig.PlayerColumns.TryGetValue(column, out int low) && sample.Point.y >= low)
+                        {
+                            byPlayer++;
+                            // Retry once behind the crest if a swimmer moves away.
+                            float revisit = distance + TideSchedule.WaveTailReach * .5f;
+                            if (revisit > front) retryAt = Math.Min(retryAt, revisit);
+                        }
                         else if (AddMissingSoil(sample))
                         {
                             if (++filled == 1)
@@ -437,7 +529,7 @@ internal sealed class TideSoilRefill
             $"{passed} passed before load, {deferred} deferred after wake, {unchanged} changed or unsafe.");
     }
 
-    private static IEnumerable<Step> ProtectTunnels(Dig dig, HashSet<(int x, int z)> protectedColumns)
+    private IEnumerable<Step> ProtectTunnels(Dig dig)
     {
         var tops = new Dictionary<(int x, int z), int>();
         var up = new Vector3Int(0, 1, 0);
@@ -451,23 +543,53 @@ internal sealed class TideSoilRefill
                 tops[column] = p.y;
             // An air-to-solid transition marks a ceiling even if someone
             // also mined away the surface above the tunnel.
-            if (sample.Before < 127 && VoxelTerrain.GetNodeInfoWorldSpace(p + up).Density >= 127)
-                KeepEntrance(p.x, p.z);
+            if (sample.Before < 127 && VoxelTerrain.GetNodeInfoWorldSpace(p + up).Density >= 127 &&
+                (!dig.Ceilings.TryGetValue(column, out int old) || p.y > old))
+                dig.Ceilings[column] = p.y;
         }
         foreach (var top in tops)
         {
             yield return Step.Scan;
             var above = new Vector3Int(top.Key.x, top.Value + 1, top.Key.z);
             if (VoxelTerrain.GetNodeInfoWorldSpace(above).Density >= 127)
-                KeepEntrance(top.Key.x, top.Key.z);
+                dig.Ceilings[top.Key] = top.Value;
         }
 
-        void KeepEntrance(int x, int z)
+        // Protect a passage below its ceiling, leaving a separate surface
+        // cut above intact rock eligible. Preserve two metres of open exit
+        // where a passage actually connects to a pit, not through corners.
+        foreach (var pair in dig.Ceilings)
         {
-            // Preserve a frame of open space beside each covered column.
-            for (int i = x - 2; i <= x + 2; i++)
-            for (int j = z - 2; j <= z + 2; j++)
-                protectedColumns.Add((i, j));
+            yield return Step.Scan;
+            var roof = new Vector3Int(pair.Key.x, pair.Value, pair.Key.z);
+            if (!dig.OpenAt(roof)) continue;
+            foreach (Vector3Int side in Faces)
+            {
+                if (side.y != 0) continue;
+                Vector3Int p = roof;
+                for (int i = 0; i < 2; i++)
+                {
+                    p += side;
+                    var column = (p.x, p.z);
+                    if (dig.Ceilings.TryGetValue(column, out int cap) && cap >= p.y ||
+                        !dig.OpenAt(p)) break;
+                    dig.KeepShaft(p);
+                }
+            }
+        }
+
+        // Another mining edit can restart the survey before the crest
+        // reaches the far end. Remember the whole passage now, in batches.
+        foreach (Block block in dig.Blocks)
+        {
+            foreach (Sample sample in block.Samples)
+            {
+                Vector3Int p = sample.Point;
+                if (dig.Reserved.Contains(p) ||
+                    dig.Ceilings.TryGetValue((p.x, p.z), out int ceiling) && p.y <= ceiling)
+                    protectedThisWave.Add(p);
+            }
+            yield return Step.Scan;
         }
     }
 
@@ -476,20 +598,31 @@ internal sealed class TideSoilRefill
         type == (VoxelNodeType.Macro | VoxelNodeType.Crust) ||
         type == (VoxelNodeType.Macro | VoxelNodeType.Dirt | VoxelNodeType.Crust);
 
-    private static bool Protected(GridController world, HashSet<WorldGrid> devices, WorldGrid grid)
+    private static bool ReserveBuilds(GridController world, HashSet<WorldGrid> devices, Dig dig, Block block)
     {
-        // VoxelAdd also updates the atmosphere and connections around the target.
-        Grid3 center = grid.Value;
+        // Survey the same one-cell neighborhood for tunnels, but reserve
+        // only the occupied volume plus 1 m for terrain meshing.
+        Grid3 center = block.Grid.Value;
+        bool buffered = false;
         for (int x = -GridStep; x <= GridStep; x += GridStep)
         for (int y = -GridStep; y <= GridStep; y += GridStep)
         for (int z = -GridStep; z <= GridStep; z += GridStep)
         {
             var near = new WorldGrid(center.x + x, center.y + y, center.z + z);
-            if (devices.Contains(near) || world.GetCell(near)?.AllStructures.Count > 0 ||
-                RoomController.IsRoomValid(world.RoomController.GetRoom(near)) || Cell.IsInCrewModule(near, out _))
-                return true;
+            if (!devices.Contains(near) && !(world.GetCell(near)?.AllStructures.Count > 0) &&
+                !RoomController.IsRoomValid(world.RoomController.GetRoom(near)) && !Cell.IsInCrewModule(near, out _))
+                continue;
+            buffered = true;
+            Grid3 c = near.Value;
+            foreach (Sample sample in block.Samples)
+            {
+                Vector3 p = (Vector3)sample.Point + VoxelConstants.TerrainMeshOffset;
+                if (Math.Abs(p.x - c.x * .1f) <= 2.001f && Math.Abs(p.y - c.y * .1f) <= 2.001f &&
+                    Math.Abs(p.z - c.z * .1f) <= 2.001f)
+                    dig.KeepShaft(sample.Point);
+            }
         }
-        return false;
+        return buffered;
     }
 
     private static bool AddMissingSoil(Sample sample)

@@ -13,7 +13,6 @@ namespace MillersTide
     {
         private const int WaveColumns = 257;
         private const int IndicesPerWaveQuad = 12;
-        private const float WaveAnchorSize = 128f;
         private const float WaterAnchorSize = 32f;
         private const float MaskedWaterAnchorSize = 256f;
         private const float RippleWindFraction = 0.28f;
@@ -22,7 +21,7 @@ namespace MillersTide
         private const float SkyAspect = (float)SkyTextureWidth / SkyTextureHeight;
         private const string BlackHoleTexturePath = "GameData/Worlds/MillerTide/Textures/Gargantua.png";
 
-        private static readonly int WaveRows = TideWaveLook.MeshRowCount;
+        private static readonly int WaveRows = TideWaveLook.RenderRows;
         private static readonly int[] WaveIndices = CreateWaveIndices();
         private readonly Color[] _diskColors = { Color.white, Color.white, Color.white, Color.white };
         private static readonly int MainTextureId = Shader.PropertyToID("_MainTex");
@@ -191,7 +190,7 @@ namespace MillersTide
             TideDaylightLighting.SetWaveShadow(WaveVisible
                 ? CrestShadow(camera.transform.position, light, forward, front, seaLevel, crestHeight)
                 : 0f);
-            UpdateWaveMist(camera, worldLayer, forward, front, seaLevel, crestHeight, light.y, mistShelter, waveTime, structureContact, interiors);
+            UpdateWaveMist(camera, worldLayer, forward, front, seaLevel, light.y, mistShelter, waveTime, structureContact, interiors);
         }
 
         internal static int WorldLayer(int cameraMask)
@@ -306,7 +305,7 @@ namespace MillersTide
         }
 
         private void UpdateWaveMist(Camera camera, int layer, Vector3 forward, float front, float seaLevel,
-            float crestHeight, float sunElevation, Bounds? shelter, float waveTime,
+            float sunElevation, Bounds? shelter, float waveTime,
             TideStructureImpactFeedback.SprayContact? structureContact, IReadOnlyList<Bounds> interiors)
         {
             if (!WaveVisible || _waveMistUnavailable)
@@ -334,7 +333,8 @@ namespace MillersTide
                 float end = _waveDepthCompressed ? farClip * TideWaveDepth.CompressionLimit : 0f;
                 Vector3 across = Vector3.Cross(Vector3.up, forward);
                 float crosswind = TideWind.TryGetDownwind(out Vector3 wind) ? Vector3.Dot(wind, across) : 0f;
-                _waveMist.Update(camera, layer, forward, front, seaLevel, crestHeight, _waveExtent, _waveAnchor, waveTime,
+                _waveMist.Update(camera, layer, forward, front, seaLevel, _waveAnchor, waveTime,
+                    _waveVertices, WaveColumns,
                     TideDayCycle.DaylightAt(sunElevation), crosswind, shelter, start, end, _oceanCoast, structureContact, interiors);
             }
             catch (Exception error)
@@ -359,12 +359,32 @@ namespace MillersTide
             Vector3 across = Vector3.Cross(Vector3.up, forward);
             Vector3 rayAtCrest = eye + light * rayDistance;
             float lateral = Vector3.Dot(rayAtCrest, across);
-            float edge = 1f - SmoothRange(0.85f, 1f, Mathf.Abs(lateral - _waveAnchor) / _waveExtent);
+            var side = new TideWaveLook.Shoulder((lateral - _waveAnchor) / _waveExtent);
+            if (side.Scale < 1f)
+            {
+                // Intersect the light ray with the retreating crest. The
+                // shoulder only bends back, so the unbent plane and outer
+                // tip bound the crossing for an approaching wave.
+                float lo = rayDistance;
+                float hi = rayDistance + new TideWaveLook.Shoulder(1f).Forward(0f) / forwardLight;
+                for (int i = 0; i < 8; i++)
+                {
+                    float sample = (lo + hi) * 0.5f;
+                    float x = Vector3.Dot(eye + light * sample, across);
+                    float offset = new TideWaveLook.Shoulder((x - _waveAnchor) / _waveExtent).Forward(0f);
+                    if ((sample - rayDistance) * forwardLight > offset) lo = sample;
+                    else hi = sample;
+                }
+                rayDistance = (lo + hi) * 0.5f;
+                rayAtCrest = eye + light * rayDistance;
+                lateral = Vector3.Dot(rayAtCrest, across);
+                side = new TideWaveLook.Shoulder((lateral - _waveAnchor) / _waveExtent);
+            }
             TideWaveLook.GetColumn(lateral).GetPoint(TideWaveLook.HighestRow, out float height, out _);
-            float top = seaLevel + crestHeight * height * edge;
+            float top = seaLevel + side.Elevation(crestHeight * height);
             float softness = Mathf.Clamp(0.038f * rayDistance, 5f, 46f);
             float behindCrest = 1f - SmoothRange(top - softness, top + softness, rayAtCrest.y);
-            return behindCrest * edge * SmoothRange(0f, 12f, rayDistance) * SmoothRange(seaLevel - 2f, seaLevel + 2f, rayAtCrest.y);
+            return behindCrest * side.Scale * SmoothRange(0f, 12f, rayDistance) * SmoothRange(seaLevel - 2f, seaLevel + 2f, rayAtCrest.y);
         }
 
         private void UpdateBlackHole(Camera camera, Vector3 direction, bool nearSurface)
@@ -732,11 +752,12 @@ namespace MillersTide
         {
             Vector3 across = Vector3.Cross(Vector3.up, forward);
             Vector3 observer = camera.transform.position;
-            float extent = OceanExtent(camera);
-            float spacing = 2f * extent / (WaveColumns - 1);
+            // Keep the fold at the same distance at all draw settings.
+            // UpdateDistantWave fits the horizon inside the camera clip plane.
+            const float extent = TideWaveLook.HalfWidth;
+            const float spacing = 2f * extent / (WaveColumns - 1);
             // Snap to whole columns so a moving camera keeps the same world samples along the crest.
-            float anchorStep = spacing * Mathf.Max(1f, Mathf.Round(WaveAnchorSize / spacing));
-            float anchor = RoundTo(Vector3.Dot(observer, across), anchorStep);
+            float anchor = RoundTo(Vector3.Dot(observer, across), spacing);
             bool shapeChanged = extent != _waveExtent || anchor != _waveAnchor || crestHeight != _waveCrest;
             if (shapeChanged)
                 BuildWaveShape(extent, anchor, crestHeight);
@@ -941,15 +962,15 @@ namespace MillersTide
                 float lateral = localX / extent;
                 float worldX = localX + anchor;
                 var shape = TideWaveLook.GetColumn(worldX);
-                float height = crestHeight * (1f - SmoothRange(0.85f, 1f, Mathf.Abs(lateral)));
+                var side = new TideWaveLook.Shoulder(lateral);
 
                 for (int row = 0; row < WaveRows; row++)
                 {
                     int index = row * WaveColumns + column;
-                    shape.GetMeshPoint(row, out float heightFraction, out float depthMetres);
-                    _waveVertices[index] = new Vector3(localX, height * heightFraction, depthMetres);
+                    shape.GetRenderPoint(row, crestHeight, side, out float y, out float z, out float v);
+                    _waveVertices[index] = new Vector3(localX, y, z);
                     _waveBounds.Encapsulate(_waveVertices[index]);
-                    _waveUv[index] = new Vector2(worldX / TideWaveLook.TextureRepeatMetres, TideWaveLook.MeshV(row));
+                    _waveUv[index] = new Vector2(worldX / TideWaveLook.TextureRepeatMetres, v);
                 }
             }
 

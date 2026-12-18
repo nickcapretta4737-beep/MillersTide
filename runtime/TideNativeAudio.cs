@@ -38,6 +38,11 @@ internal sealed class TideNativeAudio : IDisposable
             var wind = AccessTools.DeclaredMethod(typeof(AtmosphericAudioHandler), "ManageWindAudio", Type.EmptyTypes);
             if (wind != null)
                 patches.Patch(wind, prefix: new HarmonyMethod(typeof(TideNativeAudio), nameof(BeforeWindUpdate)));
+            // Joining clients can enter GameState.None while sounds are still
+            // queued. Release them at the start of actual world teardown.
+            var clear = AccessTools.DeclaredMethod(typeof(GameManager), "ClearGameAll", Type.EmptyTypes);
+            if (clear != null)
+                patches.Patch(clear, prefix: new HarmonyMethod(typeof(TideWorldAudio), nameof(TideWorldAudio.ReleaseOnExit)));
             active = this;
         }
         catch

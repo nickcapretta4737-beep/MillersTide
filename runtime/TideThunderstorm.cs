@@ -317,11 +317,11 @@ internal sealed class TideThunderstorm : IDisposable
         Vector3 origin = observer + direction * Range(near, reach);
         origin.y = Mathf.Max(observer.y + 40f, TideSchedule.SeaLevel + 220f);
         float sea = TideSchedule.SeaLevelAt(origin.x);
-        if (Physics.Raycast(origin, Vector3.down, out RaycastHit ground, origin.y - sea,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-            return ground.point;
-
-        origin.y = sea;
+        // Backdrop bolts are local scenery, so they never resolve rod coverage.
+        // Keep them in the sky. Only host-confirmed bolts can touch a roof.
+        float surface = Physics.Raycast(origin, Vector3.down, out RaycastHit ground, origin.y - sea,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? ground.point.y : sea;
+        origin.y = Mathf.Max(surface + 45f, observer.y + 18f);
         return origin;
     }
 

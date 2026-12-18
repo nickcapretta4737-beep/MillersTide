@@ -87,7 +87,7 @@ namespace MillersTide
     internal sealed class TideVisuals
     {
         private const int Columns = 3;
-        private readonly Vector3[] vertices = new Vector3[Columns * TideWaveLook.MeshRowCount];
+        private readonly Vector3[] vertices = new Vector3[Columns * TideWaveLook.RenderRows];
         internal bool WaveVisible;
         internal float Swell;
 
@@ -97,10 +97,10 @@ namespace MillersTide
             {
                 float x = (i - 1) * 16;
                 var shape = TideWaveLook.GetColumn(x);
-                for (int row = 0; row < TideWaveLook.MeshRowCount; row++)
+                for (int row = 0; row < TideWaveLook.RenderRows; row++)
                 {
-                    shape.GetMeshPoint(row, out float height, out float z);
-                    vertices[Columns * row + i] = new(x, height * TideSchedule.CrestHeight, z);
+                    shape.GetRenderPoint(row, TideSchedule.CrestHeight, new TideWaveLook.Shoulder(0f), out float y, out float z, out _);
+                    vertices[Columns * row + i] = new(x, y, z);
                 }
             }
         }

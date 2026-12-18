@@ -77,14 +77,14 @@ void Dry(string label)
 {
     Step(12);
     Check(body.Acceleration.sqrMagnitude == 0 && Near(speed(5, motor), 5) &&
-        Near(TideWaterMotion.SwimPoseWeight(player), 0), label);
+        Near(TideWaterMotion.ReadPose(player).Depth, 0), label);
 }
 
 Reset(inside: false);
 Check(Near(Step(12), 9.81f * 1.30f), "Open ocean retains passive lift");
 Check(TideWaterMotion.TryGetImmersion(player, center, out var virtualWater) && virtualWater == null,
     "Ocean immersion reports a virtual sea");
-Check(Near(speed(5, motor), 2.2f) && Near(TideWaterMotion.SwimPoseWeight(player), 1), "Ocean swim and walking speed");
+Check(Near(speed(5, motor), 2.2f) && Near(TideWaterMotion.ReadPose(player).Swim, 1), "Ocean swim and walking speed");
 KeyManager.Vertical = -1;
 Check(Near(Step(), 9.81f * 1.30f - 9), "Ocean downward stroke");
 KeyManager.Vertical = 1;
@@ -102,8 +102,14 @@ Check(Step() == 0 && body.Acceleration.sqrMagnitude == 0 && Near(speed(5, motor)
 Reset(inside: false);
 Place(new(1, 18.6f, 1));
 Check(Step(12) is > 0 and < 1 && speed(5, motor) is > 4 and < 5, "Ankle-deep surf adds only mild resistance");
+motor.IsGround = true;
+Check(TideWaterMotion.ReadPose(player) is { Swim: 0f, Wade: > 0f and < 1f },
+    "Ankle-deep surf blends a grounded step");
 Place(new(1, 18, 1));
 Check(Step(12) is > 6 and < 9 && body.Acceleration.x > 0, "Waist-deep surf still moves a wading player");
+Check(TideWaterMotion.ReadPose(player) is { Swim: 0f, Wade: 1f },
+    "Waist-deep wading preserves the walk cycle");
+motor.IsGround = false;
 Place(new(1, 19.5f, 1));
 Check(Step() == 0 && Near(speed(5, motor), 5), "Leaving the ocean for a dry beach drops all forces");
 Place(center);
@@ -112,6 +118,16 @@ Dry("Closed cabin cannot flood with virtual water");
 Cell.CrewModule = null;
 player.HasAuthority = false;
 Check(Step(12) == 0, "Remote player receives no duplicate movement force");
+foreach (int skips in new[] { 1, 2, 3, 4, 10 })
+{
+    GameManager.FixedUpdateFrame += skips;
+    Check(TideWaterMotion.ReadPose(player) is { Swim: 1f, Wade: 0f },
+        $"Remote swim survives {skips} physics ticks between renders");
+}
+motor.IsGround = true;
+GameManager.FixedUpdateFrame += 3;
+Check(TideWaterMotion.ReadPose(player) is { Swim: 0f, Wade: 1f }, "Remote step retains water depth");
+motor.IsGround = false;
 player.HasAuthority = true;
 WorldManager.CurrentWorldId = "Mars";
 Dry("Other worlds keep native movement");
@@ -142,6 +158,8 @@ Check(Step() <= 9.811f, "No extra swim stroke added to a native jump");
 motor.IsGround = false;
 motor.IsSteppingUp = true;
 Check(Step() <= 9.811f, "No extra swim stroke while climbing a step");
+Check(TideWaterMotion.ReadPose(player) is { Wade: 1f, Swim: 0f },
+    "Stepping up in a flooded room keeps the wading gait");
 motor.IsSteppingUp = false;
 Check(Step() > 9.811f, "A swimmer just above the bottom can ascend");
 KeyManager.Vertical = 0;
@@ -193,7 +211,7 @@ Reset(inside: false);
 Step(12);
 rooms[cell] = player.Room = room;
 water[cell] = new Atmosphere { LiquidVolumeRatio = .15f };
-Check(Step() < 1 && Near(TideWaterMotion.SwimPoseWeight(player), 0),
+Check(Step() < 1 && Near(TideWaterMotion.ReadPose(player).Swim, 0),
     "Stepping from ocean into a shallow puddle immediately releases stale lift");
 Check(Step(12) < 1 && body.Acceleration.y > 0, "Shallow water provides only minor resistance");
 water[cell].LiquidVolumeRatio = 1;
@@ -243,6 +261,89 @@ Reset(fill: .15f);
 Check(allowAir(true, player), "Shallow puddles allow normal air motion");
 Reset(inside: false);
 Check(allowAir(true, player), "Open-ocean air behavior unchanged");
+
+// Reproduce both update orders as the player crosses into the adjacent cell.
+// The first outdoor atmosphere can still carry the doorway's pressure pulse.
+foreach (bool sealedRoom in new[] { true, false })
+foreach (bool airFirst in new[] { true, false })
+{
+    Reset(inside: sealedRoom, fill: .98f);
+    Place(new(1.97f, 15, 1));
+    Step(12);
+    player.Room = null;
+    Place(new(2.03f, 15, 1));
+    TideVents.Strength = 1;
+    TideLunar.Current = new(1, 0, 0);
+    KeyManager.Forward = 1;
+    bool blocked = true;
+    for (int i = 0; i < 25; i++)
+    {
+        GameManager.FixedUpdateFrame++;
+        body.Acceleration = default;
+        if (!airFirst) apply(motor);
+        if (allowAir(true, player))
+        {
+            blocked = false;
+            body.velocity += (new Vector3(0, 80, 0) - body.velocity) * (.5f * Time.fixedDeltaTime);
+        }
+        if (airFirst) apply(motor);
+        body.velocity += (body.Acceleration + Physics.gravity) * Time.fixedDeltaTime;
+    }
+    Check(blocked && Near(body.velocity.y, 0), $"Flood exit resists displaced air and ocean lift, room={sealedRoom}, airFirst={airFirst}");
+    Check(body.velocity.x > 0 && body.velocity.z > 0, "Doorway retains horizontal current and forward stroke");
+    KeyManager.Vertical = -1;
+    Check(Near(Step(), 9.81f - 9), "A swimmer can dive through a flooded doorway");
+    KeyManager.Vertical = 1;
+    Check(Near(Step(), 9.81f + 9), "A swimmer can ascend through a flooded doorway");
+    KeyManager.Vertical = 0;
+    Check(Step(40) > 9.81f * 1.3f && allowAir(true, player), "Ocean buoyancy, vent lift and air return after the crossing");
+}
+
+Reset(fill: 1);
+Place(new(1.97f, 15, 1));
+Step(12);
+player.MasterCollider.bounds = new Bounds(new(2.03f, 15, 1), new(.6f, 1.8f, .6f));
+Check(Step() == 0 && !allowAir(true, player), "Collider across door before room catches up blocks wind without inventing water");
+player.Room = null;
+Place(new(2.03f, 15, 1));
+Check(Step(12) <= 9.811f && !allowAir(true, player), "Doorway protection survives room reference lag");
+Check(Step(48) > 9.81f && allowAir(true, player), "A stale room cannot keep a swimmer pinned outside");
+
+Reset(fill: 1);
+TideLunar.Sea = 1;
+Step(12);
+player.Room = null;
+Place(next.ToVector3());
+body.velocity = new(5, 2, 0);
+Check(Step() == 0 && !allowAir(true, player) && Near(body.velocity.x, 5) && Near(body.velocity.y, 2),
+    "Dry exit preserves the existing shove and jump without introducing water forces");
+Check(Step(60) == 0 && allowAir(true, player), "Pressure protection expires on dry land");
+
+Reset(fill: 1);
+Step(12);
+player.Room = null;
+Place(next.ToVector3());
+float startLift = Step(35), blendedLift = Step(7), endLift = Step(10);
+Check(Near(startLift, 9.81f) && blendedLift > startLift && blendedLift < endLift && Near(endLift, 9.81f * 1.3f),
+    "The ocean's passive lift fades back in after a submerged crossing");
+
+Reset(fill: 1);
+Step(12);
+player.Room = null;
+Place(new(11, 15, 1));
+Check(Step(12) > 9.81f && allowAir(true, player), "A teleport cannot carry flood protection to a distant ocean cell");
+
+Reset(fill: 1);
+Step(12);
+rooms.Clear();
+player.Room = null;
+water.Clear();
+motor.NearGround = motor.IsGround = true;
+Physics.gravity = new(0, -12.75f, 0);
+WorldManager.EarthGravityOffset = new(0, 2.94f, 0);
+KeyManager.Vertical = 1;
+Check(Near(Step(), 9.81f) && !allowAir(true, player), "Room loss at the sill cannot stack an ocean stroke with a native jump");
+
 foreach (bool enclosed in new[] { true, false })
 foreach (float sea in new[] { 18f, 1f })
 {
@@ -281,5 +382,111 @@ foreach (float sea in new[] { 18f, 1f })
     GameManager.FixedUpdateFrame++;
     Check(allowAir(true, player), "Air motion immediately returns when the local flood drains");
 }
+// The mod changes acceleration only. Check both movement and the drift
+// subtracted by the swim pose when a player is simply going with the flow.
+Reset(fill: 1);
+var sideways = new TideDrainCurrent(cell, new(4, 0, 0));
+var down = new TideDrainCurrent(cell, new(0, -6, 0));
+TideDrainMotion.Update([sideways]);
+Check(Near(Step(12), 9.81f) && Near(body.Acceleration.x, 4.6f * .6f * 4f) &&
+    Near(TideWaterMotion.SwimDrift(player).x, 2.4f), "A door pulls the swimmer along the measured current");
+body.velocity = TideWaterMotion.SwimDrift(player);
+Step();
+Check(Near(body.Acceleration.x, 0f), "A drifting swimmer does not accelerate past the target speed");
+body.velocity = default;
+player.HasAuthority = false;
+Step();
+Check(body.Acceleration.sqrMagnitude == 0f, "A remote swimmer is not accelerated twice");
+player.HasAuthority = true;
+TideDrainMotion.Update([down]);
+Check(Near(Step(12), 9.81f - 1.35f * 2.6f), "Downward drift through a hatch is limited");
+body.velocity = new(0, -1.35f, 0);
+KeyManager.Vertical = 1f;
+for (int i = 0; i < 35; i++)
+{
+    Step();
+    body.velocity += (body.Acceleration + Physics.gravity) * Time.fixedDeltaTime;
+}
+Check(body.velocity.y > 1f, "A swimmer already sinking at terminal drift can swim up against the strongest drain");
+Reset(fill: 1);
+Place(new(1.7f, 15, 1));
+Step(12);
+Check(body.Acceleration.x < 0 && body.Acceleration.y < 9.81f, "The final wet cell converges on the shaft center");
+water.Clear();
+Step();
+Check(body.Acceleration.sqrMagnitude == 0f, "Leaving liquid immediately ends the pull, even before another snapshot");
+Reset(inside: false);
+Step(12);
+Check(Near(body.Acceleration.y, 9.81f * 1.3f), "The virtual ocean ignores a residual room current");
+
+Reset(fill: 1);
+TideDrainMotion.Update([new(next, new(4, 0, 0))]);
+Step(12);
+Check(body.Acceleration.x == 0f, "A current cannot bleed from an adjacent cell");
+rooms[cell + Grid3.Up] = room;
+Place(new(1, 16.1f, 1));
+player.WorldGrid = new(cell);
+TideDrainMotion.Update([sideways]);
+Step(12);
+Check(body.Acceleration.x > 0f, "Wading feet below the collider center sample a current in the same room");
+TideDrainMotion.Update([]);
+Step();
+Check(body.Acceleration.x == 0f, "An explicit stop clears the pull on the next physics step");
+Reset(fill: 1);
+TideDrainMotion.Update([sideways]);
+Time.time += .55f;
+TideDrainMotion.Update(null);
+Step(12);
+Check(body.Acceleration.x > 0f, "A current persists between atmosphere ticks");
+Time.time += .6f;
+Step();
+Check(body.Acceleration.x == 0f, "A missing stop packet cannot leave a stale current");
+TideDrainMotion.Update(null);
+TideDrainMotion.Update([new(cell, new(0, 1, 0)), new(cell, new(7, 0, 0)), new(cell, new(float.NaN, 0, 0))]);
+Step();
+Check(body.Acceleration.x == 0f && Near(body.Acceleration.y, 9.81f), "Invalid and upward currents are rejected");
+
+Item Loose() => new() { WorldGrid = new(cell), CenterPosition = center };
+TideDrainMotion.Update([sideways]);
+var gear = Loose();
+Check(Harmony.ItemFlowHooked && !TideDrainMotion.UseNativeFlow(gear) &&
+    Near(gear.ActiveRigidbody.Acceleration.x, 14f) && gear.ActiveRigidbody.velocity.sqrMagnitude == 0f,
+    "The liquid hook replaces native flow with bounded acceleration on loose local gear");
+gear.ActiveRigidbody.Acceleration = default;
+gear.ActiveRigidbody.velocity = new(5, 0, 0);
+Check(!TideDrainMotion.UseNativeFlow(gear) && gear.ActiveRigidbody.Acceleration.sqrMagnitude == 0f,
+    "Gear moving faster than the current gains no extra speed");
+TideDrainMotion.Update([down]);
+gear = Loose();
+gear.CenterPosition = new(1.5f, 15, 1);
+Check(!TideDrainMotion.UseNativeFlow(gear) && gear.ActiveRigidbody.Acceleration.x < 0f &&
+    gear.ActiveRigidbody.Acceleration.y < 0f, "A floating item follows water inward and down at a floor opening");
+void NativeFlow(string reason, Action<Item> configure)
+{
+    var item = Loose();
+    configure(item);
+    Check(TideDrainMotion.UseNativeFlow(item) && item.ActiveRigidbody.Acceleration.sqrMagnitude == 0f,
+        $"Drain does not move {reason}");
+}
+NativeFlow("held or stored items", i => i.ParentSlot = new object());
+NativeFlow("attached items", i => i.Joint = true);
+NativeFlow("dragged items", i => i.IsBeingDragged = true);
+NativeFlow("conveyor items", i => i.OnConveyor = true);
+NativeFlow("remotely owned items", i => i.HasAuthority = false);
+NativeFlow("dry items", i => i.WorldAtmosphere.LiquidVolumeRatio = 0);
+NativeFlow("kinematic items", i => i.ActiveRigidbody.isKinematic = true);
+NativeFlow("items without collisions", i => i.ActiveRigidbody.detectCollisions = false);
+NativeFlow("items in a neighboring cell", i => i.WorldGrid = new(next));
+Cell.CrewModule = new Cabin();
+NativeFlow("items in crew modules", _ => { });
+Cell.CrewModule = null;
+WorldManager.IsGamePaused = true;
+NativeFlow("items in a paused game", _ => { });
+WorldManager.IsGamePaused = false;
+var oldWorld = GridController.World;
+GridController.World = new();
+TideDrainMotion.Update(null);
+GridController.World = oldWorld;
+NativeFlow("items after a world change", _ => { });
 Console.WriteLine($"Water motion: {total - failed}/{total} passed");
 return failed == 0 ? 0 : 1;

@@ -202,7 +202,7 @@ internal sealed class TideTurbineFeedback : IDisposable
         }
     }
 
-    private static bool PlayerNearby(Client client, Vector3 position)
+    internal static bool PlayerNearby(Client client, Vector3 position)
     {
         var human = client.RegisteredHuman;
         if (human && !human.IsBeingDestroyed && (position - human.CenterPosition).sqrMagnitude <= 24f * 24f)

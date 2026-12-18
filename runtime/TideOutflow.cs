@@ -12,6 +12,8 @@ internal sealed partial class TideFloodFlow
 {
     private readonly HashSet<WorldGrid> outlets = new();
     private readonly List<TideSpillStream> streams = new();
+    private const int MaxStreams = 64;
+    private readonly Dictionary<(WorldGrid Source, Grid3 Direction), (int Index, double Litres)> streamIndex = new(MaxStreams);
     private static readonly Grid3[] Sides = { Grid3.East, -Grid3.East, Grid3.North, -Grid3.North };
     private const int MaxDropCells = 40;
     private readonly List<Atmosphere> verticalSources = new();
@@ -53,12 +55,11 @@ internal sealed partial class TideFloodFlow
     }
 
     private void DrainOutlets(AtmosphericsController controller, GridController world, double gravity,
-        double dt, HashSet<WorldGrid> wave)
+        double dt, HashSet<WorldGrid> wave, ref int budget)
     {
-        int budget = 1024;
         foreach (var grid in outlets)
         {
-            if (budget <= 0 || streams.Count == 64) break;
+            if (budget <= 0) break;
             Grid3 pos = grid.Value;
             if (wave?.Contains(grid) == true) continue;
             var (from, litres) = Level(controller, world, grid);
@@ -85,7 +86,7 @@ internal sealed partial class TideFloodFlow
 
             foreach (var side in Sides)
             {
-                if (budget <= 0 || streams.Count == 64) break;
+                if (budget <= 0) break;
                 Grid3 next = pos + side;
                 if (!HasLink(from, next)) continue;
                 // A checked neighbour with no downward connection cannot
@@ -118,7 +119,7 @@ internal sealed partial class TideFloodFlow
         // independent of the native pool's iteration order.
         foreach (var from in verticalSources)
         {
-            if (budget <= 0 || streams.Count == 64) break;
+            if (budget <= 0) break;
             if (from.TotalVolumeLiquids.ToDouble() > PuddleLitres)
                 TryFall(controller, world, from, from.WorldGrid.Value - Grid3.Up, false, gravity, dt, ref budget);
         }
@@ -131,6 +132,8 @@ internal sealed partial class TideFloodFlow
     {
         Grid3 pos = from.WorldGrid.Value;
         bool vertical = entry.y != pos.y;
+        if (streams.Count == MaxStreams && !streamIndex.ContainsKey((from.WorldGrid, vertical ? default : entry - pos)))
+            return;
         Grid3 previous = pos;
         Grid3 point = entry;
         shaft.Clear();
@@ -203,6 +206,7 @@ internal sealed partial class TideFloodFlow
 
         double moved = volume - from.TotalVolumeLiquids.ToDouble();
         if (!(moved > 0d)) return;
+        RecordDischarge(from.WorldGrid, vertical ? -Grid3.Up : horizontal, moved);
         if (!vertical)
             from.LiquidFlow |= horizontal.x > 0 ? LiquidFlowDirection.RightFlowOut :
                 horizontal.x < 0 ? LiquidFlowDirection.LeftFlowOut :
@@ -218,11 +222,21 @@ internal sealed partial class TideFloodFlow
         if (distance <= .025f) return;
         // Keep the arc and the splash inside the verified two-metre shaft.
         float reach = vertical ? 0f : inset + (float)Math.Min(1.68d, speed * .55d * Math.Sqrt(2d * distance / gravity));
-        float strength = (float)Math.Min(1d, Math.Sqrt(moved / (dt * 6500d)));
+        // Publish one sheet per opening, with its latest endpoints and the
+        // measured volume from all rounds of this atmosphere tick.
+        var key = (from.WorldGrid, horizontal);
+        if (!streamIndex.TryGetValue(key, out var stream))
+        {
+            stream.Index = streams.Count;
+            streams.Add(default);
+        }
+        stream.Litres += moved;
+        streamIndex[key] = stream;
+        float strength = (float)Math.Min(1d, Math.Sqrt(stream.Litres / (dt * 6500d)));
         float thickness = (float)Math.Min(.72d, depth * .72d);
         if (!vertical) thickness = Math.Min(thickness, Math.Max(.035f, remaining));
-        streams.Add(new TideSpillStream(lip, dir, thickness, distance,
-            reach, (float)width * (.32f + .68f * strength), strength, true));
+        streams[stream.Index] = new TideSpillStream(lip, dir, thickness, distance,
+            reach, (float)width * (.32f + .68f * strength), strength, true);
         if (continuing.Count < WetBudget / 4)
         {
             continuing.Add(from.WorldGrid);

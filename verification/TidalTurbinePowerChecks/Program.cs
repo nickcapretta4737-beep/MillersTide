@@ -294,6 +294,25 @@ CheckOutlet(TurbineState.WrongDrain, "A Passive Liquid Inlet cannot feed the ret
 receiver.StructureList.Clear();
 receiver.DeviceList.Remove(active);
 
+var overflow = new FloorDrain { Emitter = true, PipeNetwork = receiver, Position = new(23) };
+receiver.StructureList.Add(new Member(overflow));
+overflow.HasOpenGrid = false;
+CheckOutlet(TurbineState.DrainBlocked, "A blocked pop-up cannot receive the return.");
+overflow.HasOpenGrid = true;
+var savedReturn = receiver.Atmosphere.GasMixture;
+receiver.Atmosphere.GasMixture = Water(940);
+CheckOutlet(TurbineState.Running, "A pop-up allows the line to fill above the usual 90% return limit.");
+receiver.Atmosphere.GasMixture = Water(990);
+Flow();
+ExpectReading(TurbineState.Running, 890.1, 9.89);
+AssertClose(Litres(receiver), TidePipeOverflow.LiquidLimit(receiver.Atmosphere.Volume.ToDouble()),
+    "The return only fills to its pop-up threshold, including partial flow.");
+Tick("PrepareElectricityTick");
+Tick("FinishElectricityTick");
+CheckOutlet(TurbineState.Full, "A full pop-up return must spill before the turbine can send more.");
+receiver.Atmosphere.GasMixture = savedReturn;
+receiver.StructureList.Clear();
+
 // A pump may draw from the amber side. Its delivery line must be independent
 // of the supply tank, including the segment on the other side of a valve.
 var discharge = NetworkWithWater(0);

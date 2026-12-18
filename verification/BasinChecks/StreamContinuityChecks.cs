@@ -175,8 +175,14 @@ internal static partial class ElevatedTankChecks
     {
         var basin = SavedGeometry();
         var pool = AddCell(WestDeck, 7989.99d);
+        // Keep the raised pool contained for all three rounds. A lone
+        // ring at deck height now overflows the sides within one tick.
         foreach (var side in Grid3.Cardinal.Where(d => d.y == 0))
+        {
             basin.World.AddFrame(WestDeck.Value + side, 2);
+            basin.World.AddFrame(WestDeck.Value + side + Grid3.Up, 2);
+            basin.World.AddFrame(WestDeck.Value + side + Grid3.Up + Grid3.Up, 2);
+        }
         RefreshLinks();
         double initial = Total();
         Basin.Mix();
@@ -194,6 +200,13 @@ internal static partial class ElevatedTankChecks
         var basin = SavedGeometry();
         var top = new Grid3(90, 370, -130);
         var hatch = basin.World.AddDoor(top.Middle(top - Grid3.Up));
+        // A hatch in open air allows the water to fall AROUND the panel.
+        // Isolate the shaft so a downward leak has no alternate path.
+        foreach (var side in Grid3.Cardinal.Where(d => d.y == 0))
+        {
+            basin.World.AddFrame(top + side, 2);
+            basin.World.AddFrame(top + side + Grid3.Up, 2);
+        }
         var residue = AddCell(new WorldGrid(90, 430, -130), 0d);
         AddCell(new WorldGrid(top), 0d);
         RefreshLinks();
@@ -204,9 +217,13 @@ internal static partial class ElevatedTankChecks
         var jets = TideRoomWater.TakeSpills(basin.World) ?? [];
         check(Near(initial, Total()) && Cells.Values.All(c => c.WorldGrid.Value.y >= top.y || Litres(c) == 0d),
             "no water crosses a closed hatch with stale open links");
-        check(jets.Any(s => WestJet(s) && s.Lip.y - s.Distance is >= 35.99f and <= 38.01f) &&
-            Litres(Cells[new WorldGrid(top)]) > 25d,
-            "a wet shaft terminates the jet at the actual shut hatch");
+        var onHatch = Cells[new WorldGrid(top)];
+        double surface = 36d + 2d * onHatch.LiquidVolumeRatio;
+        if (Cells.TryGetValue(new WorldGrid(top + Grid3.Up), out var raised))
+            surface = 38d + 2d * raised.LiquidVolumeRatio;
+        check(jets.Any(s => WestJet(s) && Math.Abs(s.Lip.y - s.Distance - surface) < .01d) &&
+            Litres(onHatch) > 25d,
+            "a wet shaft terminates the jet at the water level above the actual shut hatch");
     }
 
     private static void StreamContinuity(Action<bool, string> check)

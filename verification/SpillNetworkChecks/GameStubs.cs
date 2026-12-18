@@ -87,6 +87,12 @@ namespace LaunchPadBooster.Networking
     public static class Messages
     {
         public static readonly List<(TideSpillMessage Packet, Client Target)> Sent = new();
+        public static readonly List<(TideDrainMessage Packet, Client Target)> Drains = new();
+        public static void SendToClient(this TideDrainMessage packet, Client target)
+        {
+            if (target.Failed) throw new IOException("Client disconnected");
+            Drains.Add((packet, target));
+        }
         public static readonly List<(TideSurgeMessage Packet, Client Target)> Surges = new();
         public static void SendToClient(this TideSurgeMessage packet, Client target)
         {

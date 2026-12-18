@@ -10,6 +10,11 @@ namespace MillersTide
 {
     internal static class TidePlugin { internal const string ModId = "test"; internal const string WorldId = "MillerTide"; }
     internal static class TideSchedule { internal const float SeaLevel = 18; }
+    internal static class TidePipeOverflow { internal static double LiquidLimit(double volume) => volume - .11d; }
+    internal static class TideOverflowBuildable
+    {
+        internal static bool IsEmitter(Assets.Scripts.Objects.Pipes.FloorDrain drain) => drain.Emitter;
+    }
     internal static class TideTidalTurbineBuildable
     {
         internal const string StructureName = "StructureMillerTideTidalTurbine";
@@ -169,7 +174,12 @@ namespace Assets.Scripts.Objects.Pipes
         public Vector Position;
         public GridSystem.SmallCell SmallCell;
     }
-    public sealed class FloorDrain : Pipe { }
+    public sealed class FloorDrain : Pipe
+    {
+        public bool IsStructureCompleted = true, HasOpenGrid = true;
+        public bool Emitter, IsBeingDestroyed, IsBroken, IsCursor;
+        public PipeNetwork PipeNetwork;
+    }
     public sealed class StructureInLineTank : Pipe { }
     public sealed class InLineTank : Pipe { }
     public sealed class Tank : Device

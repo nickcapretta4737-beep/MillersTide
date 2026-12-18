@@ -81,7 +81,7 @@ internal static class SealedRoomChecks
         int FillRoom()
         {
             int ticks = 0;
-            // At a 2 m head this doorway admits about 6,000 L per tick.
+            // At a 2 m head this doorway admits about 18,000 L per tick.
             // A 70-cell room holds nearly 560,000 L before gas headroom.
             while (ticks < 140 && !basin.Volume.All(Full))
             {
@@ -93,13 +93,20 @@ internal static class SealedRoomChecks
         neighbors.Add(ocean);
         Basin.Mix();
         double entering = RoomLitres();
+        double normal = 1000d * GameManager.GameTickSpeedSeconds * .7d * 1.2d * 2d * Math.Sqrt(4 * Math.Abs(WorldManager.WorldGravity));
+        check(Math.Abs(entering - 3d * normal) < .01d, $"submerged doorway admits triple the original volume ({entering:F1} L)");
         check(!Dry(doorway) && Dry(new WorldGrid(basin.At(4, 0, 6))),
             "ocean water starts at the submerged doorway before reaching the far side");
         check(TideRoomWater.TakeSurges(basin.World) == null, "ordinary ocean ingress has no wave front");
+        TideRoomWater.RecordInlet(basin.World, doorway, 20d);
+        Basin.Mix();
+        double retained = RoomLitres();
+        check(!TideRoomWater.TakeCurrents(basin.World).Any(c => c.Grid == doorway.Value),
+            "the active sea feed is excluded even when an inlet samples it");
         door.IsOpen = false;
         neighbors.Remove(ocean);
         for (int i = 0; i < 4; i++) Basin.Mix();
-        check(Math.Abs(RoomLitres() - entering) < 1e-6,
+        check(Math.Abs(RoomLitres() - retained) < 1e-6,
             "closing a partially flooded room immediately cuts off the ocean supply");
         door.IsOpen = true;
         neighbors.Add(ocean);

@@ -62,6 +62,7 @@ Structure[] targets =
 ];
 Place(new Battery(), "StructureBattery");
 var weatherStation = Place(new Structure(), "StructureWeatherStation");
+var miningHub = Place(new Structure(), "StructureNaniteMiningHub");
 Place(new Structure(), "StructurePipe");
 Place(new FiltrationMachine(), "StructureFiltrationLiquid");
 Place(new DeviceInputOutputCircuit(), "StructureIndustrialFiltration");
@@ -86,6 +87,7 @@ Check(destroyed.Count == 0, "clients, other worlds and early fronts are inert");
 Sweep(0.5f, 1);
 Check(destroyed.SequenceEqual(targets), "only exposed devices in the crest are removed once, in sweep order");
 Check(pool.Contains(weatherStation) && weatherStation.DamageState.Total == 0, "exposed Weather Station survives the crest undamaged");
+Check(pool.Contains(miningHub) && miningHub.DamageState.Total == 0, "Marvin's Mining Hub survives the crest undamaged");
 
 var fromEast = Place(new Transformer(), "StructureTransformerMediumReversed", new(-1, 21, 1));
 wave.Apply(Vector3.left, 0, 2, 18, 210, 360, 2);
@@ -141,6 +143,7 @@ var protectedTurbine = Place(new WindTurbineGenerator(), "StructureUprightWindTu
 TideArrivalProtection.Ids.Add(protectedTurbine.ReferenceId);
 var tidal = Place(new Structure(), "StructureMillerTideTidalTurbine", new(3, 21, 1));
 var station = Place(new Structure(), "StructureWeatherStation", new(3, 21, 1));
+var wetHub = Place(new Structure(), "StructureNaniteMiningHub", new(3, 21, 1));
 TideRoomWater.Held[otherCell] = 20;
 TideRoomWater.Surface[cell] = 22;
 Sweep(0, 4);
@@ -154,7 +157,7 @@ Sweep(5, 6);
 Sweep(6, 7);
 Check(destroyed.SequenceEqual([upright, tall, lower]),
     "side-entry wave destroys upright, tall stand and submerged rotor exactly once after the crest");
-Check(pool.SequenceEqual([roof, neighboring, protectedTurbine, tidal, station]),
+Check(wetHub.DamageState.Total == 0 && pool.SequenceEqual([roof, neighboring, protectedTurbine, tidal, station, wetHub]),
     "dry roof, neighbor, arrival protection, tidal generator and weather station survive");
 TideArrivalProtection.Ids.Clear();
 TideRoomWater.Held.Clear();

@@ -6,8 +6,8 @@ namespace MillersTide;
 
 internal sealed class TideRodStormBudget
 {
-    internal const int MaximumStrikes = 3;
-    internal const double AttractionChance = 0.30d;
+    // This counts generator pulses only. It never limits protection.
+    internal const int MaximumStrikes = 5;
     internal const int MaximumSnapshotLength = 65536;
 
     private const string Prefix = "v2:";
@@ -34,7 +34,7 @@ internal sealed class TideRodStormBudget
 
     internal void Register(long networkId, long rodId)
     {
-        // Unwired towers share ID zero, but never bridge separate powered grids.
+        // Unwired towers never bridge separate powered grids.
         if (!stormStart.HasValue || networkId == 0 || rodId == 0 || networkId == rodId || legacyStrikes >= MaximumStrikes)
             return;
         groups.TryGetValue(networkId, out var grid);
@@ -70,17 +70,12 @@ internal sealed class TideRodStormBudget
     }
 
     internal bool CanSpend(long networkId) =>
-        stormStart.HasValue && legacyStrikes < MaximumStrikes &&
+        networkId != 0 && stormStart.HasValue && legacyStrikes < MaximumStrikes &&
         (groups.TryGetValue(networkId, out var group)
             ? group.Strikes + legacyStrikes < MaximumStrikes
             : groups.Count < MaximumIds);
 
-    internal bool TrySpend(long networkId, double roll) =>
-        roll >= 0d && roll < AttractionChance && TryCapture(networkId);
-
-    // Rain rolls attraction per grid. A gale bolt already aimed at a covered
-    // area rolls interception instead. Both draw from the same grid limit.
-    internal bool TryCapture(long networkId)
+    internal bool TrySpend(long networkId)
     {
         if (!CanSpend(networkId))
             return false;

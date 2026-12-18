@@ -21,7 +21,7 @@ internal sealed partial class TideLiquidSurface
 
     // A replicated liquid batch can win the race against the host's arrival
     // message. Resolve a front *before* showing that first full batch. Only
-    // consider real, newly wet tiles behind a door with a wet source.
+    // consider newly wet tiles downstream of an opening or draining cell.
     // No atmosphere, damage, or character state changes on this path.
     private void RecoverDoorSurge(GridController world, Matrix4x4[] native, Vector4[] flows, TideSchedule.Frame wave,
         double now, bool continuous)
@@ -34,7 +34,9 @@ internal sealed partial class TideLiquidSurface
         {
             Grid3 key = pair.Key;
             float height = native[pair.Value].m11;
-            if (height < .25f || surges.ContainsKey(key) ||
+            // A single mix can wet three tiles. Keep the shallow leading
+            // edge in the path without retriggering ripples on standing water.
+            if (height <= Tolerance || !continuous && height < .25f || surges.ContainsKey(key) ||
                 continuous && previous.TryGetValue(key, out var before) && height - before.height < .25f)
                 continue;
             if (!RoomController.IsRoomValid(world.RoomController.GetRoom(key))) continue;
@@ -48,7 +50,7 @@ internal sealed partial class TideLiquidSurface
             foreach (Grid3 direction in Steps)
             {
                 Grid3 outside = key - direction;
-                if (rising.Contains(outside) || !IsOpenDoor(world, key, outside)) continue;
+                if (rising.Contains(outside)) continue;
                 // There may have been no previous liquid batch at all. In
                 // that case require native inflow toward this cell to avoid
                 // replaying a standing flood when a save or camera loads.
@@ -61,6 +63,7 @@ internal sealed partial class TideLiquidSurface
                 }
                 if (!RoomController.IsRoomValid(world.RoomController.GetRoom(outside)))
                 {
+                    if (!IsOpenDoor(world, key, outside)) continue;
                     float x = key.Middle(outside).x * .1f;
                     double age = TideSchedule.SecondsSinceCrest(wave, x);
                     if (wave.Active && age >= 0 && age <= TideSchedule.TailSeconds &&
@@ -78,8 +81,11 @@ internal sealed partial class TideLiquidSurface
                     // A transfer between rooms requires a higher, draining
                     // neighbor. A dry or stationary room is never a source.
                     if (!continuous || !previous.TryGetValue(outside, out var donor) ||
-                        donor.bottom + donor.height <= key.y * .1f - 1f ||
-                        visible.TryGetValue(outside, out int other) && native[other].m11 >= donor.height - Tolerance)
+                        donor.bottom + donor.height <= key.y * .1f - 1f)
+                        continue;
+                    bool inView = visible.TryGetValue(outside, out int other);
+                    if (inView && native[other].m11 >= donor.height - Tolerance ||
+                        !IsOpenPassage(world, key, outside, requireDoor: !inView))
                         continue;
                 }
                 ordinary.Add(new TideSurgeCell(key, direction, 0));

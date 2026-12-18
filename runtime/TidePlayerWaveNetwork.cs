@@ -20,13 +20,13 @@ internal sealed class TidePlayerWaveNetwork : IDisposable
     private static volatile TidePlayerWaveNetwork active;
     private static bool registered;
 
-    private readonly Action<Human, Vector3, float> onLocalHit;
+    private readonly Action<Human, Vector3, float, long> onLocalHit;
     private readonly Queue<(TidePlayerWaveMessage Crest, TideBreachPushMessage Breach, long Sender, long ReceivedAt)> incoming = new();
     private bool accepting;
     private long lastPlayerId;
     private long lastPass;
 
-    internal TidePlayerWaveNetwork(Action<Human, Vector3, float> onLocalHit)
+    internal TidePlayerWaveNetwork(Action<Human, Vector3, float, long> onLocalHit)
     {
         this.onLocalHit = onLocalHit ?? throw new ArgumentNullException(nameof(onLocalHit));
         if (HostConnectionId?.FieldType != typeof(long))
@@ -37,6 +37,7 @@ internal sealed class TidePlayerWaveNetwork : IDisposable
             var mod = new LaunchPadBooster.Mod(TidePlugin.ModId + ".playerwave", "1");
             mod.Networking.RegisterMessage<TidePlayerWaveMessage>();
             mod.Networking.RegisterMessage<TideBreachPushMessage>();
+            mod.Networking.RegisterMessage<TideThrowImpactMessage>();
             registered = true;
         }
         active = this;
@@ -50,6 +51,7 @@ internal sealed class TidePlayerWaveNetwork : IDisposable
 
         new TidePlayerWaveMessage { PlayerId = target.ReferenceId, Pass = pass, PressurePsi = pressurePsi }
             .SendToClient(client);
+        TideThrowImpact.AwaitContact(target, pass, breach: false);
     }
 
     internal bool SendBreach(Human target, Grid3 cell, int dx, int dz, long pass)
@@ -58,6 +60,7 @@ internal sealed class TidePlayerWaveNetwork : IDisposable
             return false;
         new TideBreachPushMessage { PlayerId = target.ReferenceId, Pass = pass, Cell = cell, Dx = dx, Dz = dz }
             .SendToClient(client);
+        TideThrowImpact.AwaitContact(target, pass, breach: true);
         return true;
     }
 
@@ -110,6 +113,7 @@ internal sealed class TidePlayerWaveNetwork : IDisposable
 
     internal void Drain()
     {
+        if (GameManager.RunSimulation && IsMillerSession()) TideThrowImpact.Flush();
         if (!IsMillerSession() || NetworkManager.NetworkRole != NetworkRole.Client || GameManager.RunSimulation)
         {
             ResetSession();
@@ -159,9 +163,9 @@ internal sealed class TidePlayerWaveNetwork : IDisposable
             lastPlayerId = playerId;
             lastPass = pass;
             if (breach != null)
-                TideBreachPush.ApplyLocal(player, breach.Cell, breach.Dx, breach.Dz);
+                TideBreachPush.ApplyLocal(player, breach.Cell, breach.Dx, breach.Dz, pass);
             else
-                onLocalHit(player, DirectionForPass(pass), hit.PressurePsi);
+                onLocalHit(player, DirectionForPass(pass), hit.PressurePsi, pass);
         }
     }
 
@@ -217,7 +221,7 @@ public sealed class TidePlayerWaveMessage : INetworkMessage
     public void Process(long clientId) => TidePlayerWaveNetwork.Receive(this, clientId);
 }
 
-// Distinct payload so an indoor push can never be decoded as a 60 m crest throw.
+// Distinct payload so an indoor push can never be decoded as an outdoor crest throw.
 public sealed class TideBreachPushMessage : INetworkMessage
 {
     internal long PlayerId, Pass;

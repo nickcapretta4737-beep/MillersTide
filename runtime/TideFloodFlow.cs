@@ -17,10 +17,11 @@ internal sealed partial class TideFloodFlow
     private const double PuddleLitres = 25d;
     private const double HeadspaceMargin = .01d;
     private readonly List<WorldGrid> wet = new();
-    private readonly List<WorldGrid> scheduled = new(WetBudget);
+    private readonly HashSet<WorldGrid> scheduled = new(WetBudget);
+    private readonly HashSet<WorldGrid> received = new();
     private readonly HashSet<WorldGrid> continuing = new();
     private readonly List<(Atmosphere From, Atmosphere To, double Litres)> drops = new();
-    private readonly List<(Atmosphere From, Atmosphere To, double Difference, double Rate)> flows = new();
+    private readonly List<(Atmosphere From, Atmosphere To, double Difference, double Rate, bool Door)> flows = new();
     private readonly Dictionary<WorldGrid, int> degree = new();
     private readonly Dictionary<WorldGrid, (Atmosphere Cell, double Litres)> levels = new(WetBudget);
     private int cursor;
@@ -28,6 +29,7 @@ internal sealed partial class TideFloodFlow
 
     internal TideSpillStream[] Step(AtmosphericsController controller, GridController world, HashSet<WorldGrid> wave)
     {
+        BeginCurrents();
         double dt = Math.Min(1d, GameManager.GameTickSpeedSeconds);
         double gravity = -WorldManager.WorldGravity;
         if (!(dt > 0d && gravity > 0d)) return Array.Empty<TideSpillStream>();
@@ -70,42 +72,31 @@ internal sealed partial class TideFloodFlow
         allocationBudget = 32;
         try
         {
-            // Resolve drops first. Plan each pass before writing so a water
-            // front can't race down an entire corridor in iteration order.
-            foreach (var grid in scheduled)
-                Plan(controller, world, grid, true, gravity, dt, wave);
-            foreach (var drop in drops)
-                Move(drop.From, drop.To, drop.Litres);
-
-            // Resolve the reservoir several times over the same interval.
-            // A newly wet flat tile still waits until the next tick to relay.
-            const int steps = 3;
-            for (int pass = 0; pass < steps; pass++)
+            // Run whole transfers again, not one oversized transfer. An
+            // equilibrium cap still applies to each pair and newly wet cells
+            // can relay one block farther per round. Share the world snapshot,
+            // receiver allocation and shaft budgets across the whole tick.
+            int traceBudget = 1024;
+            for (int round = 0; round < TideFlowTiming.Multiplier; round++)
             {
-                foreach (var grid in scheduled)
-                    Plan(controller, world, grid, false, gravity, dt, wave);
-                if (flows.Count == 0) break;
-                foreach (var flow in flows)
-                {
-                    // Share the level change among all open faces at BOTH ends.
-                    double inverse = degree[flow.From.WorldGrid] / flow.From.Volume.ToDouble() +
-                        degree[flow.To.WorldGrid] / flow.To.Volume.ToDouble();
-                    double litres = Math.Min(.9d * flow.Difference / inverse, flow.Rate * dt / steps);
-                    if (!Move(flow.From, flow.To, litres)) continue;
-                    MarkFlow(flow.From, flow.To);
-                    outlets.Add(flow.To.WorldGrid);
-                }
-                degree.Clear();
-                flows.Clear();
+                StepRound(controller, world, gravity, dt, wave, ref traceBudget);
+                if (received.Count == 0) break;
+                if (round + 1 < TideFlowTiming.Multiplier)
+                    foreach (var grid in received)
+                    {
+                        if (scheduled.Count >= WetBudget) break;
+                        scheduled.Add(grid);
+                    }
+                received.Clear();
             }
-            foreach (var grid in scheduled) outlets.Add(grid);
-            DrainOutlets(controller, world, gravity, dt, wave);
             return streams.ToArray();
         }
         finally
         {
+            received.Clear();
             outlets.Clear();
             streams.Clear();
+            streamIndex.Clear();
             verticalSources.Clear();
             shaft.Clear();
             drops.Clear();
@@ -113,6 +104,49 @@ internal sealed partial class TideFloodFlow
             degree.Clear();
             levels.Clear();
         }
+    }
+
+    private void StepRound(AtmosphericsController controller, GridController world, double gravity,
+        double dt, HashSet<WorldGrid> wave, ref int traceBudget)
+    {
+        drops.Clear();
+        outlets.Clear();
+        verticalSources.Clear();
+        // Resolve drops first. Plan each pass before writing so a water
+        // front can't race down an entire corridor in iteration order.
+        foreach (var grid in scheduled)
+            Plan(controller, world, grid, true, gravity, dt, wave);
+        foreach (var drop in drops)
+            Move(drop.From, drop.To, drop.Litres, -Grid3.Up);
+
+        // Resolve the reservoir several times over the same interval.
+        // A newly wet flat tile still waits until the next round to relay.
+        const int steps = 3;
+        for (int pass = 0; pass < steps; pass++)
+        {
+            foreach (var grid in scheduled)
+                Plan(controller, world, grid, false, gravity, dt, wave);
+            if (flows.Count == 0) break;
+            foreach (var flow in flows)
+            {
+                // Share the level change among all open faces at BOTH ends.
+                double inverse = degree[flow.From.WorldGrid] / flow.From.Volume.ToDouble() +
+                    degree[flow.To.WorldGrid] / flow.To.Volume.ToDouble();
+                double litres = Math.Min(.9d * flow.Difference / inverse, flow.Rate * dt / steps);
+                // A missing wall can remove the entire native room. Keep
+                // steep free surfaces as well as doors and room boundaries.
+                Grid3 direction = flow.Door || flow.Difference > .10d ||
+                    world.RoomController.GetRoom(flow.From.WorldGrid) != world.RoomController.GetRoom(flow.To.WorldGrid)
+                    ? flow.To.WorldGrid.Value - flow.From.WorldGrid.Value : default;
+                if (!Move(flow.From, flow.To, litres, direction)) continue;
+                MarkFlow(flow.From, flow.To);
+                outlets.Add(flow.To.WorldGrid);
+            }
+            degree.Clear();
+            flows.Clear();
+        }
+        foreach (var grid in scheduled) outlets.Add(grid);
+        DrainOutlets(controller, world, gravity, dt, wave, ref traceBudget);
     }
 
     // On the mixing worker TotalVolumeLiquids recalculates the weighted
@@ -189,7 +223,7 @@ internal sealed partial class TideFloodFlow
             // allowing for the jambs. The transfer is still level-limited.
             double width = door ? 1.85d : 2d;
             double rate = 1000d * .62d * width * 2d * (low + 2d * head / 3d) * Math.Sqrt(4d * gravity * head);
-            flows.Add((from, to, head, rate));
+            flows.Add((from, to, head, rate, door));
             degree[grid] = degree.GetValueOrDefault(grid) + 1;
             degree[target] = degree.GetValueOrDefault(target) + 1;
         }
@@ -255,7 +289,7 @@ internal sealed partial class TideFloodFlow
     private static double Space(Atmosphere cell, double occupied) => cell.Volume.ToDouble() -
         Atmosphere.GetMinimumGasVolume(cell.Mode).ToDouble() - HeadspaceMargin - occupied;
 
-    private bool Move(Atmosphere from, Atmosphere to, double request)
+    private bool Move(Atmosphere from, Atmosphere to, double request, Grid3 discharge = default)
     {
         double available = from.TotalVolumeLiquids.ToDouble();
         double litres = Math.Min(request, Math.Min(available, Space(to)));
@@ -278,6 +312,9 @@ internal sealed partial class TideFloodFlow
         to.AtmosLifeState = AtmosLifeState.Active;
         from.UpdateCache();
         to.UpdateCache();
+        received.Add(to.WorldGrid);
+        if (discharge != default)
+            RecordDischarge(from.WorldGrid, discharge, litres);
         return true;
     }
 

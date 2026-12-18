@@ -46,7 +46,7 @@ foreach (int fps in new[] { 30, 60, 120 })
     Draw(100, Wet(1, 1.5f));
     for (int i = 1; i <= fps / 10; i++)
         result = surface.Prepare(world, [Wet(1, 0.5f)], 1, 100 + i, 1f / fps);
-    Check(Near(result[0].m11, 0.5f + MathF.Exp(-1.4f)), $"Frame rate dependence at {fps}");
+    Check(Near(result[0].m11, 0.5f + MathF.Exp(-4.2f)), $"Frame rate dependence at {fps}");
 }
 
 var door = new Door { GridController = world };

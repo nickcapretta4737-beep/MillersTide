@@ -91,7 +91,7 @@ $previewFiles = @{}
 if ($Workshop) {
     $art = Join-Path $PSScriptRoot 'Workshop'
     $description = $about.SelectSingleNode('/ModMetadata/Description').InnerText
-    $opening = "Miller's Tide is free, and I'm not asking for donations. If you're enjoying the mod, please give it a thumbs-up on Steam. It helps other players discover it."
+    $opening = "I don't ask for donations, and I don't want them. If you enjoy Miller's Tide, please give it a thumbs-up on Steam. It means a lot to me and helps other players find the mod."
     if (!$description.StartsWith($opening + "`n`n", [StringComparison]::Ordinal)) {
         throw "Keep the thumbs-up request as the first paragraph of the Workshop description."
     }

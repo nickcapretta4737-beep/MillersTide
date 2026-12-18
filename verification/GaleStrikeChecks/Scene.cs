@@ -82,9 +82,14 @@ namespace TerrainSystem
 {
     internal sealed class VoxelTerrain : UnityEngine.Object
     {
-        public static VoxelTerrain Instance => null;
-        public static object Octree => null;
-        public bool OctreeRaycast(Vector3 origin, Vector3 direction) => false;
+        public static readonly VoxelTerrain Instance = new();
+        public static object Octree => Instance;
+        public static Vector3? Overhead;
+        public bool OctreeRaycast(Vector3 origin, Vector3 direction, out Vector3? rock)
+        {
+            rock = Overhead;
+            return rock.HasValue;
+        }
     }
 }
 
@@ -176,23 +181,19 @@ namespace MillersTide
     internal static class TideLightningTargets
     {
         public readonly record struct Impact(Vector3 Point, Vector3 Normal, Thing Target);
-        public static int Near, Ground;
+        public static int Ground;
         public static bool DrySurface;
+        public static Thing GroundTarget;
+        public static Vector3? DevicePoint;
         public static bool TryFindDevice(Vector3 observer, Thing thing, out Impact impact)
         {
-            impact = new(thing.CenterPosition, Vector3.up, thing);
+            impact = new(DevicePoint ?? thing.CenterPosition, Vector3.up, thing);
             return DrySurface && !GridController.World.RoomController.Sheltered;
-        }
-        public static bool TryFindNearRod(Vector3 tip, Random random, out Impact impact)
-        {
-            Near++;
-            impact = new(tip + new Vector3(8, -6, 0), Vector3.up, null);
-            return DrySurface;
         }
         public static bool TryFindImpact(Vector3 observer, Vector3 forward, Camera camera, Random random, out Impact impact)
         {
             Ground++;
-            impact = new(observer + forward * 14, Vector3.up, null);
+            impact = new(observer + forward * 14, Vector3.up, GroundTarget);
             return DrySurface;
         }
     }
@@ -203,13 +204,24 @@ namespace MillersTide
     }
     internal static class TideLightningExposure
     {
+        public static Vector3? Contact;
+        public static bool Measured;
         public static bool TryMeasure(Human player, out Vector3 point, out bool elevated)
         {
-            point = player.CenterPosition;
+            point = Contact ?? player.CenterPosition;
             elevated = false;
-            return false;
+            Measured = Contact.HasValue;
+            return Measured;
         }
     }
-    internal static class TideLightningCharge { public static void Apply(Human player) => throw new Exception(); }
-    internal static class TideLightningKnockout { public static void Apply(Human player) => throw new Exception(); }
+    internal static class TideLightningCharge
+    {
+        public static int Calls;
+        public static void Apply(Human player) => Calls++;
+    }
+    internal static class TideLightningKnockout
+    {
+        public static int Calls;
+        public static void Apply(Human player) => Calls++;
+    }
 }
