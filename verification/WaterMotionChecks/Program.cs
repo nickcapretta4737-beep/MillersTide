@@ -1,8 +1,11 @@
 using System.Reflection;
+using System.Reflection.Emit;
 using Assets.Scripts;
 using Assets.Scripts.Atmospherics;
 using Assets.Scripts.GridSystem;
+using Assets.Scripts.Objects;
 using Assets.Scripts.Objects.Entities;
+using HarmonyLib;
 using MillersTide;
 using UnityEngine;
 
@@ -12,6 +15,8 @@ using var motion = new TideWaterMotion(_ => new TideSwimSurf.Sample(0, .4f, new(
 MethodInfo Method(string name) => typeof(TideWaterMotion).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic);
 var apply = Method("ApplyWaterMotion").CreateDelegate<Action<MovementController>>();
 var speed = Method("ScaleGroundSpeed").CreateDelegate<Func<float, MovementController, float>>();
+var allowAir = Method("AllowAirMotion").CreateDelegate<Func<bool, DynamicThing, bool>>();
+var filterAir = Method("FilterFloodAir").CreateDelegate<Func<IEnumerable<CodeInstruction>,IEnumerable<CodeInstruction>>>();
 var rooms = GridController.World.RoomController.Rooms;
 var water = AtmosphericsController.World.Water;
 var room = new Room();
@@ -199,5 +204,82 @@ water.Clear();
 body.velocity = new(0, 8, 0);
 Check(Step() == 0, "No downward yank on an ordinary dry jump");
 
+// DynamicThing.PhysicsUpdate reads AtmosControl to blend towards wind and
+// displaced gas. Check the actual transpiler and exercise that blend before
+// movement, as well as when its caller runs after the movement update.
+var field = typeof(DynamicThing).GetField(nameof(DynamicThing.AtmosControl));
+CodeInstruction[] il = [new(OpCodes.Ldarg_0), new(OpCodes.Ldfld, field), new(OpCodes.Brfalse_S)];
+var patched = filterAir(il).ToArray();
+Check(patched.Length == 5 && patched[1] == il[1] && patched[2].opcode == OpCodes.Ldarg_0 &&
+    patched[3].opcode == OpCodes.Call && Equals(patched[3].operand, Method("AllowAirMotion")) && patched[4] == il[2],
+    "Only the native air-velocity decision is intercepted");
+Check(filterAir(il.Concat(il)).SequenceEqual(il.Concat(il)), "Unknown native layout remains intact");
+Check(filterAir(il.Take(2)).SequenceEqual(il.Take(2)), "A read without its conditional branch is left alone");
+Reset(fill: .30f);
+Check(!allowAir(true, player), "Knee-deep surge blocks displaced air before buoyancy ramps up");
+foreach (float ratio in new[] { .52f, .49f, .55f, .46f })
+{
+    water[cell].LiquidVolumeRatio = ratio;
+    Step();
+    Check(!allowAir(true, player), "Surface bobbing cannot re-enable upward wind");
+}
+water[cell].LiquidVolumeRatio = .15f;
+Step();
+Check(allowAir(true, player), "Shallow water promptly restores normal air behavior");
+Reset(fill: .98f);
+Check(!allowAir(true, player) && player.AtmosControl, "Air motion stops immediately on a fresh flood, even before buoyancy eases in");
+Check(allowAir(true, new DynamicThing()), "Other dynamic objects retain air motion");
+Check(!allowAir(false, player), "Native false is never overridden");
+player.HasAuthority = false;
+Check(allowAir(true, player), "No air change for a remote player");
+player.HasAuthority = true;
+motor.ControlMode = MovementController.Mode.Jetpack;
+Check(allowAir(true, player), "Jetpack flight retains native control");
+motor.ControlMode = MovementController.Mode.Animation;
+WorldManager.CurrentWorldId = "Mars";
+Check(allowAir(true, player), "Air motion on other worlds is untouched");
+WorldManager.CurrentWorldId = TidePlugin.WorldId;
+Reset(fill: .15f);
+Check(allowAir(true, player), "Shallow puddles allow normal air motion");
+Reset(inside: false);
+Check(allowAir(true, player), "Open-ocean air behavior unchanged");
+foreach (bool enclosed in new[] { true, false })
+foreach (float sea in new[] { 18f, 1f })
+{
+    Reset(inside: enclosed, fill: .98f);
+    TideLunar.Sea = sea;
+    TideLunar.Current = new(1, 0, 0);
+    TideVents.Strength = 1;
+    Physics.gravity = new(0, -12.75f, 0);
+    WorldManager.EarthGravityOffset = new(0, 2.94f, 0);
+    player.AddExtraGravity = true;
+    motor.NearGround = true;
+    Step(12);
+    void SimulatePressure(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            GameManager.FixedUpdateFrame++;
+            body.Acceleration = default;
+            // The native blend has t = 0.5 * dt. A strong upward current
+            // would overpower even the maximum dive stroke.
+            if (allowAir(true, player))
+                body.velocity += (new Vector3(24, 80, 0) - body.velocity) * (.5f * Time.fixedDeltaTime);
+            apply(motor);
+            body.velocity += (body.Acceleration + Physics.gravity + WorldManager.EarthGravityOffset) * Time.fixedDeltaTime;
+        }
+    }
+    SimulatePressure(100);
+    Check(body.velocity.sqrMagnitude < .001f, $"Stationary swimmer resists displaced air, sealed={enclosed}, sea={sea}");
+    KeyManager.Vertical = -1;
+    SimulatePressure(12);
+    Check(body.velocity.y < -1f, "Dive input overcomes upward air motion");
+    KeyManager.Vertical = 1;
+    SimulatePressure(30);
+    Check(body.velocity.y > 1f, "Swimmer can deliberately ascend");
+    water.Clear();
+    GameManager.FixedUpdateFrame++;
+    Check(allowAir(true, player), "Air motion immediately returns when the local flood drains");
+}
 Console.WriteLine($"Water motion: {total - failed}/{total} passed");
 return failed == 0 ? 0 : 1;

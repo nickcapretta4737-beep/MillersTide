@@ -113,8 +113,13 @@ internal sealed class TideMenuScene : IDisposable
         stage.transform.SetParent(cut.transform, false);
         var shader = Shader.Find("Unlit/Texture");
         if (!shader || !shader.isSupported) throw new InvalidOperationException("Missing menu sky shader.");
-        sky = TideSkyClouds.LoadTexture(Path.GetDirectoryName(typeof(TideMenuScene).Assembly.Location),
-            "GameData/Worlds/MillerTide/Textures/TidalNight.png", "Miller's Tide night coast");
+        // This plane fills the screen. World texture limits can otherwise turn
+        // a 4K backdrop into 960 x 540 before the camera even samples it.
+        string folder = Path.GetDirectoryName(typeof(TideMenuScene).Assembly.Location);
+        byte[] coast = File.ReadAllBytes(Path.Combine(folder, "GameData/Worlds/MillerTide/Textures/TidalNight.png"));
+        sky = CreateMenuTexture(2, 2, "Miller's Tide night coast");
+        if (!ImageConversion.LoadImage(sky, coast, markNonReadable: true))
+            throw new InvalidOperationException("Could not decode the menu panorama.");
         sky.wrapModeU = TextureWrapMode.Mirror;
         sky.wrapModeV = TextureWrapMode.Clamp;
         panorama = new Material(shader) { mainTexture = sky, hideFlags = HideFlags.HideAndDontSave };
@@ -157,6 +162,15 @@ internal sealed class TideMenuScene : IDisposable
         fill.intensity = .4f;
         fill.cullingMask = light.cullingMask;
     }
+
+    // Ignore the user's global limit only on the menu textures. A complete mip
+    // chain still gives the camera a filtered 1920 x 1080 level on HD displays.
+    internal static Texture2D CreateMenuTexture(int width, int height, string name) =>
+        new(width, height, TextureFormat.RGBA32, Texture.GenerateAllMips, linear: false,
+            createUninitialized: false, ignoreMipmapLimit: true, mipmapLimitGroupName: null)
+        {
+            name = name, hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Trilinear
+        };
 
     internal static void Attach(GameObject owner, Mesh mesh, Material material)
     {

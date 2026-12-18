@@ -90,7 +90,13 @@ internal sealed partial class WaveImpact
             // liquid. Releasing the hold at the wake leaves that liquid in place.
             if (!HoldFloodwater(_basinLayer, normal, entry, ref changed)) return;
             foreach (WorldGrid tile in _basinLayer)
+            {
                 _basinSupported.Add(tile.Value);
+                // Only overhead water supplies an open collector. Higher
+                // layers in the same hold cannot be exterior sources.
+                double arrival = Vector3.Dot(tile.Value.ToVector3(), normal) / TideSchedule.CrestSpeed;
+                changed |= _floodInlets.TryAdd(tile.Value.Middle(tile.Value + Grid3.Up), arrival);
+            }
             seed += Grid3.Up;
         }
     }

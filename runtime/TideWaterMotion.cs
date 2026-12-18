@@ -46,6 +46,9 @@ internal sealed class TideWaterMotion : IDisposable
             onGround = (Func<MovementController, bool>)grounded.CreateDelegate(typeof(Func<MovementController, bool>));
             patches.Patch(physics, postfix: new HarmonyMethod(typeof(TideWaterMotion), nameof(ApplyWaterMotion)));
             patches.Patch(movement, transpiler: new HarmonyMethod(typeof(TideWaterMotion), nameof(UseWadingSpeed)));
+            var dynamicPhysics = AccessTools.DeclaredMethod(typeof(DynamicThing), nameof(DynamicThing.PhysicsUpdate), Type.EmptyTypes);
+            if (dynamicPhysics != null)
+                patches.Patch(dynamicPhysics, transpiler: new HarmonyMethod(typeof(TideWaterMotion), nameof(FilterFloodAir)));
             var contacts = AccessTools.DeclaredMethod(typeof(MovementController), "AddContacts", new[] { typeof(Collision) });
             if (contacts != null)
                 patches.Patch(contacts, postfix: new HarmonyMethod(typeof(TidePlayerWaveMotion), nameof(TidePlayerWaveMotion.OnContact)));
@@ -56,6 +59,35 @@ internal sealed class TideWaterMotion : IDisposable
             patches.UnpatchSelf();
             throw;
         }
+    }
+
+    // DynamicThing.PhysicsUpdate blends velocity toward the gas flow (including
+    // storm wind) before it skips entity buoyancy. Gate that single read only:
+    // never change the player's AtmosControl field or the room's actual pressure.
+    private static IEnumerable<CodeInstruction> FilterFloodAir(IEnumerable<CodeInstruction> instructions)
+    {
+        var field = AccessTools.DeclaredField(typeof(DynamicThing), nameof(DynamicThing.AtmosControl));
+        var result = new List<CodeInstruction>(instructions);
+        int index = result.FindIndex(instruction => instruction.LoadsField(field));
+        if (index < 0 || index + 1 >= result.Count ||
+            (result[index + 1].opcode != OpCodes.Brfalse_S && result[index + 1].opcode != OpCodes.Brfalse) ||
+            index != result.FindLastIndex(instruction => instruction.LoadsField(field)))
+        {
+            Debug.LogWarning("Miller's Tide could not identify the atmospheric velocity check. Keeping native air movement.");
+            return result;
+        }
+        result.Insert(index + 1, new CodeInstruction(OpCodes.Ldarg_0));
+        result.Insert(index + 2, new CodeInstruction(OpCodes.Call,
+            AccessTools.DeclaredMethod(typeof(TideWaterMotion), nameof(AllowAirMotion))));
+        return result;
+    }
+
+    private static bool AllowAirMotion(bool enabled, DynamicThing thing)
+    {
+        if (!enabled || thing is not Human player || !player || !player.MovementController)
+            return enabled;
+        MovementController movement = player.MovementController;
+        return !CanApply(player, movement, movement.controllingBody) || !GetWaterState(player).SwimmingInFlood;
     }
 
     private static IEnumerable<CodeInstruction> UseWadingSpeed(IEnumerable<CodeInstruction> instructions)
@@ -99,11 +131,11 @@ internal sealed class TideWaterMotion : IDisposable
         float grip = SmoothImmersion(immersed);
         float swimming = SwimAmount(immersed);
         float waveGrip = SmoothImmersion((immersed - 0.18f) / 0.57f) * water.SurfaceCoupling;
-        bool indoors = water.Room != null;
+        bool localWater = !water.Ocean;
         float gravity = -Physics.gravity.y;
         // The movement controller also applies the room gravity correction
         // near the floor while DynamicThing.Room catches up with the grid.
-        if (player.Room != null ? player.AddExtraGravity : indoors && nearGround(__instance))
+        if (player.Room != null ? player.AddExtraGravity : localWater && nearGround(__instance))
             gravity -= WorldManager.EarthGravityOffset.y;
 
         Vector3 velocity = body.velocity;
@@ -121,7 +153,7 @@ internal sealed class TideWaterMotion : IDisposable
             float ascend = Mathf.Clamp01(Mathf.Abs(KeyManager.GetAscend()));
             float descend = Mathf.Clamp01(Mathf.Abs(KeyManager.GetDescend()));
             // The native motor already handles a jump or step off the floor.
-            if (indoors && (onGround(__instance) || __instance.IsSteppingUp))
+            if (localWater && (onGround(__instance) || __instance.IsSteppingUp))
                 ascend = 0f;
             verticalStroke = (ascend - descend) * VerticalSwimAcceleration * swimming;
         }
@@ -134,9 +166,9 @@ internal sealed class TideWaterMotion : IDisposable
         float surfaceVelocity = waveGrip * water.Surf.VerticalSpeed;
         if (water.Ocean)
             surfaceVelocity += water.Updraft * swimming;
-        // A full indoor flood can balance gravity, but should never carry
-        // a stationary player to the ceiling. Keep open-water flotation.
-        float buoyancy = indoors ? 1f : MaximumBuoyancy;
+        // Only the open ocean gets extra lift. A doorway or broken wall
+        // can remove native room membership while a base is still flooded.
+        float buoyancy = localWater ? 1f : MaximumBuoyancy;
         acceleration.y = Mathf.Max(0f, gravity) * buoyancy * grip + verticalStroke -
             (velocity.y - surfaceVelocity) * (2.6f * grip);
         // Native DynamicThing buoyancy excludes entities. Only this owner applies the player force.
@@ -229,11 +261,15 @@ internal sealed class TideWaterMotion : IDisposable
 
         Room previousRoom = sample.Room;
         float measured = MeasureImmersion(player, sample, out sample.Surf, out sample.SurfaceCoupling);
+        // Catch the knee-deep leading edge before displaced air can launch a
+        // wading player. Keep the guard through surface bobbing and release it
+        // when only the feet remain wet, independent of the eased swim pose.
+        sample.SwimmingInFlood = !sample.Ocean && measured >= 0.25f;
         // Ease entry, but drop any excess lift immediately when a room drains.
         // A player crossing an airlock cannot bring the outside water level in.
         float previous = frame == sample.Frame + 1 && ReferenceEquals(previousRoom, sample.Room)
             ? sample.Immersion : 0f;
-        sample.Immersion = measured <= 0f || (sample.Room != null && measured < previous)
+        sample.Immersion = measured <= 0f || (!sample.Ocean && measured < previous)
             ? measured : Mathf.MoveTowards(previous, measured, ImmersionRate * Time.fixedDeltaTime);
         sample.Frame = frame;
         return sample;
@@ -263,23 +299,35 @@ internal sealed class TideWaterMotion : IDisposable
 
         sample.Room = OccupiedRoom(rooms, player, centerGrid);
         float nativeBottom = bottom;
+        var atmospheres = AtmosphericsController.World;
         float sea = TideLunar.WaterLevelAt(center);
-        if (sample.Room == null && bottom < sea + TideSurfProfile.MaximumCrest)
+        // A submerged room can lose its Room while the doors are open. Local
+        // liquid at the swimmer's center takes precedence over the virtual sea.
+        if (sample.Room == null && bottom < sea + TideSurfProfile.MaximumCrest &&
+            center.y >= LiquidSurface(atmospheres, centerGrid.Value))
         {
-            surf = sampleSurf?.Invoke(center) ?? default;
-            float oceanSurface = sea + surf.Height;
-            if (oceanSurface > bottom && TideSchedule.OceanFrame is { } frame)
+            var waves = sampleSurf?.Invoke(center) ?? default;
+            float oceanSurface = sea + waves.Height;
+            if (oceanSurface > bottom)
             {
+                surf = waves;
                 sample.Ocean = true;
-                sample.Current = TideLunar.Flow(center, frame);
-                sample.Updraft = 2.8f * TideVents.Heat(center);
+                if (TideSchedule.OceanFrame is { } frame)
+                {
+                    sample.Current = TideLunar.Flow(center, frame);
+                    sample.Updraft = 2.8f * TideVents.Heat(center);
+                }
+                else
+                {
+                    sample.Current = default;
+                    sample.Updraft = 0f;
+                }
+                nativeBottom = Mathf.Min(oceanSurface, top);
+                surfaceCoupling = 1f - SmoothImmersion((oceanSurface - top) / FlowDepth);
             }
-            nativeBottom = Mathf.Clamp(oceanSurface, bottom, top);
-            surfaceCoupling = 1f - SmoothImmersion((oceanSurface - top) / FlowDepth);
         }
 
         float wetLength = nativeBottom - bottom;
-        var atmospheres = AtmosphericsController.World;
         if (atmospheres != null && nativeBottom < top)
         {
             var first = new WorldGrid(new Vector3(center.x, nativeBottom + SurfaceInset, center.z));
@@ -340,7 +388,7 @@ internal sealed class TideWaterMotion : IDisposable
         internal float Immersion;
         internal TideSwimSurf.Sample Surf;
         internal float SurfaceCoupling;
-        internal bool Ocean;
+        internal bool Ocean, SwimmingInFlood;
         internal Room Room;
         internal Vector3 Current;
         internal float Updraft;

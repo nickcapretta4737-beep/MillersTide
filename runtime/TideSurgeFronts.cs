@@ -13,17 +13,20 @@ internal sealed partial class TideLiquidSurface
     // a liquid instance, or replay the front on water already in view.
     private const double NativeWait = 1d;
     private const float Transit = (float)(2d / TideSchedule.CrestSpeed);
-    private const float Trail = .32f;
+    private const float FlowTransit = .18f;
+    private const float Trail = .48f;
     private const int MaxSurges = 2048;
     private sealed class SurgeClock
     {
-        internal double Queued, Started = double.NaN;
+        internal double Queued, Started = double.NaN, RebasedAt = double.NaN;
+        internal float Crossing = Transit;
     }
 
     private struct Surge
     {
         internal SurgeClock Clock;
         internal TideSurgeCell Cell;
+        internal double Arrival;
         internal float Age, PriorHeight;
         internal bool Seen;
     }
@@ -67,9 +70,9 @@ internal sealed partial class TideLiquidSurface
     }
 
     private static bool Expired(in Surge s, double now) =>
-        now < s.Clock.Queued || (double.IsNaN(s.Clock.Started)
+        now < s.Clock.Queued || (!s.Seen
             ? now - s.Clock.Queued > NativeWait
-            : now - s.Clock.Started >= s.Cell.Delay + Transit + Trail);
+            : now - s.Arrival >= s.Clock.Crossing + Trail);
 
     private void RemoveSurge(int i)
     {
@@ -86,6 +89,9 @@ internal sealed partial class TideLiquidSurface
             ResetSurges();
             return;
         }
+        // Never consume a whole two-metre crossing on the first frame of a
+        // slow atmosphere tick. One frame of the leading face must survive.
+        double first = now - Math.Clamp(seconds, 0f, 1f / 30f);
         for (int i = surgeKeys.Count - 1; i >= 0; --i)
         {
             Grid3 key = surgeKeys[i];
@@ -111,14 +117,38 @@ internal sealed partial class TideLiquidSurface
                     if (incoming.m11 <= before.height + Tolerance && incoming.m11 < .45f) continue;
                     s.PriorHeight = before.height;
                 }
-                if (double.IsNaN(s.Clock.Started))
-                    s.Clock.Started = now - Math.Clamp(seconds, 0f, Transit);
+                // A level that is already standing when its cue arrives can
+                // show foam, but cannot start the clock for dry rooms. The
+                // native renderer can publish their matrices a full tick later.
+                if (s.PriorHeight >= incoming.m11 - Tolerance)
+                    s.Arrival = first;
+                else
+                {
+                    if (double.IsNaN(s.Clock.Started)) s.Clock.Started = first;
+                    else if (s.Clock.RebasedAt == now || first - s.Clock.Started >= s.Cell.Delay + s.Clock.Crossing)
+                    {
+                        s.Clock.RebasedAt = now;
+                        s.Clock.Started = Math.Max(s.Clock.Started, first - s.Cell.Delay);
+                    }
+                    s.Arrival = double.NaN;
+                }
                 s.Seen = true;
+                surges[key] = s;
             }
-            s.Age = (float)(now - s.Clock.Started) - s.Cell.Delay;
+        }
+        // A delayed native batch may span several ranks. Rebase all newly
+        // visible ranks together, even when the far side was listed first.
+        // Cells already drawn keep their own arrival and never rewind.
+        for (int i = surgeKeys.Count - 1; i >= 0; --i)
+        {
+            Grid3 key = surgeKeys[i];
+            Surge s = surges[key];
+            if (!s.Seen) continue;
+            if (double.IsNaN(s.Arrival)) s.Arrival = s.Clock.Started + s.Cell.Delay;
+            s.Age = (float)(now - s.Arrival);
             // Probe only the moving edge. A delayed cell hasn't crossed
             // yet, and the settling foam stays on water already inside.
-            if (s.Age >= 0f && s.Age < Transit &&
+            if (s.Age >= 0f && s.Age < s.Clock.Crossing &&
                 !IsOpenPassage(world, key, key - s.Cell.Direction, requireDoor: false))
             {
                 RemoveSurge(i);
@@ -133,9 +163,9 @@ internal sealed partial class TideLiquidSurface
         foreach (var key in surgeKeys)
         {
             var s = surges[key];
-            if (!s.Seen || s.Age >= Transit) continue;
+            if (!s.Seen || s.Age >= s.Clock.Crossing) continue;
             ref var m = ref draw[visible[key]];
-            float amount = Math.Clamp(s.Age / Transit, 0f, 1f);
+            float amount = Math.Clamp(s.Age / s.Clock.Crossing, 0f, 1f);
             Grid3 d = s.Cell.Direction;
             if (s.PriorHeight > 0f)
             {
@@ -167,16 +197,23 @@ internal sealed partial class TideLiquidSurface
     // A replicated fill can reach a whole corridor before the visible crest.
     // Only shorten the sampled liquid column where this draw actually clips
     // it. Include upper layers so the fog deepens as water rises overhead.
-    internal float LimitSurgeDepth(GridController world, int frame, Vector3 eye, float depth)
+    internal float LimitSurgeDepth(GridController world, int frame, Vector3 eye, float depth, double now)
     {
-        if (frame != lastFrame || !ReferenceEquals(world, lastWorld) || !HasSurges || depth <= 0f)
+        if (!ReferenceEquals(world, surgeWorld) || !HasSurges || depth <= 0f)
             return depth;
 
         Grid3 key = new WorldGrid(eye).Value;
+        // A mix can submerge the camera before the first wet batch is drawn.
+        // Respect any water that was already at the eye, and only wait on a
+        // cue for this exact cell. A missing native batch must time out.
+        if (surges.TryGetValue(key, out var queued) && !queued.Seen && !Expired(queued, now))
+            return ReferenceEquals(world, lastWorld) && previous.TryGetValue(key, out var old)
+                ? Math.Clamp(old.bottom + old.height - eye.y, 0f, depth) : 0f;
+        if (frame != lastFrame || !ReferenceEquals(world, lastWorld)) return depth;
         float floor = key.ToVector3().y - 1f;
         for (; floor < eye.y + depth && visible.TryGetValue(key, out int index); key += Grid3.Up, floor += 2f)
         {
-            if (!surges.TryGetValue(key, out var s) || !s.Seen || s.Age >= Transit) continue;
+            if (!surges.TryGetValue(key, out var s) || !s.Seen || s.Age >= s.Clock.Crossing) continue;
             ref readonly var m = ref draw[index];
             if (s.PriorHeight <= 0f && (s.Age <= 0f ||
                 Mathf.Abs(eye.x - m.m03) > m.m00 * .5f || Mathf.Abs(eye.z - m.m23) > m.m22 * .5f ||
@@ -208,19 +245,25 @@ internal sealed partial class TideLiquidSurface
     internal int CollectBreakers(Vector3 eye, Span<Breaker> result)
     {
         int count = 0;
+        // Leading faces take priority over fading wakes in large hangars.
+        // There may be hundreds of wet tiles behind the actual moving edge.
+        for (int pass = 0; pass < 2; pass++)
         foreach (var key in surgeKeys)
         {
-            if (count == result.Length) break;
+            if (count == result.Length) return count;
             var s = surges[key];
             if (!s.Seen || s.Age <= 0f) continue;
+            bool leading = s.Age < s.Clock.Crossing && s.PriorHeight <= 0f;
+            if (leading != (pass == 0)) continue;
             ref readonly var m = ref draw[visible[key]];
             float x = m.m03 - eye.x, y = m.m13 - eye.y, z = m.m23 - eye.z;
             if (x * x + y * y + z * z > 42f * 42f) continue;
-            bool leading = s.Age < Transit && s.PriorHeight <= 0f && s.Cell.Direction.y == 0;
-            bool top = !visible.ContainsKey(key + Grid3.Up);
+            Grid3 above = key + Grid3.Up;
+            bool top = !visible.ContainsKey(above) ||
+                (surges.TryGetValue(above, out var next) && next.Seen && next.Age < 0f && next.PriorHeight <= 0f);
             if (!leading && !top) continue;
-            float alpha = Math.Clamp(1f - (s.Age - Transit) / Trail, 0f, 1f);
-            result[count++] = new Breaker(m, s.Cell.Direction, s.Age * (float)TideSchedule.CrestSpeed,
+            float alpha = Math.Clamp(1f - (s.Age - s.Clock.Crossing) / Trail, 0f, 1f);
+            result[count++] = new Breaker(m, s.Cell.Direction, s.Age * 2f / s.Clock.Crossing,
                 alpha * alpha, top, leading);
         }
         return count;

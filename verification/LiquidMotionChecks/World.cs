@@ -54,25 +54,37 @@ namespace Assets.Scripts.Util
 
 namespace Assets.Scripts.Objects.Structures
 {
-    public class Door
+    public class Structure
+    {
+        public bool CanAirPass, IsBeingDestroyed;
+    }
+    public class Door : Structure
     {
         public GridController GridController;
-        public bool IsOpen = true, CanAirPass = true, IsBeingDestroyed;
+        public bool IsOpen = true;
+        public Door() { CanAirPass = true; }
         public static bool operator !(Door door) => door == null;
     }
 }
 
 namespace Assets.Scripts
 {
+    public class RoomController
+    {
+        public readonly HashSet<Grid3> Indoors = new();
+        public bool GetRoom(Grid3 position) => Indoors.Contains(position);
+        public static bool IsRoomValid(bool room) => room;
+    }
     public class GridController
     {
-        public readonly Dictionary<Grid3, HashSet<object>> Faces = new();
+        public RoomController RoomController = new();
+        public readonly Dictionary<Grid3, HashSet<Structure>> Faces = new();
         public readonly Dictionary<Grid3, Cell> Cells = new();
-        private static readonly HashSet<object> Empty = new();
+        private static readonly HashSet<Structure> Empty = new();
         public bool Buried;
         public int Queries;
         public Cell GetCell(Grid3 key) => Cells.GetValueOrDefault(key);
-        public HashSet<object> GetFaceStructures(Grid3 face)
+        public HashSet<Structure> GetFaceStructures(Grid3 face)
         {
             ++Queries;
             return Faces.GetValueOrDefault(face, Empty);

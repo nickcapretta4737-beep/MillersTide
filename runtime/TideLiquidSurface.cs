@@ -128,6 +128,8 @@ internal sealed partial class TideLiquidSurface
             }
         }
 
+        if (TideSchedule.OceanFrame is { } ocean)
+            RecoverDoorSurge(world, native, flows, ocean, now, continuous);
         if (surges.Count > 0) BeginSurges(world, native, now, continuous, seconds);
         foreach (var pair in visible)
         {
@@ -221,7 +223,7 @@ internal sealed partial class TideLiquidSurface
             if (prior.height - native[source].m11 <= 0.002f && !(along > 0.01f))
                 return;
         }
-        const float travel = 0.18f;
+        const float travel = FlowTransit;
         if (age >= travel)
             return;
 
@@ -283,12 +285,17 @@ internal sealed partial class TideLiquidSurface
     {
         Grid3 face = a.Middle(b);
         var structures = world.GetFaceStructures(face);
-        if (requireDoor && structures.Count == 0)
-            return false;
+        bool hasDoor = false;
         foreach (var structure in structures)
-            if (structure is not Door door || !door || door.IsBeingDestroyed || !door.IsOpen ||
-                !door.CanAirPass || door.GridController != world)
-                return false;
+        {
+            // A cable or fitting that passes air must not cancel the same
+            // opening the simulation used to get water through the door.
+            if (structure == null || structure.IsBeingDestroyed || !structure.CanAirPass) return false;
+            if (structure is not Door door) continue;
+            if (!door || !door.IsOpen || door.GridController != world) return false;
+            hasDoor = true;
+        }
+        if (requireDoor && !hasDoor) return false;
 
         Cell left = world.GetCell(a);
         Cell right = world.GetCell(b);

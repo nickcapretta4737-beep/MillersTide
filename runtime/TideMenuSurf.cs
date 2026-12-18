@@ -227,7 +227,7 @@ internal sealed class TideMenuSurf : IDisposable
 
     private static Texture2D MakeTexture(bool star)
     {
-        int size = star ? 32 : 128;
+        int size = star ? 32 : 256;
         var pixels = new Color32[size * size];
         for (int i = 0; i < pixels.Length; ++i)
         {
@@ -238,11 +238,8 @@ internal sealed class TideMenuSurf : IDisposable
                     + 1.45f * Mathf.PerlinNoise(9f * u, 5f * v) - 1.54f);
             pixels[i] = new Color32(255, 255, 255, (byte)(255f * a * a));
         }
-        var texture = new Texture2D(size, size, TextureFormat.RGBA32, true)
-        {
-            name = star ? "Silver reflection" : "Breaking foam", hideFlags = HideFlags.HideAndDontSave,
-            wrapMode = star ? TextureWrapMode.Clamp : TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear
-        };
+        var texture = TideMenuScene.CreateMenuTexture(size, size, star ? "Silver reflection" : "Breaking foam");
+        texture.wrapMode = star ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
         texture.SetPixels32(pixels);
         texture.Apply(true, true);
         return texture;

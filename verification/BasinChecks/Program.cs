@@ -57,6 +57,10 @@ foreach (int side in new[] { 1, -1 })
     Check(basin.Volume.SetEquals(liquid.Keys) && liquid.All(pair =>
         Math.Abs(pair.Value.LiquidVolumeRatio - .98f) < 0.00001f && TideRoomWater.IsFlooded(basin.World, pair.Key)),
         "host mixing fills the entire 70-cell basin with real water and leaves gas headroom");
+    var cues = TideRoomWater.TakeSurges(basin.World);
+    Check(cues is { Length: 70 } && cues.All(c =>
+        Math.Abs(c.Delay - (Vector3.Dot(c.Grid.ToVector3(), normal) - first - 1d + (290 - c.Grid.y) * .1d) / TideSchedule.CrestSpeed) < 1e-6),
+        $"direction {side} sweeps across the open top and down into the basin at crest speed");
     Check(liquid.Values.All(cell => Math.Abs(WaterKelvin(cell) - initialKelvin) < 1e-8 &&
         cell.Pressure <= 350d * 280d / 8000d + 1e-6d),
         $"all 70 cells receive {initialKelvin} K water without exceeding initial gas pressure");
@@ -209,8 +213,11 @@ internal sealed class Basin
     internal bool Dry => Wave.Held.Count == 0 && Selection == null;
 
     // Drive the production post-mix hook against the in-memory atmosphere cells.
-    internal static void Mix()
+    internal static void Mix(Action duringMix = null)
     {
+        typeof(TideRoomWater).GetMethod("BeforeMixing", BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, new object[] { AtmosphericsController.World });
+        duringMix?.Invoke();
         // Native DoAtmosphereMixJobs resets flow flags before it invokes the postfix.
         foreach (var cell in AtmosphericsController.World.Atmospheres.Values)
             cell.LiquidFlow = LiquidFlowDirection.None;

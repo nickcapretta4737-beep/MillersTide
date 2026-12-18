@@ -60,6 +60,19 @@ if ((Compare-Object -ReferenceObject $tileNames -DifferenceObject @($tiles.Name)
 }
 
 $version = [string]$about.ModMetadata.Version
+# Menu art is supplied separately from the code. Catch a stale low-resolution
+# copy when assembling a release from a previous Workshop download.
+$coast = Join-Path $mod 'GameData/Worlds/MillerTide/Textures/TidalNight.png'
+$header = [IO.File]::OpenRead($coast)
+try {
+    $ihdr = [byte[]]::new(24)
+    $header.ReadExactly($ihdr, 0, $ihdr.Length)
+    if ([Text.Encoding]::ASCII.GetString($ihdr, 1, 3) -cne 'PNG' -or
+        [Net.IPAddress]::NetworkToHostOrder([BitConverter]::ToInt32($ihdr,16)) -ne 3840 -or
+        [Net.IPAddress]::NetworkToHostOrder([BitConverter]::ToInt32($ihdr,20)) -ne 2160) {
+        throw 'The menu needs the 3840 x 2160 edition of TidalNight.png.'
+    }
+} finally { $header.Dispose() }
 $plugin = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'runtime/TidePlugin.cs') -Raw
 $dll = @(Get-ChildItem -LiteralPath $mod -Recurse -File -Filter '*.dll')
 if ($dll.Count -ne 1 -or $dll[0].FullName -cne (Join-Path $mod 'MillersTide.dll') -or

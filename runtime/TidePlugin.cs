@@ -17,7 +17,7 @@ namespace MillersTide;
 public sealed class TidePlugin : BaseUnityPlugin
 {
     public const string ModId = "local.millerstide";
-    public const string Version = "0.3.9";
+    public const string Version = "0.3.11";
     public const string WorldId = "MillerTide";
     private const double ImpactInterval = 0.25d;
     private const double MaximumImpactSlice = 0.35d;
@@ -960,7 +960,7 @@ public sealed class TidePlugin : BaseUnityPlugin
             if (!pressure.HasValue) TideSound.ForgetAir();
             Vector3 eye = camera.transform.position;
             IsSheltered(eye, out Room room, out bool cabinClosed);
-            float depth = TideUnderwaterSurface.DepthAt(eye, room, cabinClosed, visuals, out float waveDepth);
+            float depth = PresentedDepth(eye, room, cabinClosed, out float waveDepth);
             TideSound.Update(pressure ?? 0f, depth, waveDepth, Time.unscaledDeltaTime);
             nativeAudio?.Tick();
             if (TideSound.Immersion > 0f)
@@ -1164,6 +1164,17 @@ public sealed class TidePlugin : BaseUnityPlugin
         }
     }
 
+    // A breach can temporarily clear Room membership while the interior
+    // still has a queued flood. Sound and fog both follow the visible edge.
+    private float PresentedDepth(Vector3 eye, Room room, bool cabinClosed, out float waveDepth)
+    {
+        float depth = TideUnderwaterSurface.DepthAt(eye, room, cabinClosed, visuals, out waveDepth);
+        if (liquidMotion == null || depth <= 0f) return depth;
+        depth = liquidMotion.LimitSurgeDepth(eye, depth);
+        waveDepth = Mathf.Min(depth, waveDepth);
+        return depth;
+    }
+
     private void UpdateUnderwaterView(Camera camera, bool surfaceView, Room room, bool cabinClosed, float sunElevation,
         out bool submerged)
     {
@@ -1177,11 +1188,7 @@ public sealed class TidePlugin : BaseUnityPlugin
         {
             // Use the current, rendered waterline for rain. The fog blend lags
             // behind it, and the stock flat waterline can disagree with a swell.
-            float depth = TideUnderwaterSurface.DepthAt(camera.transform.position, room, cabinClosed, visuals, out float waveDepth);
-            // An atmosphere update can fill several rooms in a single tick.
-            // Keep the camera above water until the rendered front reaches it.
-            if (waveDepth <= 0f && liquidMotion != null)
-                depth = liquidMotion.LimitSurgeDepth(camera.transform.position, depth);
+            float depth = PresentedDepth(camera.transform.position, room, cabinClosed, out float waveDepth);
             submerged = depth > 0f;
             if (underwaterUnavailable)
                 return;

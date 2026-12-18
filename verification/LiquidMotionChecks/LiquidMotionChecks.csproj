@@ -10,5 +10,6 @@
     <Compile Include="../../runtime/TideSchedule.cs" />
     <Compile Include="../../runtime/TideSurgeCell.cs" />
     <Compile Include="../../runtime/TideSurgeFronts.cs" />
+    <Compile Include="../../runtime/TideDoorSurge.cs" />
   </ItemGroup>
 </Project>

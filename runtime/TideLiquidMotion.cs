@@ -26,7 +26,7 @@ internal sealed class TideLiquidMotion : IDisposable
 
     internal float LimitSurgeDepth(Vector3 eye, float depth) =>
         !failed && depth > 0f && surface.HasSurges
-            ? surface.LimitSurgeDepth(GridController.World, Time.frameCount, eye, depth)
+            ? surface.LimitSurgeDepth(GridController.World, Time.frameCount, eye, depth, Time.unscaledTimeAsDouble)
             : depth;
 
     internal TideLiquidMotion()

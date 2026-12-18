@@ -32,6 +32,11 @@ internal sealed class TideFloodEntrances
     private readonly List<int> floodQueue = new();
     private readonly HashSet<int> added = new();
     private readonly List<WorldGrid> result = new();
+    // Only these faces passed the exposure, timing and shelter tests.
+    // Contents of a connected room do not identify which opening supplied it.
+    private readonly List<Grid3> exposedFaces = new();
+    internal IReadOnlyList<Grid3> ExposedFaces => exposedFaces;
+    internal float NextDoorFace { get; private set; }
     private readonly Dictionary<Grid3, bool> voxelFaces = new();
     private bool cacheVoxelFaces;
     private int visitsRemaining;
@@ -66,6 +71,8 @@ internal sealed class TideFloodEntrances
         ISet<Grid3> knownApertures = null)
     {
         result.Clear();
+        exposedFaces.Clear();
+        NextDoorFace = float.PositiveInfinity;
         if (world?.RoomController == null || !world.IsWorld || !door || door.GridController != world ||
             door.IsBeingDestroyed || !door.IsOpen || !door.CanAirPass || door.BlockingGrids == null || isShielded == null)
             return result;
@@ -76,6 +83,12 @@ internal sealed class TideFloodEntrances
         for (int i = 0; i < faceCount && visitsRemaining > 0; i++)
         {
             Grid3 face = door.BlockingGrids[i];
+            float distance = Vector3.Dot(face.ToVector3(), normal);
+            if (distance > currentFront)
+            {
+                NextDoorFace = Mathf.Min(NextDoorFace, distance);
+                continue;
+            }
             if (world.GetFaceStructures(face).Contains(door))
                 ProbeFace(world, face, door, crestTop, isShielded, isHeld, samples);
         }
@@ -88,6 +101,7 @@ internal sealed class TideFloodEntrances
         ISet<Grid3> knownApertures = null)
     {
         result.Clear();
+        exposedFaces.Clear();
         visitsRemaining = MaximumVisitBudget;
         if (world?.RoomController == null || !world.IsWorld || isShielded == null || HasApertureSeal(world, face))
             return result;
@@ -143,7 +157,10 @@ internal sealed class TideFloodEntrances
         {
             Grid3 exterior = first == Outside ? a : b;
             if (HasExposedOpening(world, door, position, exterior, -sweepNormal, crestTop, isShielded, samples))
+            {
+                exposedFaces.Add(face);
                 AddCompartment(room);
+            }
         }
     }
 

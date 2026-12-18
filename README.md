@@ -10,6 +10,8 @@ Miller's Tide is a custom Stationeers survival world inspired by the shallow oce
 
 The main menu opens on the Miller's Tide coast by default. Spray blows off the wave and moonlight moves across the swells. On the menu, quiet waves break about 10 to 14 seconds apart with soft lapping water between them. Choose **Classic** in the lower right to return to Mars, or **Miller's Tide** to bring back the night coast. Both menus keep your character and the usual game actions. Stationeers remembers your choice on this installation across restarts. Menu Lite temporarily hides the animated scene and the selector without changing that choice.
 
+The menu uses a 3840 × 2160 panorama. It keeps its full texture quality on lower graphics settings and filters to your display resolution. The surf and spray still move independently.
+
 ## Miller’s Moon
 
 Choose **Miller’s Moon** (`MillerTideMoon`) as the fixed start, or select it individually in Round Robin. For a flight from Miller, use a lunar launch mount or approach the globe by EVA or shuttle. The [Moon guide](MOON.md) covers navigation, supply drops, asteroid defenses, microwave pylons and return flights.
@@ -159,7 +161,7 @@ Exposed body bags, boxes and crates lose their contents when the crest or wave f
 
 The dark navy crest remains visible outside through windows as it passes. The waterline, wake and spray stay outside your sealed room and nearby sealed compartments. Swells pass over submerged roofs. The wave can enter through an exposed open door, an unfinished frame or a gap in a wall or roof. Water keeps flowing into connected rooms until you seal the opening or the wake passes. Submerged printers take repairable damage once per wave. After the wake passes, water drains where it has an outlet and can evaporate or remain in low areas. Water from new breaches can also collect in low spots.
 
-**Stand clear of open doors during a wave.** The foam line travels through connected rooms at the speed of the crest, 46 m/s. It covers a 10 m corridor in about 0.22 seconds and can knock you farther inside. Close interior doors before the wave arrives. Sealing a room traps any water already inside.
+**Stand clear of open doors during a wave.** Water enters each exposed opening as the crest reaches it. Watch for the foaming edge at the doorway or water pouring down from an open hatch. It travels through connected rooms at 46 m/s, covers a 10 m corridor in about 0.22 seconds and can knock you farther inside. Close interior doors before the wave arrives. Sealing a room traps any water already inside.
 
 Outside the wave, water rushes toward the lower side, falls through open hatches and slows as levels even out. A submerged outlet can admit more seawater, so pump the room dry or wait until the outside water level falls.
 
@@ -282,7 +284,7 @@ On a new or existing save, the host checks each location before placing a ruin. 
 
 ## Ocean water and fuel
 
-In a sealed base, only liquid in your own room affects movement. A fully flooded room gives you neutral buoyancy. Use the ascend and descend controls to swim vertically. Draining the room removes lift as the water falls. Open water still floats you toward the surface.
+In a sealed base, only liquid in your own room affects movement. A fully flooded room gives you neutral buoyancy even if a doorway opens. Displaced air stops pushing you once the water reaches your knees. Use the ascend and descend controls to swim vertically. Draining the room removes lift as the water falls. Open water still floats you toward the surface.
 
 While you are swimming, the handheld atmos analyzer shows water only. Away from vents the sea follows the outdoor temperature through the day and night. Point the tablet at a pipe or tank to see the liquid it actually holds.
 
@@ -430,3 +432,5 @@ Run `./Package.ps1 -Workshop` to prepare the upload folder and release ZIP with 
 `node ./tools/ShorelineForage.mjs --verify` checks the forage sites against the authored coast.
 
 `node ./tools/NightSky.mjs --verify` checks both generated textures. Add `--preview` to render the clear-sky and eight-phase studies in `dist`.
+
+For the main menu, copy `TidalNight.png` from the matching 0.3.10 or later release. With the original remastered RGB source plate available, `node ./tools/MenuCoast.mjs path/to/TidalNightSource.png` bakes the 4K texture offline. Add `--verify` to compare it with the packaged art. The plate stays in the local art archive.

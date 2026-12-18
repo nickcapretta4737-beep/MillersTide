@@ -1,5 +1,6 @@
 using Assets.Scripts;
 using Assets.Scripts.GridSystem;
+using Assets.Scripts.Objects.Structures;
 using Assets.Scripts.Util;
 using MillersTide;
 using Objects.Structures;
@@ -82,6 +83,9 @@ internal static class BreachChecks
             Corridor(check, .1f);
             Corridor(check, .01f);
             Bend(check);
+            Hangar(check);
+            Roof(check);
+            NativeMix(check);
         }
         finally { GameManager.GameTickSpeedSeconds = saved; }
     }
@@ -141,6 +145,101 @@ internal static class BreachChecks
         AtmosphericsController.World.GetAtmosphereLocal(new WorldGrid(first), false).OpenNeighbors.Add(porch);
         basin.Water.Publish(basin.World, basin.Volume);
         return basin;
+    }
+
+    private static Door OpenPanel(Basin basin, Grid3 cell, Grid3 outward)
+    {
+        var outside = cell + outward;
+        AtmosphericsController.World.GetAtmosphereLocal(new WorldGrid(cell), false).OpenNeighbors.Add(outside);
+        return basin.World.AddDoor(cell.Middle(outside));
+    }
+
+    private static void Hangar(Action<bool, string> check)
+    {
+        // Two open three-panel stacks at X10 and X32, offset by 4 m.
+        // Admitting one does not make the opposite wall a second inlet yet.
+        foreach (int sign in new[] { 1, -1 })
+        {
+            var basin = new Basin(x: 11, y: 23, z: 7, width: 11, length: 4, depth: 3, roof: true, panels: true);
+            SealedRoomChecks.RegisterConnectedRoom(basin);
+            var doors = new List<Door>();
+            for (int y = 0; y < 3; y++)
+            {
+                doors.Add(OpenPanel(basin, basin.At(10, y, 0), Grid3.East));
+                doors.Add(OpenPanel(basin, basin.At(0, y, 2), -Grid3.East));
+            }
+            Grid3 near = sign > 0 ? basin.At(0, 0, 2) : basin.At(10, 0, 0);
+            Grid3 far = sign > 0 ? basin.At(10, 0, 0) : basin.At(0, 0, 2);
+            GameManager.GameTickSpeedSeconds = .1f;
+            basin.Wave.SweepSupports(doors, Vector3.right * sign, sign > 0 ? 10.1f : -31.9f, 228f);
+            Basin.Mix();
+            var cells = TideRoomWater.TakeSurges(basin.World);
+            check(cells?.Count(c => c.Delay == 0f) == 3 && Litres(near) > 0d && Litres(far) == 0d,
+                $"hangar {sign} starts only at the stack struck by the crest");
+            GameManager.GameTickSpeedSeconds = .5f;
+            basin.Wave.SweepSupports(doors, Vector3.right * sign, sign > 0 ? 32.1f : -9.9f, 228f);
+            Basin.Mix();
+            cells = TideRoomWater.TakeSurges(basin.World);
+            check(cells?.Any(c => c.Grid == far && Near(.1d + c.Delay, 22d / 46d)) == true &&
+                cells.Any(c => c.Grid.x == far.x && c.Grid.z == near.z && Near(.1d + c.Delay, 20d / 46d)),
+                $"hangar {sign} keeps earlier interior arrivals ahead of the far doorway");
+        }
+    }
+
+    private static void Roof(Action<bool, string> check)
+    {
+        GameManager.GameTickSpeedSeconds = .5f;
+        var basin = new Basin(x: 11, y: 23, z: -13, width: 11, length: 10, depth: 3, roof: true, panels: true);
+        SealedRoomChecks.RegisterConnectedRoom(basin);
+        var row = Enumerable.Range(1, 9).Select(x => basin.At(x, 2, 5)).ToArray();
+        var doors = row.Reverse().Select(cell => OpenPanel(basin, cell, Grid3.Up)).ToArray();
+        basin.Wave.SweepSupports(doors, Vector3.right, 29.1f, 228f);
+        Basin.Mix();
+        var cells = TideRoomWater.TakeSurges(basin.World);
+        check(cells != null && row.Select((grid, i) => cells.Any(c => c.Grid == grid &&
+            c.Direction == -Grid3.Up && Near(c.Delay, 2d * i / 46d))).All(ok => ok),
+            "nine open roof panels admit water downward in crest order within a single half-second mix");
+        check(cells?.Any(c => c.Grid == row[0] - Grid3.Up && Near(c.Delay, 2d / 46d)) == true &&
+            TideRoomWater.TakeBreachPushes(basin.World) is not { Count: > 0 },
+            "a roof rush crosses the next storey without a vertical player launch");
+
+        basin = new Basin(x: 11, y: 23, z: -13, width: 11, length: 10, depth: 3, roof: true, panels: true);
+        SealedRoomChecks.RegisterConnectedRoom(basin);
+        foreach (var grid in row)
+            AtmosphericsController.World.GetAtmosphereLocal(new WorldGrid(grid), false).OpenNeighbors.Add(grid + Grid3.Up);
+        var hatch = basin.World.AddDoor(row.Select(g => g.Middle(g + Grid3.Up)).ToArray());
+        basin.Wave.SweepSupports([hatch], Vector3.right, 13.1f, 228f);
+        basin.Wave.SweepSupports([hatch], Vector3.right, 29.1f, 228f);
+        Basin.Mix();
+        cells = TideRoomWater.TakeSurges(basin.World);
+        check(cells?.Any(c => c.Grid == row[^1] && c.Direction == -Grid3.Up && Near(c.Delay, 16d / 46d)) == true,
+            "a single wide roof door admits later panels as the crest crosses them");
+    }
+
+    private static void NativeMix(Action<bool, string> check)
+    {
+        GameManager.GameTickSpeedSeconds = .1f;
+        var basin = RegisteredInlet(5, 1);
+        Basin.Mix(() =>
+        {
+            foreach (var grid in basin.Volume)
+            {
+                var cell = AtmosphericsController.World.GetAtmosphereLocal(grid, false);
+                double litres = grid.Value == basin.At(0, 0, 0) ? 7999d : 4200d;
+                TideSeawater.Add(ref cell.GasMixture, litres / (TideSeawater.MolarVolume * TideSeawater.WorldScale), new(280d));
+            }
+        });
+        Basin.Mix();
+        var cues = TideRoomWater.TakeSurges(basin.World);
+        check(cues is { Length: 5 } && cues.Select((c, i) => Near(c.Delay, 2d * i / 46d)).All(ok => ok),
+            "native water redistribution before the postfix preserves the arrival of every layer");
+        TideRoomWater.TakeBreachPushes(basin.World);
+        var threshold = AtmosphericsController.World.GetAtmosphereLocal(new WorldGrid(basin.At(0, 0, 0)), false);
+        threshold.GasMixture.Water = threshold.GasMixture.PollutedWater = default;
+        Basin.Mix();
+        check(threshold.LiquidVolumeRatio > .97f && TideRoomWater.TakeSurges(basin.World) == null &&
+            TideRoomWater.TakeBreachPushes(basin.World) is not { Count: > 0 },
+            "briefly emptying a connected inlet cannot restart the surge or throw another player");
     }
 
     private static void Corridor(Action<bool, string> check, float dt)
@@ -210,7 +309,7 @@ internal static class BreachChecks
         basin.Water.Publish(basin.World, basin.Volume);
         Basin.Mix();
         check(TideRoomWater.TakeSurges(new GridController()) == null &&
-            TideRoomWater.TakeSurges(basin.World) is { Length: 5 } && cells.Length == 4,
+            TideRoomWater.TakeSurges(basin.World) is { Length: 5 } combined && Near(combined[4].Delay, 8d / 46d) && cells.Length == 4,
             "two short mixes survive a selection refresh and leave earlier snapshots unchanged");
         basin = RegisteredInlet(2, 1);
         Basin.Mix();

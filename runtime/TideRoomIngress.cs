@@ -4,6 +4,7 @@ using System.Threading;
 using Assets.Scripts;
 using Assets.Scripts.Atmospherics;
 using Assets.Scripts.GridSystem;
+using Assets.Scripts.Util;
 
 namespace MillersTide;
 
@@ -19,13 +20,20 @@ internal sealed partial class TideRoomWater
     {
         internal Dictionary<WorldGrid, double> Crossing = new();
         internal Dictionary<WorldGrid, double> Next = new();
-        internal readonly HashSet<WorldGrid> PreviouslyWet = new();
+        internal Dictionary<WorldGrid, float> Before = new();
+        internal Dictionary<WorldGrid, float> Unreached = new();
+        internal double Phase = double.NegativeInfinity;
+        private double unreadDuration;
         internal TideSurgeCell[] Events;
         internal Dictionary<Grid3, Grid3> Pushes;
 
-        internal void Publish(List<TideSurgeCell> arrivals)
+        internal void Publish(List<TideSurgeCell> arrivals, double dt)
         {
-            if (arrivals.Count == 0) return;
+            if (arrivals.Count == 0)
+            {
+                if (Volatile.Read(ref Events) != null) unreadDuration += dt;
+                return;
+            }
             // Several short mixes can finish between rendered frames.
             // Only the worker writes here. Claim any unread batch before
             // appending, never mutate an array the main thread can see.
@@ -33,7 +41,15 @@ internal sealed partial class TideRoomWater
             int keep = Math.Min(earlier?.Length ?? 0, WaveImpact.MaximumFloodedCells - arrivals.Count);
             var batch = new TideSurgeCell[keep + arrivals.Count];
             if (keep > 0) Array.Copy(earlier, earlier.Length - keep, batch, 0, keep);
-            arrivals.CopyTo(batch, keep);
+            // The network allows one second of sub-tick offsets. Retain the
+            // spacing of successive quick mixes when a frame misses a tick.
+            double offset = keep == 0 ? 0d : Math.Min(unreadDuration, 1d - dt);
+            for (int i = 0; i < arrivals.Count; i++)
+            {
+                var cell = arrivals[i];
+                batch[keep + i] = new TideSurgeCell(cell.Grid, cell.Direction, (float)(cell.Delay + offset));
+            }
+            unreadDuration = offset + dt;
             Interlocked.Exchange(ref Events, batch);
         }
     }
@@ -59,8 +75,30 @@ internal sealed partial class TideRoomWater
     }
 
     private readonly List<Front> pending = new();
+    private readonly Dictionary<WorldGrid, double> earliest = new();
     private readonly List<double> supply = new();
     private readonly List<TideSurgeCell> arrivals = new();
+
+    // An inlet on the far side of a room can meet the crest later than
+    // water arriving from another opening. Process the earliest route first.
+    // Equal-time fronts keep their order and ordinary flow remains FIFO.
+    private void QueueFront(Front front, int start)
+    {
+        earliest[front.Grid] = front.Delay;
+        if (start >= pending.Count || pending[pending.Count - 1].Delay <= front.Delay)
+        {
+            pending.Add(front);
+            return;
+        }
+        int end = pending.Count;
+        while (start < end)
+        {
+            int mid = (start + end) / 2;
+            if (pending[mid].Delay <= front.Delay) start = mid + 1;
+            else end = mid;
+        }
+        pending.Insert(start, front);
+    }
 
     private static SurgeState ActiveSurge(GridController world)
     {
@@ -117,7 +155,9 @@ internal sealed partial class TideRoomWater
         arrivals.Clear();
         Dictionary<Grid3, Grid3> pushes = null;
         Span<Grid3> neighbors = stackalloc Grid3[GridController.CARDINAL_NEIGHBOUR_COUNT];
-        visited.Clear();
+        if (surge && double.IsFinite(wave.FirstInlet))
+            state.Phase = Math.Max(state.Phase, wave.FirstInlet);
+        earliest.Clear();
         pending.Clear();
         supply.Clear();
 
@@ -133,34 +173,44 @@ internal sealed partial class TideRoomWater
             for (int j = 0; j < count; j++)
             {
                 Grid3 outside = neighbors[j];
-                if (candidates.Contains(new WorldGrid(outside)) || RoomController.IsRoomValid(rooms.GetRoom(outside)) ||
+                double entryTime = double.NegativeInfinity;
+                if (wave?.Inlets != null && !wave.Inlets.TryGetValue(grid.Value.Middle(outside), out entryTime) ||
+                    candidates.Contains(new WorldGrid(outside)) || RoomController.IsRoomValid(rooms.GetRoom(outside)) ||
                     (!surge && !BelowSea(outside)) ||
                     !TideFloodFlow.OpenFace(world, grid.Value, outside, out bool door)) continue;
+                double onset = double.IsFinite(entryTime) ? Math.Max(0d, entryTime - state.Phase) : 0d;
+                if (onset >= dt - 1e-8d || earliest.TryGetValue(grid, out double best) && best <= onset + 1e-8d)
+                    continue;
                 Grid3 direction = grid.Value - outside;
-                visited.Add(grid);
-                pending.Add(new Front(grid, direction, supply.Count, 0d, surge && direction.y == 0));
+                QueueFront(new Front(grid, direction, supply.Count, onset, surge && direction.y == 0), 0);
+                if (surge)
+                {
+                    supply.Add(double.PositiveInfinity);
+                    if (onset == 0d) break;
+                    continue;
+                }
                 // Normal tidal inflow shares one finite discharge budget per
                 // opening. Two open doors admit more water than one.
                 double head = Math.Max(0d, TideSchedule.SeaLevelAt(outside.x * .1f) - outside.y * .1d + 1d);
                 double speed = Math.Sqrt(2d * Math.Abs(WorldManager.WorldGravity) * head);
-                supply.Add(surge ? double.PositiveInfinity :
-                    1000d * dt * .7d * (door ? 1.2d : 2d) * Math.Min(2d, head) * speed);
+                supply.Add(1000d * dt * .7d * (door ? 1.2d : 2d) * Math.Min(2d, head) * speed);
                 break;
             }
         }
 
         for (int i = 0; i < pending.Count; i++)
         {
-            if (surge && !ReferenceEquals(wave, Volatile.Read(ref selection))) break;
+            if (surge && !ReferenceEquals(state, Volatile.Read(ref selection)?.Surge)) break;
             Front front = pending[i];
-            if (supply[front.Inlet] < MinimumRefillLitres) continue;
+            if (supply[front.Inlet] < MinimumRefillLitres || earliest[front.Grid] < front.Delay - 1e-8d) continue;
             var grid = front.Grid;
             bool room = RoomController.IsRoomValid(rooms.GetRoom(grid));
             var cell = atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false);
             double before = cell?.TotalVolumeLiquids.ToDouble() ?? 0d;
             double depth = cell?.LiquidVolumeRatio ?? 0d;
             double crossing = 0d;
-            bool advancing = surge && !state.Crossing.TryGetValue(grid, out crossing) && !state.PreviouslyWet.Contains(grid);
+            double prior = surge && state.Before.TryGetValue(grid, out float sampled) ? sampled : depth;
+            bool advancing = surge && !state.Crossing.TryGetValue(grid, out crossing) && prior < .97d;
             if (advancing) crossing = LayerSeconds;
             // Lower the leading edge of a horizontal surge. The following
             // water catches up on the next mix, feeding a visible cascade.
@@ -176,9 +226,13 @@ internal sealed partial class TideRoomWater
             {
                 supply[front.Inlet] -= gained;
                 TideFloodFlow.MarkFlow(null, cell, front.Direction);
-                if (advancing)
-                    arrivals.Add(new TideSurgeCell(grid.Value, front.Direction, (float)front.Delay));
-                if (front.Straight && advancing && cell.LiquidVolumeRatio >= ArrivalDepth)
+            }
+            // Native mixing can deliver part or all of the rise before our
+            // refill. The first crossing still needs a visible, timed front.
+            if (advancing && cell.LiquidVolumeRatio > prior + .0001d)
+            {
+                arrivals.Add(new TideSurgeCell(grid.Value, front.Direction, (float)front.Delay));
+                if (front.Straight && prior < ArrivalDepth && cell.LiquidVolumeRatio >= ArrivalDepth)
                 {
                     pushes ??= new Dictionary<Grid3, Grid3>();
                     pushes[grid.Value] = front.Direction;
@@ -190,31 +244,34 @@ internal sealed partial class TideRoomWater
             // the unfinished distance on each branch, including turns.
             // Filled cells transmit pressure, but closed faces stop it.
             double delay = front.Delay + crossing;
-            if (surge && delay >= dt - 1e-8d)
+            if (surge)
             {
+                // Keep zero as a completed crossing while the inlet stays
+                // connected. Pumping or native redistribution cannot retrigger it.
                 state.Next[grid] = Math.Max(0d, delay - dt);
-                continue;
+                if (delay >= dt - 1e-8d) continue;
             }
             int count = Neighbors(grid.Value, cell, room, neighbors);
             for (int j = 0; j < count; j++)
             {
                 var next = new WorldGrid(neighbors[j]);
-                if (!candidates.Contains(next) || visited.Contains(next) || (!surge && !BelowSea(next.Value))) continue;
+                if (!candidates.Contains(next) || earliest.TryGetValue(next, out double best) && best <= delay + 1e-8d ||
+                    (!surge && !BelowSea(next.Value))) continue;
                 bool nextRoom = RoomController.IsRoomValid(rooms.GetRoom(next));
                 if (!surge && !nextRoom) continue;
                 var other = atmospheres.GetAtmosphereLocal(next, allowCrewModules: false);
                 if (!Usable(other, world, nextRoom) || (nextRoom && !TideFloodFlow.HasLink(other, grid.Value)) ||
                     !TideFloodFlow.OpenFace(world, grid.Value, next.Value, out _)) continue;
                 Grid3 direction = next.Value - grid.Value;
-                visited.Add(next);
-                pending.Add(new Front(next, direction, front.Inlet, delay,
-                    front.Straight && front.Direction.Equals(direction)));
+                QueueFront(new Front(next, direction, front.Inlet, delay,
+                    front.Straight && front.Direction.Equals(direction)), i + 1);
             }
         }
         if (surge && ReferenceEquals(state, Volatile.Read(ref selection)?.Surge))
         {
             (state.Crossing, state.Next) = (state.Next, state.Crossing);
-            state.Publish(arrivals);
+            state.Phase += dt;
+            state.Publish(arrivals, dt);
             Interlocked.Exchange(ref state.Pushes, pushes);
         }
     }

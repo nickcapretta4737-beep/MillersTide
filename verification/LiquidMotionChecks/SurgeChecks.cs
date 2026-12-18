@@ -20,9 +20,10 @@ internal static class SurgeChecks
         world.Faces[new(0, 10, 10)] = [door];
         var foam = new TideLiquidSurface.Breaker[8];
         int frame = 0;
+        double current = 0;
         Matrix4x4[] Draw(double time, params Matrix4x4[] cells) =>
-            surface.Prepare(world, cells, cells.Length, ++frame, dt, now: time);
-        float Depth(Vector3 eye, float depth) => surface.LimitSurgeDepth(world, frame, eye, depth);
+            surface.Prepare(world, cells, cells.Length, ++frame, dt, now: current = time);
+        float Depth(Vector3 eye, float depth) => surface.LimitSurgeDepth(world, frame, eye, depth, current);
         static bool Near(float a, float b) => MathF.Abs(a - b) < .0002f;
         static Matrix4x4 Cell(Grid3 key, float h = 2f)
         {
@@ -44,12 +45,12 @@ internal static class SurgeChecks
             "Next rank appeared before water crossed the doorway");
         check(Depth(new(1, 1, 1), 3) == 0 && Depth(new(3, 1, 1), 1) == 0 &&
             Near(Depth(new(.5f, 1, 1), 3), 1), "Fog must remain behind the rendered entry and waiting upper rank");
-        check(surface.LimitSurgeDepth(world, frame + 1, new(1, 1, 1), 3) == 3 &&
-            surface.LimitSurgeDepth(new GridController(), frame, new(1, 1, 1), 3) == 3,
+        check(surface.LimitSurgeDepth(world, frame + 1, new(1, 1, 1), 3, current) == 3 &&
+            surface.LimitSurgeDepth(new GridController(), frame, new(1, 1, 1), 3, current) == 3,
             "Stale camera clipping on a skipped render or another world");
         check(native.All(m => m.m00 == 2 && m.m11 == 2 && m.m22 == 2), "Wrote to native wave batch");
-        check(surface.CollectBreakers(default, foam) == 1 && foam[0].Leading && !foam[0].Top,
-            "Vertical front needs foam even below another layer");
+        check(surface.CollectBreakers(default, foam) == 1 && foam[0].Leading && foam[0].Top,
+            "A pending upper layer cannot hide foam on the wet edge");
         result = Draw(1.0 + step, native);
         check(result[0].m00 == 2 && Near(result[1].m00, 46 * dt) &&
             Near(result[1].m03 - .5f * result[1].m00, 2), "Horizontal run speed and continuity");
@@ -73,8 +74,10 @@ internal static class SurgeChecks
         surface.AcceptSurges(world, [new(first, Grid3.East, 0)], 2);
         Draw(2.05, Cell(north));
         check(surface.CollectBreakers(default, foam) == 0, "Event created foam over dry ground");
-        check(Depth(new(1, 1, 1), 1) == 1 && Depth(new(1, 1, 3), 1) == 1,
-            "Offscreen cue modified an unrelated water sample");
+        check(Depth(new(1, 1, 1), 1) == 0 && Depth(new(1, 1, 3), 1) == 1,
+            "Only the pending camera cell can hold back fog until native water arrives");
+        check(surface.LimitSurgeDepth(world, frame, new(1, 1, 1), 1, 3.1) == 1,
+            "Missing native batch held the camera dry after expiry");
         result = Draw(2.4, Cell(first));
         check(Near(result[0].m00, 46 * dt), "Late native batch lost its entry");
         door.IsOpen = false;
@@ -130,6 +133,8 @@ internal static class SurgeChecks
         surface.AcceptSurges(world, vertical, 12);
         var fall = new[] { Cell(first) };
         result = Draw(12, fall);
+        check(surface.CollectBreakers(default, foam) == 1 && foam[0].Leading &&
+            foam[0].Direction.y < 0, "Falling water has a leading face visible from below");
         check(Near(result[0].m13 + result[0].m11 * .5f, 2) && Near(result[0].m11, 46 * dt), "Ceiling entry");
         check(Depth(new(1, 1, 1), 1) == 0 && Near(Depth(new(1, 1.5f, 1), .5f), .5f),
             "Ceiling surge submerged the camera below the descending water");
@@ -141,5 +146,112 @@ internal static class SurgeChecks
             surface.CollectBreakers(default, foam);
         }
         check(GC.GetAllocatedBytesForCurrentThread() == allocated, "Per-frame allocation during an active surge");
+
+        surface.Reset();
+        Draw(13, Cell(first));
+        surface.AcceptSurges(world, cues, 13);
+        Draw(13.01, Cell(first));
+        result = Draw(13.51, native);
+        check(result[0].m00 == 2 && result[1].m00 < .001f,
+            "Standing water started the clock for a dry adjoining room");
+        result = Draw(13.51 + step, native);
+        check(Near(result[1].m00, 46 * dt), "No visible edge after a late room update");
+
+        surface.Reset();
+        surface.AcceptSurges(world, [..cues, new(east + Grid3.East, Grid3.East, 2 * step)], 14);
+        Draw(14, Cell(first));
+        var late = native.Append(Cell(east + Grid3.East)).ToArray();
+        result = Draw(14.5, late);
+        check(Near(result[1].m00, 46 * dt) && Near(result[2].m22, 46 * dt) && result[4].m00 < .001f,
+            "Split arrival lost the propagation speed or branch timing");
+        result = Draw(14.5 + step, late);
+        check(result[1].m00 == 2 && Near(result[4].m00, 46 * dt),
+            "A second wet batch missed its turn after the first tick");
+        surface.Reset();
+        surface.AcceptSurges(world, cues, 15);
+        result = surface.Prepare(world, native, native.Length, ++frame, .5f, now: 15);
+        check(result[0].m00 is > 0f and < 2f && result[1].m00 < .001f,
+            "Single slow frame consumed the whole entrance");
+
+        // A 22 m hangar with stacked doors at opposite ends. The local
+        // renderer receives all 132 liquid matrices before the host's cue.
+        surface.Reset();
+        world = new GridController();
+        door = new Door { GridController = world };
+        for (int y = 230; y <= 270; y += 20)
+        {
+            world.Faces[new(100, y, 110)] = [door];
+            world.Faces[new(320, y, 70)] = [door];
+        }
+        var grids = world.RoomController.Indoors;
+        for (int x = 110; x <= 310; x += 20)
+        for (int y = 230; y <= 270; y += 20)
+        for (int z = 70; z <= 130; z += 20)
+            grids.Add(new Grid3(x, y, z));
+        var hangar = grids.Select(g => Cell(g)).ToArray();
+        int entry = Array.FindIndex(hangar, m => m.m03 == 11 && m.m23 == 11 && m.m13 == 23);
+        int far = Array.FindIndex(hangar, m => m.m03 == 31 && m.m23 == 7 && m.m13 == 23);
+        try
+        {
+            TideSchedule.SetOceanFrame(new TideSchedule.Frame(51, 0, 50d + 33d / 46d, 1200d));
+            Draw(16, Cell(first));
+            result = Draw(16.01, hangar);
+            check(Near(result[entry].m00, dt * 46) && result[far].m00 < .001f &&
+                result.Take(hangar.Length).Count(m => m.m00 > .001f) == 3,
+                "A native update filled the hangar before the near doors opened onto the crest");
+            check(Depth(new(31, 23, 7), 1) == 0, "Camera submerged ahead of the incoming front");
+            surface.AcceptSurges(world, [new(new(110, 230, 110), Grid3.East, 0)], 16.02);
+            result = Draw(16.01 + step, hangar);
+            var one = new TideLiquidSurface.Breaker[1];
+            check(result[entry].m00 == 2 && surface.CollectBreakers(new(11, 23, 11), one) == 1 &&
+                one[0].Leading, "Settling wake or late packet displaced the leading edge");
+            result = Draw(16.01 + 11 * step, hangar);
+            check(Near(result[far].m00, 46 * dt) && Near(result[far].m03 + result[far].m00 / 2, 32),
+                "Far doors entered at the wrong position, time or direction");
+            result = Draw(17.2, hangar);
+            check(!surface.HasSurges && result.Take(hangar.Length).SequenceEqual(hangar),
+                "Standing hangar water replayed an old wave");
+            world.Queries = 0;
+            allocated = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 1; i <= 100; i++) Draw(17.2 + i * .005, hangar);
+            check(GC.GetAllocatedBytesForCurrentThread() == allocated && world.Queries == 0,
+                "Settled flood continued allocating or probing gates");
+            surface.Reset();
+            door.IsOpen = false;
+            Draw(18, Cell(first));
+            result = Draw(18.01, hangar);
+            check(!surface.HasSurges && result[entry].m00 == 2, "A closed gate seeded a false entry");
+
+            TideSchedule.SetOceanFrame(new TideSchedule.Frame(200, 0, 250, 1200));
+            surface.Reset();
+            world = new GridController();
+            world.RoomController.Indoors.UnionWith([first, east]);
+            world.Faces[new(0, 10, 10)] = [new Door { GridController = world }, new Structure { CanAirPass = true }];
+            Draw(19, Cell(north));
+            result = Draw(19.01, Cell(first, 1.1f), Cell(east, .6f));
+            check(Near(result[0].m00, dt * 2 / .18f) && result[1].m00 < .001f,
+                "Submerged door with cable needs slower visible inflow without an outside liquid matrix");
+            result = Draw(19.19, Cell(first, 1.1f), Cell(east, .6f));
+            check(Near(result[1].m00, dt * 2 / .18f), "Ocean inflow did not follow the first cell");
+            surface.Reset();
+            var fresh = new[] { Cell(first) };
+            result = surface.Prepare(world, fresh, 1, ++frame, dt, [default], 20);
+            check(!surface.HasSurges && result[0].m00 == 2, "Loading a save started a false flood");
+            surface.Reset();
+            result = surface.Prepare(world, fresh, 1, ++frame, dt, [new Vector4(0, .5f, 0, 0)], 21);
+            check(Near(result[0].m00, dt * 2 / .18f), "First liquid draw missed confirmed doorway inflow");
+            surface.Reset();
+            var donor = first - Grid3.East;
+            world.RoomController.Indoors.Add(donor);
+            Draw(22, Cell(donor, 1.8f));
+            result = Draw(22.01, Cell(donor, 1.2f), Cell(first, .6f));
+            check(Near(result[1].m00, dt * 2 / .18f) && Near(result[1].m11, .6f),
+                "Draining room failed to animate inflow through the connecting door");
+            surface.Reset();
+            Draw(23, Cell(donor, 1.8f));
+            Draw(23.01, Cell(donor, 1.8f), Cell(first, .6f));
+            check(!surface.HasSurges, "An interior source with no liquid loss seeded a false flood");
+        }
+        finally { TideSchedule.SetOceanFrame(null); }
     }
 }

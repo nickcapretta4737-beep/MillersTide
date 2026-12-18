@@ -28,7 +28,6 @@ internal sealed partial class TideRoomWater : IDisposable
     private FloodSelection waveBeforeCheck;
     private RoomController indexedRooms;
     private readonly HashSet<WorldGrid> submerged = new();
-    private readonly HashSet<WorldGrid> visited = new();
     private readonly TideFloodFlow flow = new();
     private sealed class Discharge
     {
@@ -49,7 +48,8 @@ internal sealed partial class TideRoomWater : IDisposable
         try
         {
             patches.Patch(checks, prefix: new HarmonyMethod(typeof(TideRoomWater), nameof(BeforeRoomChecks)));
-            patches.Patch(mix, postfix: new HarmonyMethod(typeof(TideRoomWater), nameof(RefillAfterMixing)));
+            patches.Patch(mix, prefix: new HarmonyMethod(typeof(TideRoomWater), nameof(BeforeMixing)),
+                postfix: new HarmonyMethod(typeof(TideRoomWater), nameof(RefillAfterMixing)));
             Volatile.Write(ref instance, this);
         }
         catch
@@ -59,11 +59,11 @@ internal sealed partial class TideRoomWater : IDisposable
         }
     }
 
-    internal void Publish(GridController world, ICollection<WorldGrid> heldCells)
+    internal void Publish(GridController world, ICollection<WorldGrid> heldCells, Dictionary<Grid3, double> inlets = null)
     {
         var current = Volatile.Read(ref selection);
         FloodSelection next = world != null && heldCells is { Count: > 0 }
-            ? new FloodSelection(world, heldCells, current?.World == world ? current.Surge : new SurgeState())
+            ? new FloodSelection(world, heldCells, inlets, current?.World == world ? current.Surge : new SurgeState())
             : null;
         Volatile.Write(ref selection, next);
     }
@@ -183,6 +183,35 @@ internal sealed partial class TideRoomWater : IDisposable
         }
     }
 
+    // Sample before the game's own redistribution. A neighboring full cell can
+    // wet a new cell before the postfix, especially below an open roof hatch.
+    private static void BeforeMixing(AtmosphericsController __instance)
+    {
+        var owner = Volatile.Read(ref instance);
+        if (owner == null || __instance != AtmosphericsController.World || !CanSimulate) return;
+        var current = Volatile.Read(ref owner.selection);
+        if (current == null || current.World != GridController.World) return;
+        var surge = current.Surge;
+        surge.Unreached.Clear();
+        try
+        {
+            foreach (var grid in current.Cells)
+            {
+                if (surge.Crossing.ContainsKey(grid)) continue;
+                // Preserve the original level until this branch arrives, even
+                // if native mixing runs several times before the crossing.
+                if (!surge.Before.TryGetValue(grid, out float initial))
+                    initial = __instance.GetAtmosphereLocal(grid, false)?.LiquidVolumeRatio ?? 0f;
+                surge.Unreached.Add(grid, initial);
+            }
+            (surge.Before, surge.Unreached) = (surge.Unreached, surge.Before);
+        }
+        catch (Exception ex)
+        {
+            owner.LogFailure(ex);
+        }
+    }
+
     private static void RefillAfterMixing(AtmosphericsController __instance)
     {
         TideRoomWater owner = Volatile.Read(ref instance);
@@ -206,16 +235,6 @@ internal sealed partial class TideRoomWater : IDisposable
         // the wave has receded and above the ocean's high-water mark.
         try
         {
-            // The finite-flow pass can wet the next square ahead of a
-            // surge. Measure arrivals against the start of the same mix.
-            if (current?.World == world)
-            {
-                var wet = current.Surge.PreviouslyWet;
-                wet.Clear();
-                foreach (var grid in current.Cells)
-                    if (__instance.GetAtmosphereLocal(grid, false)?.LiquidVolumeRatio >= ArrivalDepth)
-                        wet.Add(grid);
-            }
             var streams = owner.flow.Step(__instance, world, current?.World == world ? current.Cells : null);
             Interlocked.Exchange(ref owner.discharge, new Discharge(world, streams));
         }
@@ -425,13 +444,20 @@ internal sealed partial class TideRoomWater : IDisposable
     {
         internal readonly GridController World;
         internal readonly HashSet<WorldGrid> Cells;
+        internal readonly Dictionary<Grid3, double> Inlets;
+        internal readonly double FirstInlet;
 
         internal readonly SurgeState Surge;
 
-        internal FloodSelection(GridController world, ICollection<WorldGrid> heldCells, SurgeState surge)
+        internal FloodSelection(GridController world, ICollection<WorldGrid> heldCells, Dictionary<Grid3, double> inlets, SurgeState surge)
         {
             World = world;
             Cells = new HashSet<WorldGrid>(heldCells);
+            Inlets = inlets == null ? null : new Dictionary<Grid3, double>(inlets);
+            FirstInlet = double.PositiveInfinity;
+            if (Inlets != null)
+                foreach (double time in Inlets.Values)
+                    if (double.IsFinite(time)) FirstInlet = Math.Min(time, FirstInlet);
             Surge = surge;
         }
     }

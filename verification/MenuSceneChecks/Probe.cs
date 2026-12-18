@@ -32,7 +32,41 @@ public sealed class MenuProbe : BaseUnityPlugin
     }
 
     private void Exit() => Application.Quit();
-    static void CheckMenu(MainMenu menu, MenuCutscene cut, bool tide, bool click)
+    static Vector3[][] CheckBackdrop(MenuCutscene cut, Vector3[][] previous = null)
+    {
+        var coast = cut.transform.Find("Miller's Tide coast");
+        var horizon = coast ? coast.GetComponent<MeshRenderer>() : null;
+        if (!horizon || !horizon.enabled || !coast.gameObject.activeInHierarchy ||
+            !horizon.sharedMaterial || horizon.sharedMaterial.mainTexture is not Texture2D sky || !sky)
+            throw new Exception("Missing visible menu panorama");
+        Debug.Log($"MENU_TEST panorama {sky.width}x{sky.height} mips={sky.mipmapCount} filter={sky.filterMode} " +
+            $"globalLimit={QualitySettings.globalTextureMipmapLimit} ignore={sky.ignoreMipmapLimit} " +
+            $"activeLimit={sky.activeMipmapLimit} readable={sky.isReadable} wrap={sky.wrapModeU}/{sky.wrapModeV}");
+        if (sky.width != 3840 || sky.height != 2160 || sky.mipmapCount <= 1 ||
+            sky.filterMode != FilterMode.Trilinear || !sky.ignoreMipmapLimit || sky.activeMipmapLimit != 0 ||
+            sky.isReadable || sky.wrapModeU != TextureWrapMode.Mirror || sky.wrapModeV != TextureWrapMode.Clamp)
+            throw new Exception("Menu panorama lost full-resolution texture settings");
+
+        // Compare the meshes at the two existing screenshot times. A still
+        // image or disabled renderer must not pass just by looking sharp.
+        string[] layers = { "Miller's Tide spindrift", "Lunar swells" };
+        var frame = new Vector3[layers.Length][];
+        for (int i = 0; i < layers.Length; i++)
+        {
+            var child = coast.Find(layers[i]);
+            var renderer = child ? child.GetComponent<MeshRenderer>() : null;
+            var filter = child ? child.GetComponent<MeshFilter>() : null;
+            if (!renderer || !renderer.enabled || !child.gameObject.activeInHierarchy ||
+                !filter || !filter.sharedMesh || filter.sharedMesh.vertexCount == 0)
+                throw new Exception("Missing active menu mesh " + layers[i]);
+            frame[i] = filter.sharedMesh.vertices;
+            if (previous != null && previous[i].SequenceEqual(frame[i]))
+                throw new Exception("Menu mesh stopped moving " + layers[i]);
+        }
+        if (previous != null) Debug.Log("MENU_TEST breaker and swells moved between captures");
+        return frame;
+    }
+    static Vector3[][] CheckMenu(MainMenu menu, MenuCutscene cut, bool tide, bool click)
     {
         var window=menu.transform.Find("Panels/PanelMainMenu/MainWindow");
         var selector=window.Find("Menu theme");
@@ -53,7 +87,9 @@ public sealed class MenuProbe : BaseUnityPlugin
         bool reachable=hits.Count>0 && hits[0].gameObject==target.gameObject;
         Debug.Log($"MENU_TEST preference tide={tide} correct={correct} click={click} target={target.name} reachable={reachable} position={pointer.position} first={hits.FirstOrDefault().gameObject}");
         if (!correct || !reachable) throw new Exception("Menu switch state or raycast failed");
+        var frame = tide ? CheckBackdrop(cut) : null;
         if (click) ExecuteEvents.Execute(target.gameObject,pointer,ExecuteEvents.pointerClickHandler);
+        return frame;
     }
     private void Begin() => StartCoroutine(Examine());
     static string PathOf(Transform t) => t==null ? "" : PathOf(t.parent)+"/"+t.name;
@@ -109,12 +145,15 @@ public sealed class MenuProbe : BaseUnityPlugin
             Exit();
             yield break;
         }
-        try { CheckMenu(menu,cut,true,false); }
+        Vector3[][] firstFrame = null;
+        try { firstFrame = CheckMenu(menu,cut,true,false); }
         catch(Exception e) { Debug.LogError("MENU_TEST failed "+e); }
         ScreenCapture.CaptureScreenshot(Path.Combine(root,"screen-"+DateTime.Now.ToString("HHmmss")+".png"));
         Debug.Log("MENU_TEST captured");
         yield return new WaitForSecondsRealtime(1.65f);
         yield return new WaitForEndOfFrame();
+        try { CheckBackdrop(cut,firstFrame); }
+        catch(Exception e) { Debug.LogError("MENU_TEST failed "+e); }
         ScreenCapture.CaptureScreenshot(Path.Combine(root,"screen-"+DateTime.Now.ToString("HHmmss")+".png"));
         yield return new WaitForSecondsRealtime(.6f);
         var coast=cut.transform.Find("Miller's Tide coast");
@@ -146,6 +185,8 @@ public sealed class MenuProbe : BaseUnityPlugin
         Assets.Scripts.Serialization.Settings.CurrentData.MenuLite=false;
         yield return new WaitForSecondsRealtime(.6f);
         Debug.Log($"MENU_TEST resume={cut.transform.Find("Miller's Tide coast") && !mars.gameObject.activeSelf}");
+        try { CheckBackdrop(cut); }
+        catch(Exception e) { Debug.LogError("MENU_TEST failed "+e); }
         if(Environment.GetCommandLineArgs().Contains("-tide-live"))
         {
             LaunchTest();

@@ -32,6 +32,7 @@ internal sealed partial class WaveImpact
     private readonly Dictionary<long, float> _floodDoorProbes = new();
     private readonly Dictionary<Grid3, float> _floodApertureProbes = new();
     private readonly Dictionary<WorldGrid, float> _floodedCells = new();
+    private readonly Dictionary<Grid3, double> _floodInlets = new();
     private readonly List<WorldGrid> _releasedFloodCells = new();
     private readonly HashSet<long> _floodDamagedPrinterIds = new();
     private float _nextFloodApertureScan = float.NegativeInfinity;
@@ -106,7 +107,10 @@ internal sealed partial class WaveImpact
         if (_releasedFloodCells.Count == 0)
             return;
         foreach (WorldGrid grid in _releasedFloodCells)
+        {
             _floodedCells.Remove(grid);
+            RemoveFloodInlets(grid.Value);
+        }
         _releasedFloodCells.Clear();
         PublishFloodedCells(GridController.World);
     }
@@ -170,10 +174,14 @@ internal sealed partial class WaveImpact
                 _floodDoorProbes[id] = entranceFront > currentFront ? entranceFront : currentFront + FloodEntranceRetryDistance;
                 IReadOnlyList<WorldGrid> cells = _floodEntrances.Find(world, door, normal, currentFront, crestTop,
                     _isFloodEntranceShielded, _isFloodCellHeld, _floodApertures.Faces);
+                // An open hangar can span several faces along the path of
+                // the wave. Schedule another probe for its next panel.
+                _floodDoorProbes[id] = Mathf.Min(_floodDoorProbes[id], _floodEntrances.NextDoorFace);
                 if (cells == null || cells.Count == 0 || !HoldFloodwater(cells, normal, entrance, ref membershipChanged))
                     continue;
 
-                _floodDoorProbes[id] = float.PositiveInfinity;
+                TrackFloodInlets(normal, ref membershipChanged);
+                _floodDoorProbes[id] = _floodEntrances.NextDoorFace;
             }
             catch (Exception exception)
             {
@@ -207,6 +215,7 @@ internal sealed partial class WaveImpact
                     _isFloodEntranceShielded, _isFloodCellHeld, _floodApertures.Faces);
                 if (cells.Count == 0 || !HoldFloodwater(cells, normal, entrance, ref membershipChanged))
                     continue;
+                TrackFloodInlets(normal, ref membershipChanged);
                 _floodApertureProbes[face] = float.PositiveInfinity;
             }
             catch (Exception exception)
@@ -220,6 +229,25 @@ internal sealed partial class WaveImpact
         }
 
         return membershipChanged;
+    }
+
+    private void TrackFloodInlets(Vector3 normal, ref bool membershipChanged)
+    {
+        // A second door can meet the crest without adding any new held cells.
+        foreach (Grid3 face in _floodEntrances.ExposedFaces)
+        {
+            double entryTime = Vector3.Dot(face.ToVector3(), normal) / TideSchedule.CrestSpeed;
+            membershipChanged |= _floodInlets.TryAdd(face, entryTime);
+        }
+    }
+
+    private void RemoveFloodInlets(Grid3 cell)
+    {
+        Span<Grid3> adjacent = stackalloc Grid3[GridController.CARDINAL_NEIGHBOUR_COUNT];
+        int count = 0;
+        GridController.PopulateGridNeighbours(adjacent, ref count, cell);
+        for (int i = 0; i < count; i++)
+            _floodInlets.Remove(cell.Middle(adjacent[i]));
     }
 
     private bool HoldFloodwater(IReadOnlyList<WorldGrid> cells, Vector3 normal, Vector3 entrance, ref bool membershipChanged)
@@ -265,7 +293,7 @@ internal sealed partial class WaveImpact
             return;
         }
 
-        _roomWater?.Publish(world, _floodedCells.Keys);
+        _roomWater?.Publish(world, _floodedCells.Keys, _floodInlets);
     }
 
     internal void StopRoomFlooding()
@@ -278,6 +306,7 @@ internal sealed partial class WaveImpact
         _nextApertureProbe = 0;
         _nextFloodApertureScan = float.NegativeInfinity;
         _floodedCells.Clear();
+        _floodInlets.Clear();
         _nextFloodRelease = float.PositiveInfinity;
         _releasedFloodCells.Clear();
         _floodDamagedPrinterIds.Clear();
@@ -308,6 +337,17 @@ internal sealed partial class WaveImpact
             _nextFloodRelease = Mathf.Min(_nextFloodRelease, held.ReleaseFront);
         }
         _floodDamagedPrinterIds.UnionWith(state.FloodDamagedPrinterIds);
+        // Saves store the occupied volume but omit the entry face. Keep the
+        // previous live-boundary behavior only along the restored perimeter.
+        Span<Grid3> adjacent = stackalloc Grid3[GridController.CARDINAL_NEIGHBOUR_COUNT];
+        foreach (WorldGrid grid in _floodedCells.Keys)
+        {
+            int count = 0;
+            GridController.PopulateGridNeighbours(adjacent, ref count, grid.Value);
+            for (int i = 0; i < count; i++)
+                if (!_floodedCells.ContainsKey(new WorldGrid(adjacent[i])))
+                    _floodInlets.TryAdd(grid.Value.Middle(adjacent[i]), double.NegativeInfinity);
+        }
         PublishFloodedCells(GridController.World);
     }
 }

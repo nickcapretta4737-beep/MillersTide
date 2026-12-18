@@ -2,7 +2,7 @@
 <ModMetadata xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <Name>Miller's Tide</Name>
   <Author>Miller's Tide</Author>
-  <Version>0.3.9</Version>
+  <Version>0.3.11</Version>
   <ModID>local.millerstide</ModID>
   <ModSide>Both</ModSide>
   <IsBetaProgramMod>false</IsBetaProgramMod>
@@ -90,7 +90,18 @@ Use [b]s d0 Setting 0[/b] to restore the default on d0. Search Stationpedia for 
 [b]Old door scripts[/b] • Replace scripts that read alert bits from Setting. It now holds only the filter.
 
 Requires BepInEx 5.4 and [url=https://github.com/StationeersLaunchPad/StationeersLaunchPad#installation]StationeersLaunchPad[/url]. Enable Miller's Tide in LaunchPad, then select it under [b]New World[/b].]]></Description>
-  <ChangeLog><![CDATA[[h3]0.3.9 • Wave flooding[/h3]
+  <ChangeLog><![CDATA[[h3]0.3.11 • Swimming in flooded rooms[/h3]
+[list]
+[*]Displaced air no longer pushes swimmers up through floodwater. You can control your depth even with the doors open.
+[*]Wave water enters each opening as the crest reaches it. Watch for a foaming front sweeping through the room or pouring down from an open hatch.
+[/list]
+
+[h3]0.3.10 • Sharper main menu[/h3]
+[list]
+[*]The animated coast has a 4K background and finer foam. Lower world texture settings now leave the menu clear.
+[/list]
+
+[h3]0.3.9 • Wave flooding[/h3]
 [list]
 [*]Wave water sweeps through open doors at 46 m/s. A moving foam line shows where the surge has reached.
 [*]Wind turbines can now break when the wave floods their bay through an opening. Keep them dry behind closed doors.

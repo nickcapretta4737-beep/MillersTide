@@ -1,5 +1,16 @@
 # Miller's Tide changelog
 
+## 0.3.11 · Swimming in flooded rooms
+
+- Swimmers in flooded bases keep neutral buoyancy when an opening breaks the room seal. Displaced air no longer throws them upward. An incoming wave can still knock them deeper inside.
+- Wave water reaches each exposed door at its own time and advances through connected passages at 46 m/s. The foam and camera follow the moving edge even when liquid updates arrive in batches. Floods through overhead hatches are visible from below.
+- Slower currents enter through submerged doors and between rooms. The underwater sound and fog follow the visible waterline.
+
+## 0.3.10 · Sharper main menu
+
+- Remastered the coast for a 3840 × 2160 backdrop and doubled the foam texture resolution on each axis.
+- The menu keeps its full texture detail even when you turn down world textures. The camera still filters the background to your screen size.
+
 ## 0.3.9 · Wave flooding
 
 - Wave water now moves through open passages at 46 m/s. A foam crest and wake follow the flow around corners. The underwater view changes as the front reaches you.

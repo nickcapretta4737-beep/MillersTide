@@ -8,6 +8,7 @@ using UnityEngine;
 
 namespace UnityEngine
 {
+    public static class Debug { public static void LogWarning(string message) { } }
     public class Component { public static implicit operator bool(Component value) => value != null; }
     public class Transform { public Vector3 TransformDirection(Vector3 v) => v; }
     public class Collision { }
@@ -158,10 +159,18 @@ namespace CharacterCustomisation
 {
     public static class CharacterCustomisationManager { public static bool IsSceneLoaded; }
 }
-namespace Assets.Scripts.Objects { public enum EntityState { Alive, Dead } }
+namespace Assets.Scripts.Objects
+{
+    public enum EntityState { Alive, Dead }
+    public class DynamicThing : Component
+    {
+        public bool AtmosControl = true;
+        public void PhysicsUpdate() { }
+    }
+}
 namespace Assets.Scripts.Objects.Entities
 {
-    public class Human : Component
+    public class Human : DynamicThing
     {
         public bool HasAuthority = true, IsLocalPlayer = true;
         public EntityState State = EntityState.Alive;
@@ -213,8 +222,10 @@ namespace HarmonyLib
     public class HarmonyMethod { public HarmonyMethod(Type type, string name) { } }
     public class CodeInstruction
     {
-        public CodeInstruction(OpCode code, object operand = null) { }
-        public bool LoadsField(FieldInfo field) => false;
+        public OpCode opcode;
+        public object operand;
+        public CodeInstruction(OpCode code, object operand = null) { opcode = code; this.operand = operand; }
+        public bool LoadsField(FieldInfo field) => opcode == OpCodes.Ldfld && Equals(field, operand);
     }
     public static class AccessTools
     {
