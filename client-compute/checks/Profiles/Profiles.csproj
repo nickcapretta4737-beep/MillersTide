@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Exe</OutputType>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <NoWarn>CS0649</NoWarn>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Enhancements.cs;../../SphereComputePlugin.cs;../../ComputeRenderer.cs;../../../shared/SphereLightingLink.cs;../../../runtime/TideGpu.cs"/>
+  </ItemGroup>
+</Project>

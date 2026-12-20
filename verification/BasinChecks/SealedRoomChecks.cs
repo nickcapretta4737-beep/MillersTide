@@ -130,6 +130,19 @@ internal static class SealedRoomChecks
 
     internal static void Run(Action<bool, string> check)
     {
+        var dirt = new Basin(y: 15, depth: 1, omit: (0, -1, 0));
+        var patch = new WorldGrid(dirt.At(0, 0, 0));
+        var voxel = new UnityEngine.Vector3Int(patch.Value.x / 10, 13, patch.Value.z / 10);
+        TerrainSystem.VoxelTerrain.Live.Add(voxel, 255);
+        try
+        {
+            Seal(dirt);
+            check(Dry(patch) && CellAt(patch).GasMixture.Gas.Quantity.Value == 350d &&
+                dirt.Volume.Where(g => g != patch).All(Full),
+                "a newly sealed room keeps floodwater over its frames without expelling air over exposed earth");
+        }
+        finally { TerrainSystem.VoxelTerrain.Live.Remove(voxel); }
+
         var basin = new Basin(y: 15);
         var dryWorkshop = basin.AddBox(6, 0, 5, 7, 2, roof: true);
         Register(dryWorkshop);

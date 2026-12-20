@@ -6,6 +6,7 @@ internal static class CloudShadowChecks
 {
     internal static void Run(Action<bool, string> check)
     {
+        CheckSeams(check);
         var low = new Texture2D(128, 128, TextureFormat.RGBA32, true);
         var high = new Texture2D(192, 192, TextureFormat.RGBA32, true);
         var map = new TideCloudShadows.AlphaMap(low);
@@ -62,6 +63,7 @@ internal static class CloudShadowChecks
         sun.intensity = 1;
         sun.transform.position = Vector3.up * 190f;
         Benchmark(shadows, camera, sun, mask, lowDeck, highDeck, check);
+        TestMovingSun(shadows, camera, sun, mask, lowDeck, highDeck, check);
         shadows.Apply(camera, Vector3.up, lowDeck, highDeck);
         shadows.Dispose();
         check(!sun.cookie && sun.cookieSize == 17 && UnityEngine.Object.Destroyed.Contains(mask),
@@ -100,6 +102,26 @@ internal static class CloudShadowChecks
         OrbitalSimulation.WorldSun = null;
     }
 
+    private static void CheckSeams(Action<bool, string> check)
+    {
+        const int width = 13, height = 17;
+        var texels = Enumerable.Range(0, width * height).Select(i => new Color32(0, 0, 0, (byte)(i * 37))).ToArray();
+        var texture = new Texture2D(width * 2, height * 2, TextureFormat.RGBA32, true) { Mip = texels };
+        var map = new TideCloudShadows.AlphaMap(texture);
+        int Tap(int x, int y) => texels[((y % height + height) % height) * width + (x % width + width) % width].a;
+        float[] axes = [-3.25f, -1.001f, -1f, -.99f, -.03f, 0f, .01f, .525f, .999f, 1f, 1.01f, 2.9f];
+        foreach (float u in axes)
+        foreach (float v in axes)
+        {
+            float x = u * width - .5f, y = v * height - .5f;
+            int i = (int)MathF.Floor(x), j = (int)MathF.Floor(y);
+            float bottom = Mathf.Lerp(Tap(i, j), Tap(i + 1, j), x - i);
+            float top = Mathf.Lerp(Tap(i, j + 1), Tap(i + 1, j + 1), x - i);
+            float expected = Mathf.Lerp(bottom, top, y - j) * (1f / 255f);
+            check(map.Sample(u, v) == expected, "Cloud shadow changed at a texture seam");
+        }
+    }
+
     private static void Benchmark(TideCloudShadows shadows, Camera camera, Light light, Texture2D mask,
         Deck low, Deck high, Action<bool, string> check)
     {
@@ -125,5 +147,32 @@ internal static class CloudShadowChecks
             check(allocated == 0, "Shadow projection allocated during ordinary walking");
             Console.WriteLine($"Cloud shadows at {fps} FPS, {seconds}s walk: {updates} updates, {allocated} B, {ms / updates:F3} ms/update (offline CPU)");
         }
+    }
+
+    private static void TestMovingSun(TideCloudShadows shadows, Camera camera, Light light, Texture2D mask,
+        Deck low, Deck high, Action<bool, string> check)
+    {
+        const int frames = 480;
+        int initial = mask.Updates;
+        ulong fingerprint = 14695981039346656037UL;
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        for (int i = 0; i < frames; i++)
+        {
+            Time.time += .125f;
+            camera.transform.position = new(i * .2f, 6f, i * .1f);
+            light.transform.position = camera.transform.position + new Vector3(i % 29, 190f, 34f);
+            Vector3 sun = new Vector3(.77f - i / 360f, .07f + i / 670f, .31f).normalized;
+            shadows.Apply(camera, sun, low, high);
+            foreach (Color32 p in mask.LastPixels)
+                fingerprint = unchecked((fingerprint ^ p.a) * 1099511628211UL);
+            camera.Finish();
+        }
+        double elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        check(mask.Updates == initial + frames && allocated == 0,
+            $"Moving sun produced {mask.Updates - initial}/{frames} updates and allocated {allocated} bytes");
+        check(fingerprint == 0x05925E183228282DUL, "Moving cloud shadow pixels differ from the original projection");
+        Console.WriteLine($"Moving sun and camera, {frames} masks, {elapsed/frames:F3} ms/update, {fingerprint:X16}");
     }
 }

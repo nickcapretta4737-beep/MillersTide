@@ -27,6 +27,7 @@ internal sealed class TideNightSky : IDisposable
     private Camera skyCamera;
     private int coverage = -1;
     private int phase = -1;
+    private float starOpacity = -1f, moonOpacity = -1f;
     private byte haloOpacity;
     private bool linearColors;
 
@@ -57,7 +58,7 @@ internal sealed class TideNightSky : IDisposable
         }
     }
 
-    internal void Draw(Camera camera, int layer, Vector3 sun, float opacity, float space, bool linear)
+    internal void Draw(Camera camera, int layer, Vector3 sun, float opacity, float space, bool linear, bool hideMoon = false)
     {
         Vector3 eye = camera.transform.position;
         float clip = camera.farClipPlane;
@@ -82,7 +83,11 @@ internal sealed class TideNightSky : IDisposable
             dome.SetColors(skyColors, 0, skyColors.Length, MeshUpdateFlags.DontRecalculateBounds);
             coverage = cover;
         }
-        stars.color = new Color(1f, 1f, 1f, opacity);
+        if (opacity != starOpacity)
+        {
+            stars.color = new Color(1f, 1f, 1f, opacity);
+            starOpacity = opacity;
+        }
         // At 0.01 m near / 25 km far the rounded projection can clip several
         // percent early. The centre ray loses the dome first, leaving a black
         // circle. Keep the lunar halo inside the dome and both inside that limit.
@@ -93,10 +98,10 @@ internal sealed class TideNightSky : IDisposable
             receiveShadows: false, probeAnchor: null, lightProbeUsage: LightProbeUsage.Off);
         HideNativeStars(camera);
 
-        if (!(sun.sqrMagnitude > 0.5f)) return;
-        Vector3 direction = TideMoon.Direction(sun);
+        if (hideMoon || !(sun.sqrMagnitude > 0.5f)) return;
         float approach = TideAsteroidView.IsReady ? TideMoon.Approach(eye.y) : 0f;
         if (approach >= 1f) return;
+        Vector3 direction = TideMoon.Direction(sun);
         float extent = 0.145f;
         if (approach > 0f)
         {
@@ -137,7 +142,11 @@ internal sealed class TideNightSky : IDisposable
             phase = TideMoon.Phase;
             linearColors = linear;
         }
-        moon.color = new Color(1f, 1f, 1f, opacity);
+        if (opacity != moonOpacity)
+        {
+            moon.color = new Color(1f, 1f, 1f, opacity);
+            moonOpacity = opacity;
+        }
         float distance = clip * Mathf.Lerp(0.985f, 0.88f, space);
         if (extent > 0.145f) distance = Mathf.Min(distance, skyRadius * 0.995f / Mathf.Sqrt(1f + extent * extent));
         var disc = Matrix4x4.TRS(eye + direction * distance, Quaternion.LookRotation(direction, Vector3.up),

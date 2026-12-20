@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace MillersTide;
@@ -5,6 +6,7 @@ namespace MillersTide;
 internal sealed class TideOceanPattern
 {
     internal const float OpenWaterMaximumCrest = 0.13f;
+    internal const float OpaqueRangeSquared = 24f * 24f;
     internal const int Resolution = 256;
     private static readonly Color32 DeepWater = new(12, 40, 62, 255);
     private static readonly Color32 LitWater = new(47, 87, 114, 255);
@@ -53,20 +55,24 @@ internal sealed class TideOceanPattern
     internal static Color32 TintAtDepth(float depth, float coverage) =>
         Color32.Lerp(OffshoreTint, ShallowsTint, (1f - Smooth(0.22f, 4.8f, depth)) * coverage);
 
-    internal static float SurfaceOpacity(float depth, float horizontalSquared, float eyeHeight)
+    internal static float Clarity(float depth) => Mathf.Lerp(0.28f, 0.12f, Smooth(0.35f, 4f, depth));
+
+    internal static float SurfaceOpacity(float depth, float horizontalSquared, float eyeHeight) =>
+        OpacityAtClarity(Clarity(depth), horizontalSquared, eyeHeight);
+
+    internal static float OpacityAtClarity(float clarity, float horizontalSquared, float eyeHeight)
     {
         // Fade back to solid sea well before the edge of the near mesh.
         float heightSquared = eyeHeight * eyeHeight;
         float rangeSquared = horizontalSquared + heightSquared;
-        if (rangeSquared >= 24f * 24f)
+        if (rangeSquared >= OpaqueRangeSquared)
             return 1f;
 
-        float clarity = Mathf.Lerp(0.28f, 0.12f, Smooth(0.35f, 4f, depth));
         float angle = (heightSquared + 1f) / (rangeSquared + 1f);
         float transmission = clarity * (0.32f + 0.68f * angle);
         // Soften the sheet crossing the near clip plane in either direction.
         transmission = Mathf.Lerp(0.45f, transmission, Smooth(0f, 4f, rangeSquared));
-        return 1f - transmission * (1f - Smooth(8f * 8f, 24f * 24f, rangeSquared));
+        return 1f - transmission * (1f - Smooth(8f * 8f, OpaqueRangeSquared, rangeSquared));
     }
 
     // Use the same wrapped bilinear sampling as the visible texture, including its half-texel origin.
@@ -87,6 +93,7 @@ internal sealed class TideOceanPattern
 
     internal float HeightAt(float u, float v) => HeightAt(new AxisSample(u, 1), new AxisSample(v, Resolution));
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal float HeightAt(in AxisSample x, in AxisSample z)
     {
         float low = Mathf.LerpUnclamped(heights[z.First + x.First], heights[z.First + x.Second], x.Fraction);

@@ -58,11 +58,12 @@ namespace UnityEngine
         }
         internal void SetTriangles(IReadOnlyList<int> indices, int layer, bool calculateBounds)
         {
-            if (layer == 0) Triangles = indices.ToArray();
+            if (!SkipUpload && layer == 0) Triangles = indices.ToArray();
         }
         internal void SetColors(Color[] colors) { if (!SkipUpload) Colors = colors.ToArray(); }
         internal void SetTriangles(int[] indices, int start, int count, int layer, bool calculateBounds)
         {
+            if (SkipUpload) return;
             Triangles = indices.AsSpan(start, count).ToArray();
             if (Triangles.Any(i => i < 0 || i >= vertexCount))
                 throw new InvalidOperationException("Out-of-range mesh index");

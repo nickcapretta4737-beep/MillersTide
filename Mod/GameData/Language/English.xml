@@ -83,7 +83,7 @@
     <RecordThing>
       <Key>StructureMillerTidePipeOverflow</Key>
       <Value>Pop-up Overflow</Value>
-      <Description>Select this fitting from {THING:ItemKitPipeLiquid} on Miller's Tide. Connect the elbow to a liquid line and leave the green cap clear. It spills the liquid mixture when 0.11 L of space remains in the network. It vents gas if pressure inside exceeds the surrounding pressure by about 4.80 MPa. Flow is outward only. Route hazardous mixtures away from living areas. It needs no power. Use a wrench to recover one pipe.</Description>
+      <Description>Select this fitting from {THING:ItemKitPipeLiquid} on Miller's Tide. Aim beside an open liquid pipe to snap the elbow into place. Rotate the green cap toward open space. The cap spills excess liquid at 95% capacity and vents gas above 1 MPa of pipe gas pressure, even on a nearly empty line. Flow is outward only. A flooded or pressurized outlet can limit relief. Route hazardous mixtures away from living areas. No power required. Use a wrench to recover one pipe.</Description>
     </RecordThing>
     <RecordThing>
       <Key>ItemMillerTideTidalTurbineKit</Key>

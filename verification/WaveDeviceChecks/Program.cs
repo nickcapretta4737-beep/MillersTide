@@ -40,6 +40,23 @@ Structure Place(Structure target, string prefab, Vector3? point = null)
 }
 void Sweep(float start = 0, float end = 2) => wave.Apply(Vector3.right, start, end, 18, 210, 360, 1);
 
+foreach (var normal in new[] { Vector3.right, Vector3.left })
+{
+    bool Skip(Structure part, float x, float y = 21f, bool apertures = true)
+    {
+        part.CenterPosition = new Vector3(x * normal.x, y, 1f);
+        return WaveImpact.OutsideSweep(part, normal, 0f, 2f, 228f, apertures);
+    }
+    Check(!Skip(new Door(), 14f) && !Skip(new Door(), -551f) && Skip(new Door(), 15f) &&
+        !Skip(new Frame(), 66f, 292f) && !Skip(new Wall(), -603f) &&
+        Skip(new Wall(), -604f) && Skip(new Frame(), 66f, apertures: false),
+        $"the {normal.x:+0;-0} sweep preserves open door and shell search margins");
+    Check(!Skip(new Cable(), 1000f) && !Skip(new Hull(), 1000f) &&
+        !Skip(new Fitting(), 1000f) && !Skip(new LandingPadCenter(), 1000f) &&
+        Skip(new SolarPanel(), 0f) && !Skip(new SolarPanel(), 2f),
+        $"the {normal.x:+0;-0} sweep preserves long cables, rockets, visitors and the exact arrival edge");
+}
+
 Structure[] targets =
 [
     Place(new AreaPowerControl(), "StructureAreaPowerControl"),
@@ -637,6 +654,13 @@ Check(destroyed.SequenceEqual([detachedMount, flying]) && flight.IsDeregistered,
 Rocket.AllRockets.Clear();
 
 var wash = new WaveImpact();
+var soilGrid = new WorldGrid(new Vector3(103f, 27f, -11f));
+var soilSample = new Vector3Int(102, 25, -12);
+TerrainSystem.VoxelTerrain.Density.Add(soilSample, 255);
+var drySoil = AtmosphericsController.World.Cells[soilGrid] = new Atmosphere { Volume = new(8000d) };
+Check(wash.CheckWashIn(soilGrid) && drySoil.LastAdded == null,
+    "a breach over soil finishes without queuing fresh wash-in water");
+TerrainSystem.VoxelTerrain.Density.Remove(soilSample);
 foreach (double kelvin in new[] { 283.15d, 423.15d })
 {
     PlanetaryAtmosphereSimulation.AggregateTemperature = new(kelvin);

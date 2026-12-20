@@ -9,6 +9,7 @@
     <Managed Condition="!Exists('$(Managed)\Assembly-CSharp.dll')">$(GamePath)\rocketstation_DedicatedServer_Data\Managed</Managed>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../runtime/TideOverflowPlacement.cs" />
     <Reference Include="$(Managed)\Assembly-CSharp.dll" />
     <Reference Include="$(Managed)\UnityEngine.CoreModule.dll" />
     <Reference Include="$(Managed)\UnityEngine.PhysicsModule.dll" />

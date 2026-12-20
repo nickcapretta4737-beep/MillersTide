@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 
 namespace MillersTide
 {
-    internal sealed class TideVisuals : IDisposable
+    internal sealed partial class TideVisuals : IDisposable
     {
         private const int WaveColumns = 257;
         private const int IndicesPerWaveQuad = 12;
@@ -77,6 +77,7 @@ namespace MillersTide
         private int _clipEndColumn = -1;
         private Bounds? _lastClippedRoom;
         private Bounds _waveBounds;
+        private float _waveMinX, _waveMaxX;
         private Color32[] _waveFallbackColors;
         private float _waterExtent;
         private int _waterRoomRevision;
@@ -162,7 +163,7 @@ namespace MillersTide
             _blackHole?.SetLayer(worldLayer);
 
             Vector3 light = solarDirection.normalized;
-            bool renderHorizon = ShowCalmWater && _horizonShader != null &&
+            bool renderHorizon = !TideDestinationView.Distant && ShowCalmWater && _horizonShader != null &&
                 TideOceanHorizon.IsInFlightRange(camera.transform.position.y, seaLevel, PlanetaryAtmosphereSimulation.SpaceHeight) &&
                 !TideOrbitalPlanet.IsReplacingSurface(camera);
             WaterVisible = nearSurface && ShowCalmWater;
@@ -187,6 +188,7 @@ namespace MillersTide
             WaveVisible = waveActive && forward.sqrMagnitude > 0.5f && crestHeight > 0f &&
                 UpdateWave(camera, forward, front, seaLevel, crestHeight, roomClip, interiors);
             _wave.SetVisible(WaveVisible);
+            UpdateWaterTextures(light, renderWater && WaterVisible && !camera.orthographic);
             TideDaylightLighting.SetWaveShadow(WaveVisible
                 ? CrestShadow(camera.transform.position, light, forward, front, seaLevel, crestHeight)
                 : 0f);
@@ -389,6 +391,9 @@ namespace MillersTide
 
         private void UpdateBlackHole(Camera camera, Vector3 direction, bool nearSurface)
         {
+            bool close = !nearSurface && TideDestinationView.Kind == "Gargantua";
+            if (close) direction = TideDestinationView.Flying ? TideDestinationView.Passage.Axis :
+                TideDestinationSky.Bearing(TideDestinationView.ActiveId, camera.transform.position);
             float distance = Mathf.Lerp(camera.nearClipPlane, camera.farClipPlane, TideWaveDepth.DiskDistance);
             // WorldSunVector is already in the scene frame. Rotate only the
             // orbital normal into it so the disk follows the same sky motion.
@@ -399,7 +404,9 @@ namespace MillersTide
             TideCelestialView.DiskAxes(direction, pole, out var right, out var up);
             _blackHole.Transform.SetPositionAndRotation(camera.transform.position + direction * distance,
                 Quaternion.LookRotation(direction, up));
-            _blackHole.Transform.localScale = Vector3.one * (distance * Mathf.Tan(12f * Mathf.Deg2Rad));
+            float diskAngle = close ? 22f * (TideDestinationView.Flying ? TideDestinationView.Passage.Rim : 1f) : 12f;
+            if (!close && TideDestinationView.Flying) diskAngle *= TideDestinationView.Passage.BackgroundDisk;
+            _blackHole.Transform.localScale = Vector3.one * (distance * Mathf.Tan(diskAngle * Mathf.Deg2Rad));
 
             // Sunset always warms the edge closest to the horizon, even when
             // the side of the disk is lower than the bottom of the texture.
@@ -440,12 +447,12 @@ namespace MillersTide
                     _planktonTexture = CreateTexture("Miller's Tide plankton bloom", TideBioluminescence.Resolution,
                         TideBioluminescence.Resolution, TideBioluminescence.CreatePixels(), TextureWrapMode.Clamp);
                     _planktonLayer = new Layer("Miller's Tide plankton", _horizonShader, _planktonTexture,
-                        (int)RenderQueue.Transparent - 7);
+                        (int)RenderQueue.Transparent - 7, localOnly: true);
                     _planktonLayer.Mesh.MarkDynamic();
                 }
                 _planktonLayer.SetLayer(layer);
-                _planktonLayer.SetVisible(_plankton.Draw(_planktonLayer.Mesh, camera.transform, _waterDetailMesh,
-                    seaLevel, night, Time.time));
+                if (_plankton.Draw(_planktonLayer.Mesh, camera.transform, _waterDetailMesh, seaLevel, night, Time.time))
+                    _planktonLayer.DrawLocal(camera);
             }
             catch (Exception error)
             {
@@ -543,14 +550,15 @@ namespace MillersTide
                     _foamTexture = CreateTexture("Miller's Tide shore break", foamWidth, foamHeight,
                         TideSurfProfile.CreateFoamPixels(foamWidth, foamHeight), TextureWrapMode.Repeat);
                     _foamTexture.anisoLevel = 8;
-                    _waterFoam = new Layer("Miller's Tide surf foam", foamShader, _foamTexture, (int)RenderQueue.Transparent - 9);
+                    _waterFoam = new Layer("Miller's Tide surf foam", foamShader, _foamTexture,
+                        (int)RenderQueue.Transparent - 9, localOnly: true);
                     _waterFoam.Transform.SetParent(_waterDetail.Transform, false);
                     _waterFoam.SetLayer(_waterDetail.Transform.gameObject.layer);
                     _waterFoam.Mesh.MarkDynamic();
                     _breakerFoamTexture = CreateTexture("Miller's Tide foam lace", TideOceanBreakers.FoamResolution,
                         TideOceanBreakers.FoamResolution, TideOceanBreakers.CreateFoamPixels(), TextureWrapMode.Repeat);
                     _surfBreakers = new Layer("Miller's Tide surf breakers", foamShader, _breakerFoamTexture,
-                        (int)RenderQueue.Transparent - 8);
+                        (int)RenderQueue.Transparent - 8, localOnly: true);
                     _surfBreakers.Transform.SetParent(_waterDetail.Transform, false);
                     _surfBreakers.SetLayer(_waterDetail.Transform.gameObject.layer);
                     _surfBreakers.Mesh.MarkDynamic();
@@ -568,13 +576,15 @@ namespace MillersTide
             bool showFoam = _waterDetailMesh.Animate(_waterDetail.Mesh, foamMesh, _waterPattern, _oceanCoast,
                 observer - new Vector3(detailAnchor.x, seaLevel, detailAnchor.y), phase, _swellStrength, reflection, now,
                 detailChanged || rebuilt, _surfBreakers?.Mesh, night);
-            _waterFoam?.SetVisible(showFoam);
-            _surfBreakers?.SetVisible(_waterDetailMesh.BreakersVisible);
+            _shoreVisible = showFoam;
+            if (showFoam) _waterFoam?.DrawLocal(camera);
+            if (_waterDetailMesh.BreakersVisible) _surfBreakers?.DrawLocal(camera);
             _waterDetail.SetVisible(true);
         }
 
-        internal void DrawReflectedStars(Camera camera, int layer, TideSkyClouds clouds)
+        internal void DrawReflectedStars(Camera camera, int layer, TideSkyClouds clouds, Vector3 strikePoint = default, float flash = 0f)
         {
+            DrawWaterHighlights(camera, layer, clouds.SurfaceStarlight, strikePoint, flash);
             TideNightSky sky = clouds.ReflectedSky;
             if (!WaterVisible || !_waterDetailVisible || _starlightUnavailable || sky == null || _horizonShader == null)
                 return;
@@ -698,6 +708,11 @@ namespace MillersTide
             return depth > 0f;
         }
 
+        // Include a whole pane plus the sample just beyond the glass. The
+        // crest travels along world X in either direction. Only the portion
+        // currently over the building needs per-vertex immersion tests.
+        internal bool WaveAtPane(float x) => WaveVisible && x >= _waveMinX && x <= _waveMaxX;
+
         internal float WaveDepthAt(Vector3 point)
         {
             if (!WaveVisible)
@@ -762,6 +777,10 @@ namespace MillersTide
             if (shapeChanged)
                 BuildWaveShape(extent, anchor, crestHeight);
 
+            float edgeA = forward.x * (front + _waveBounds.min.z);
+            float edgeB = forward.x * (front + _waveBounds.max.z);
+            _waveMinX = Mathf.Min(edgeA, edgeB) - 1.1f;
+            _waveMaxX = Mathf.Max(edgeA, edgeB) + 1.1f;
             _wave.Transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
             _wave.Transform.position = across * anchor + forward * front + Vector3.up * seaLevel;
             if (_waveFallbackColors == null)
@@ -1218,6 +1237,7 @@ namespace MillersTide
             _planktonLayer?.Dispose();
             Object.Destroy(_planktonTexture);
             Object.Destroy(_starMaterial);
+            Object.Destroy(_highlightMaterial);
             Object.Destroy(_starMesh);
             _surfBreakers?.Dispose();
             _waterFoam?.Dispose();
@@ -1250,14 +1270,14 @@ namespace MillersTide
             internal Mesh Mesh { get; }
 
             internal Layer(string name, Shader shader, Texture2D texture, int queue, float tintAlpha = 0.5f,
-                Texture2D stillTexture = null, bool blendWater = false)
+                Texture2D stillTexture = null, bool blendWater = false, bool localOnly = false)
                 : this(name, CreateMaterial(name, shader, texture, queue, tintAlpha, blendWater),
                     stillTexture == null ? null : CreateMaterial(name + " still water", shader, stillTexture, queue,
-                        tintAlpha, blendWater), null)
+                        tintAlpha, blendWater), null, localOnly)
             {
             }
 
-            private static Material CreateMaterial(string name, Shader shader, Texture2D texture, int queue, float tintAlpha,
+            internal static Material CreateMaterial(string name, Shader shader, Texture2D texture, int queue, float tintAlpha,
                 bool blendWater)
             {
                 var material = new Material(shader)
@@ -1289,7 +1309,7 @@ namespace MillersTide
                 return material;
             }
 
-            private Layer(string name, Material material, Material stillMaterial, Transform parent)
+            private Layer(string name, Material material, Material stillMaterial, Transform parent, bool localOnly = false)
             {
                 _object = new GameObject(name) { hideFlags = HideFlags.HideAndDontSave, layer = 0 };
                 if (parent != null)
@@ -1298,6 +1318,7 @@ namespace MillersTide
                 _material = material;
                 _stillMaterial = stillMaterial;
                 _ownsMaterial = parent == null;
+                if (localOnly) return;
                 _object.AddComponent<MeshFilter>().sharedMesh = Mesh;
                 MeshRenderer renderer = _object.AddComponent<MeshRenderer>();
                 if (_stillMaterial == null)
@@ -1307,7 +1328,16 @@ namespace MillersTide
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
                 renderer.allowOcclusionWhenDynamic = false;
+                renderer.lightProbeUsage = LightProbeUsage.Off;
+                renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
             }
+
+            // These transparent details are built around the main camera and
+            // its view direction. Don't repeat them in portal and device feeds.
+            // The physical ocean surface and the wave remain visible there.
+            internal void DrawLocal(Camera camera) =>
+                Graphics.DrawMesh(Mesh, Transform.localToWorldMatrix, _material, _object.layer, camera, 0, null,
+                    ShadowCastingMode.Off, receiveShadows: false, probeAnchor: null, lightProbeUsage: LightProbeUsage.Off);
 
             internal Layer CreateChild(string name)
             {
@@ -1329,6 +1359,16 @@ namespace MillersTide
             }
 
             internal void SetTextureOffset(Vector2 offset) => _material.SetTextureOffset(MainTextureId, offset);
+
+            // The GPU provider owns the replacement and can revoke it at any time.
+            // Sharing the material keeps both sides of every clipped seam in sync.
+            private Texture2D _replacement;
+            internal void ReplaceTexture(Texture2D replacement, Texture2D fallback)
+            {
+                if (ReferenceEquals(_replacement, replacement)) return;
+                _material.SetTexture(MainTextureId, replacement ? replacement : fallback);
+                _replacement = replacement;
+            }
 
             // Near detail shares these two materials with the offshore mask.
             internal void SetWaterTint(Color tint)

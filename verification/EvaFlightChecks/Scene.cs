@@ -70,8 +70,9 @@ internal class CameraController : SceneObject
     internal Human TrackedEntity = Human.LocalHuman;
     internal float RotationX, RotationY;
 }
-internal class ThirdPersonOrbitCam
+internal class ThirdPersonOrbitCam : SceneObject
 {
+    internal bool enabled;
     internal float Horizontal, Vertical;
     internal Transform Target => InventoryManager.Parent?.CharacterRotationY;
 }

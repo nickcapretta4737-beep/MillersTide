@@ -80,6 +80,15 @@ const int setting = 1 + 4 * 36, rising = setting + 18, skySet = 1 + 7 * 36, skyR
 var sunsetSun = new Vector3(1, 0, 0);
 var sunset = Frame(sunsetSun);
 WaveSkyChecks.Run(sunset, Check);
+void CheckHorizon(Draw[] frame, int expected)
+{
+    Draw horizon = frame.Single(draw => draw.Queue == 2951);
+    Draw deck = frame.Single(draw => draw.Queue == 2982);
+    int skipped = deck.Indices.Length - horizon.Indices.Length;
+    Check(horizon.Indices.Length == expected * 3 && horizon.Indices.SequenceEqual(deck.Indices.Skip(skipped)) &&
+        deck.Indices.Take(skipped).All(i => horizon.Colors[i].a == 0), "Clipped visible haze or retained a clear cap");
+}
+CheckHorizon(sunset, 576);
 Check(sunset.Select(d => d.Queue).SequenceEqual(new[] { 2951, 2981, 2982, 2983 }),
     "Twilight must render behind Gargantua with clouds and rims in front");
 Check(sunset[0].Colors.Max(c => c.a) < 200 && sunset[0].Colors[skySet].a > 180 && sunset[0].Colors[skyRise].a < 40,
@@ -113,6 +122,9 @@ Check(dusk.Length == 3 && dusk[1].Colors[setting].r > dusk[1].Colors[rising].r +
     dusk[2].Colors[setting].r == dusk[2].Colors[rising].r, "Cirrus should retain afterglow longer than low banks");
 var midnight = new Vector3(0, -0.97f, -0.23f);
 var full = Frame(midnight);
+CheckHorizon(full, 360);
+CheckHorizon(Frame(sunsetSun), 576);
+full = Frame(midnight);
 Check(clouds.ReflectedSky?.Yaw == 0f && clouds.SurfaceStarlight == 1f && clouds.ReflectedSky.Panorama == panorama,
     "The water should share the rendered sky texture on a clear night");
 Check(full.Select(d => d.Queue).SequenceEqual(new[] {2948, 2949, 2951, 2981, 2982}) && full[0].Opacity == 1f,
@@ -365,4 +377,35 @@ using (var drift = new TideSkyClouds())
         }
     }
 }
+using (var globe = new TideLunarGlobe())
+{
+    var center = TideLunarProjection.OrbitalCenter;
+    const float radius = TideLunarProjection.GlobeRadius;
+    view.transform.position = new(1f, 1700f, 1f);
+    void Show(float opacity, bool visible)
+    {
+        Graphics.Calls.Clear();
+        GeometryUtility.InView = visible;
+        globe.Draw(view, 7, center, radius, Vector3.up, true, opacity);
+        Check(Graphics.Calls.Count == (visible ? opacity == 1f ? 2 : 1 : 0), "Wrong number of lunar passes");
+    }
+    Show(.5f, false);
+    Check(GeometryUtility.LastBounds == new Bounds(center, Vector3.one * (2f * radius)), "Wrong globe culling bounds");
+    Show(.5f, true);
+    var facing = Graphics.Calls.Single();
+    Show(.7f, true);
+    Check(Graphics.Calls[0].Indices == facing.Indices && Graphics.Calls[0].Opacity == .7f,
+        "A stationary view rebuilt the visible lunar hemisphere or froze the fade");
+    view.transform.position = center + new Vector3(0, 0, 5 * radius);
+    Show(.5f, false);
+    Show(.5f, true);
+    Check(!Graphics.Calls[0].Indices.SequenceEqual(facing.Indices) && Graphics.Calls[0].Colors != facing.Colors,
+        "Stale visible faces or lighting when looking back at the Moon");
+    Show(1f, true);
+    int fullSphere = Graphics.Calls[0].Indices.Length;
+    Check(fullSphere > facing.Indices.Length, "Missing depth surface after reaching orbit");
+    Show(.5f, true);
+    Check(Graphics.Calls[0].Indices.Length < fullSphere, "Reentry reused the opaque sphere");
+}
+ComputeSkyChecks.Run(Check);
 Console.WriteLine($"PASS {passed} sky and cloud checks.");

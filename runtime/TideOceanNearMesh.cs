@@ -27,6 +27,7 @@ internal sealed partial class TideOceanNearMesh
     private readonly SurfaceAxis rows = new();
     private readonly TideOceanPattern.AxisSample[] rippleX = new TideOceanPattern.AxisSample[VerticesAcross];
     private readonly TideOceanPattern.AxisSample[] rippleZ = new TideOceanPattern.AxisSample[VerticesAcross];
+    private readonly float[] distanceXSquared = new float[VerticesAcross];
     private readonly Vector3[] vertices = new Vector3[VertexCount];
     private readonly Vector2[] uvs = new Vector2[VertexCount];
     private readonly Color[] surfaceColors = new Color[VertexCount];
@@ -37,6 +38,7 @@ internal sealed partial class TideOceanNearMesh
     private readonly int[] foamIndexByVertex = new int[VertexCount];
     private readonly TideSurfProfile[] surf = new TideSurfProfile[VertexCount];
     private readonly float[] depths = new float[VertexCount];
+    private readonly float[] clarity = new float[VertexCount];
     private readonly float[] shoreDistances = new float[VertexCount];
     internal TideOceanBreakers Breakers { get; } = new();
     private readonly List<int> triangles = new(QuadsAcross * QuadsAcross * 12);
@@ -45,6 +47,7 @@ internal sealed partial class TideOceanNearMesh
     private readonly bool[] omitted = new bool[QuadsAcross * QuadsAcross];
     private readonly bool[] swells = new bool[VertexCount];
     private readonly bool[] flat = new bool[VertexCount];
+    private readonly bool[] moving = new bool[VertexCount];
     private readonly bool[] capped = new bool[VertexCount];
     private readonly bool[] roomEdges = new bool[VertexCount];
     private int foamVertexCount;
@@ -55,6 +58,8 @@ internal sealed partial class TideOceanNearMesh
     private int lastCoastRevision = -1;
     private Vector2 lastUvOffset;
     private float lastUpdate;
+    private Vector3 lastObserver;
+    private bool still;
     private int surfaceVersion;
     private bool initialized;
 
@@ -261,24 +266,32 @@ internal sealed partial class TideOceanNearMesh
 
         if (topologyChanged)
             BuildSurfaceTriangles(mesh);
+        still = true;
         for (int i = 0; i < vertices.Length; i++)
         {
             var vertex = vertices[i];
+            moving[i] = swells[i] && !flat[i];
+            if (moving[i]) still = false;
+            else vertices[i].y = 0f;
+            clarity[i] = TideOceanPattern.Clarity(depths[i]);
             float towardOuterEdge = Mathf.Max(Mathf.Abs(vertex.x), Mathf.Abs(vertex.z));
-            float coverage = swells[i] && !flat[i] && !capped[i]
+            float coverage = moving[i] && !capped[i]
                 ? 1f - TideOceanPattern.Smooth(HalfWidth - 9f, HalfWidth, towardOuterEdge)
                 : 0f;
             surfaceColors[i] = TideOceanPattern.TintAtDepth(depths[i], coverage);
         }
         if (breakerMesh != null)
+        {
             Breakers.Cache(lastAnchor, vertices, surf, depths, shoreDistances, swells, flat, roomEdges, omitted,
                 VerticesAcross, columns, rows, HalfWidth);
+            still &= !Breakers.HasCandidates;
+        }
 
         foamTriangles.Clear();
         foamVertexCount = 0;
+        Array.Fill(foamIndexByVertex, -1);
         if (foamMesh == null)
             return;
-        Array.Fill(foamIndexByVertex, -1);
         for (int z = 0; z < QuadsAcross; z++)
         {
             for (int x = 0; x < QuadsAcross; x++)
@@ -337,6 +350,7 @@ internal sealed partial class TideOceanNearMesh
             index = foamVertexCount++;
             foamIndexByVertex[oceanVertex] = index;
             Vector3 point = vertices[oceanVertex];
+            foamVertices[index] = point;
             foamUvs[index].y = (lastAnchor.x + point.x) * 0.022f + (lastAnchor.y + point.z) * 0.027f;
         }
         return index;
@@ -353,7 +367,47 @@ internal sealed partial class TideOceanNearMesh
         if (shorelineChanged)
             CacheShore(mesh, foamMesh, breakerMesh, coast);
         lastUpdate = now;
+        // Disconnected pools have fixed positions and no foam. Only an eye
+        // movement can change their opacity until the next terrain or room edit.
+        if (still && !shorelineChanged && observer.Equals(lastObserver))
+            return false;
+        lastObserver = observer;
         surfaceVersion++;
+        // Restore the opaque shore tints in bulk. Only nearby transparency,
+        // reflected light and plankton need individual color writes.
+        Array.Copy(surfaceColors, displayColors, VertexCount);
+        for (int x = 0; x < VerticesAcross; x++)
+        {
+            float dx = columns[x] - observer.x;
+            distanceXSquared[x] = dx * dx;
+        }
+        if (still)
+        {
+            BreakersVisible = false;
+            if (shorelineChanged)
+            {
+                mesh.SetVertices(vertices, 0, vertices.Length, MeshUpdateFlags.DontRecalculateBounds);
+                if (foamMesh != null)
+                    foamMesh.SetTriangles(foamTriangles, 0, calculateBounds: false);
+            }
+            // Still pools only change within transmission range of the eye.
+            int first = 0, end = VerticesAcross;
+            while (first < end && distanceXSquared[first] >= TideOceanPattern.OpaqueRangeSquared) first++;
+            while (end > first && distanceXSquared[end - 1] >= TideOceanPattern.OpaqueRangeSquared) end--;
+            for (int z = 0; z < VerticesAcross; z++)
+            {
+                float dz = rows[z] - observer.z;
+                float dzSquared = dz * dz;
+                if (dzSquared + observer.y * observer.y >= TideOceanPattern.OpaqueRangeSquared) continue;
+                for (int x = first; x < end; x++)
+                {
+                    int i = z * VerticesAcross + x;
+                    displayColors[i].a = TideOceanPattern.OpacityAtClarity(clarity[i], distanceXSquared[x] + dzSquared, observer.y);
+                }
+            }
+            mesh.SetColors(displayColors);
+            return false;
+        }
         float verticalFade = 1f - TideOceanPattern.Smooth(26f, MaximumViewerElevation, Mathf.Abs(observer.y));
         float surfTime = Mathf.Repeat(now / TideSurfProfile.Period, 1f);
         float daylight = reflection.Daylight;
@@ -370,60 +424,65 @@ internal sealed partial class TideOceanNearMesh
             rippleX[i] = new(columns[i] / TideOceanMask.PatternSize + phase.x, 1);
             rippleZ[i] = new(rows[i] / TideOceanMask.PatternSize + phase.y, TideOceanPattern.Resolution);
         }
-        for (int i = 0; i < vertices.Length; i++)
+        for (int z = 0; z < VerticesAcross; z++)
         {
-            Vector3 point = vertices[i];
-            float dx = point.x - observer.x;
-            float dz = point.z - observer.z;
-            float radiusSquared = dx * dx + dz * dz;
-            Color tint = surfaceColors[i];
-            float elevation = 0f;
-            float foamAlpha = 0f;
-            int foamIndex = drawFoam ? foamIndexByVertex[i] : -1;
-            if (!flat[i] && swells[i] && radiusSquared < FadeRadiusSquared)
+            float dz = rows[z] - observer.z;
+            float dzSquared = dz * dz;
+            for (int x = 0; x < VerticesAcross; x++)
             {
-                float fade = (1f - TideOceanPattern.Smooth(FullRadiusSquared, FadeRadiusSquared, radiusSquared)) * verticalFade;
-                ref readonly TideSurfProfile shore = ref surf[i];
-                float offshore = shore.ShoreBlend < 1f ? pattern.HeightAt(rippleX[i % VerticesAcross], rippleZ[i / VerticesAcross]) : 0f;
-                elevation = TideSwimSurf.BlendHeight(shore, offshore, fade * strength, surfTime);
-                // Clamp only motion toward a room. Foam uses the same elevation.
-                if (roomEdges[i])
-                    elevation = capped[i] ? Mathf.Min(0f, elevation) : Mathf.Max(0f, elevation);
-                if (!capped[i] && foamIndex >= 0)
+                int i = z * VerticesAcross + x;
+                float radiusSquared = distanceXSquared[x] + dzSquared;
+                float elevation = 0f;
+                float foamAlpha = 0f;
+                int foamIndex = foamIndexByVertex[i];
+                if (radiusSquared < FadeRadiusSquared && moving[i])
                 {
-                    float overlay = breakerMesh != null ? Mathf.Lerp(0.78f, 0.29f, shore.Breaking) : 1f;
-                    foamAlpha = shore.Foam * fade * overlay * (0.42f + 0.58f * strength);
-                }
-                if (bloom && !capped[i] && radiusSquared < 45f * 45f)
-                {
-                    float glow = TideLunar.Bloom(lastAnchor.x + point.x, lastAnchor.y + point.z, ocean.Value.WorldSeconds);
-                    glow *= plankton * fade * TideOceanPattern.Smooth(0.15f, 1.2f, depths[i]) *
-                        (1f - TideOceanPattern.Smooth(24f * 24f, 45f * 45f, radiusSquared));
-                    tint += new Color(0.018f, 0.53f, 0.43f, 0f) * glow;
-                }
-                if (reflect && radiusSquared < ReflectionEnd * ReflectionEnd && !capped[i])
-                {
-                    // Favor the low sightlines toward the sun, with a moving glint on the higher ripples.
-                    float along = dx * reflection.Bearing.x + dz * reflection.Bearing.y;
-                    float distanceSquared = radiusSquared + observer.y * observer.y + 4f;
-                    if (along > 0f && along * along > ReflectionEdge * distanceSquared)
+                    float fade = radiusSquared <= FullRadiusSquared ? verticalFade :
+                        (1f - TideOceanPattern.Smooth(FullRadiusSquared, FadeRadiusSquared, radiusSquared)) * verticalFade;
+                    ref readonly TideSurfProfile shore = ref surf[i];
+                    float offshore = shore.ShoreBlend < 1f ? pattern.HeightAt(rippleX[x], rippleZ[z]) : 0f;
+                    elevation = shore.ShoreBlend > 0f ? TideSwimSurf.BlendHeight(shore, offshore, fade * strength, surfTime)
+                        : offshore * (fade * strength);
+                    // Clamp only motion toward a room. Foam uses the same elevation.
+                    if (roomEdges[i])
+                        elevation = capped[i] ? Mathf.Min(0f, elevation) : Mathf.Max(0f, elevation);
+                    if (!capped[i] && foamIndex >= 0)
                     {
-                        float alignment = along * along / distanceSquared;
-                        float glint = Mathf.Clamp(0.70f + 3f * elevation, 0.35f, 1f);
-                        float height = observer.y - elevation;
-                        float path = ReflectionFade(radiusSquared + height * height);
-                        tint += gain * (path * glint * TideOceanPattern.Smooth(ReflectionEdge, 1f, alignment));
+                        float overlay = breakerMesh != null ? Mathf.Lerp(0.78f, 0.29f, shore.Breaking) : 1f;
+                        foamAlpha = shore.Foam * fade * overlay * (0.42f + 0.58f * strength);
+                    }
+                    if (bloom && !capped[i] && radiusSquared < 45f * 45f)
+                    {
+                        float glow = TideLunar.Bloom(lastAnchor.x + columns[x], lastAnchor.y + rows[z], ocean.Value.WorldSeconds);
+                        glow *= plankton * fade * TideOceanPattern.Smooth(0.15f, 1.2f, depths[i]) *
+                            (1f - TideOceanPattern.Smooth(24f * 24f, 45f * 45f, radiusSquared));
+                        displayColors[i] += new Color(0.018f, 0.53f, 0.43f, 0f) * glow;
+                    }
+                    if (reflect && radiusSquared < ReflectionEnd * ReflectionEnd && !capped[i])
+                    {
+                        // Favor the low sightlines toward the sun, with a moving glint on the higher ripples.
+                        float dx = columns[x] - observer.x;
+                        float along = dx * reflection.Bearing.x + dz * reflection.Bearing.y;
+                        float distanceSquared = radiusSquared + observer.y * observer.y + 4f;
+                        if (along > 0f && along * along > ReflectionEdge * distanceSquared)
+                        {
+                            float alignment = along * along / distanceSquared;
+                            float glint = Mathf.Clamp(0.70f + 3f * elevation, 0.35f, 1f);
+                            float height = observer.y - elevation;
+                            float path = ReflectionFade(radiusSquared + height * height);
+                            displayColors[i] += gain * (path * glint * TideOceanPattern.Smooth(ReflectionEdge, 1f, alignment));
+                        }
                     }
                 }
-            }
-            vertices[i].y = elevation;
-            tint.a = TideOceanPattern.SurfaceOpacity(depths[i], radiusSquared, observer.y - elevation);
-            displayColors[i] = tint;
-            if (foamIndex >= 0)
-            {
-                foamVertices[foamIndex] = new Vector3(point.x, elevation + FoamClearance, point.z);
-                foamUvs[foamIndex].x = surf[i].Phase + surfTime;
-                foamColors[foamIndex] = new Color32(foamLight, foamLight, foamLight, (byte)Mathf.RoundToInt(255f * foamAlpha));
+                vertices[i].y = elevation;
+                if (radiusSquared < TideOceanPattern.OpaqueRangeSquared)
+                    displayColors[i].a = TideOceanPattern.OpacityAtClarity(clarity[i], radiusSquared, observer.y - elevation);
+                if (foamIndex >= 0)
+                {
+                    foamVertices[foamIndex].y = elevation + FoamClearance;
+                    foamUvs[foamIndex].x = surf[i].Phase + surfTime;
+                    foamColors[foamIndex] = new Color32(foamLight, foamLight, foamLight, (byte)Mathf.RoundToInt(255f * foamAlpha));
+                }
             }
         }
         mesh.SetVertices(vertices, 0, vertices.Length, MeshUpdateFlags.DontRecalculateBounds);

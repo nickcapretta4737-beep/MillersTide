@@ -8,7 +8,7 @@ using UnityEngine;
 using static Assets.Scripts.Atmospherics.Chemistry.GasType;
 using static Assets.Scripts.Atmospherics.LiquidFlowDirection;
 
-internal static class FloodFlowChecks
+internal static partial class FloodFlowChecks
 {
     private const double FloodLitres = 7800d;
     private const double Kelvin = 280d;
@@ -63,8 +63,12 @@ internal static class FloodFlowChecks
 
         // Room membership and wave state do not change when this door opens.
         door.IsOpen = true;
+        GridController.World.VoxelProbes = 0;
         Basin.Mix();
         double first = Litres(b);
+        check(GridController.World.VoxelProbes == 1 && a.CacheUpdates == 1 && b.CacheUpdates == 1 &&
+            Near(a.CachedLitres, Litres(a)) && Near(b.CachedLitres, first),
+            "doorway substeps probe one face and publish each cell's final liquid volume once");
         check(first > .499d * FloodLitres && first <= .5d * FloodLitres,
             "a full cell nearly equalizes through an open door on the first half-second tick without overshoot");
         check(a.LiquidFlow.HasFlag(RightFlowOut) && b.LiquidFlow.HasFlag(LeftFlowIn),
@@ -81,7 +85,8 @@ internal static class FloodFlowChecks
 
         door.IsOpen = false;
         Basin.Mix();
-        check(Near(Litres(b), first) && a.LiquidFlow == None && b.LiquidFlow == None && Currents() is { Length: 0 },
+        check(Near(Litres(b), first) && a.CacheUpdates == 1 && b.CacheUpdates == 1 &&
+            a.LiquidFlow == None && b.LiquidFlow == None && Currents() is { Length: 0 },
             "reclosing the door stops discharge and leaves no stale flow flags");
         door.IsOpen = true;
         Basin.Mix();
@@ -237,6 +242,7 @@ internal static class FloodFlowChecks
 
     internal static void Run(Action<bool, string> check)
     {
+        SoilChecks(check);
         Doorway(check);
         CurrentPaths(check);
         SplitFlow(check);

@@ -26,6 +26,8 @@ internal sealed class TideUnderwaterView : MonoBehaviour
 
     internal Camera ViewCamera { get; private set; }
     internal float Immersion { get; private set; }
+    internal float WaterDepth { get; private set; }
+    internal float ClearWater => Immersion * (1f - turbidity);
 
     internal static Color WaterColor(float daylight, float sunlight, float churn)
     {
@@ -36,6 +38,7 @@ internal sealed class TideUnderwaterView : MonoBehaviour
     internal void UpdateView(Camera camera, float depth, float sunElevation, float waveDepth = 0f)
     {
         ViewCamera = camera;
+        WaterDepth = depth;
         // Ignore centimeter-scale ripples and ease even a fast jetpack exit.
         // Multiple renders at the same timestamp must not advance the blend.
         float now = Time.unscaledTime;
@@ -132,6 +135,7 @@ internal sealed class TideUnderwaterView : MonoBehaviour
             stock.enabled = CameraController.IsUnderWater;
         stock = null;
         Immersion = 0f;
+        WaterDepth = 0f;
         turbidity = 0f;
         lastSample = -1f;
     }

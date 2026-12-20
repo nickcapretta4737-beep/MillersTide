@@ -2,7 +2,11 @@
 
 I don't ask for donations, and I don't want them. If you enjoy Miller's Tide, please give it a thumbs-up on Steam. It means a lot to me and helps other players find the mod.
 
-[Play on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3853645585) · [Report a bug on Steam](https://steamcommunity.com/sharedfiles/filedetails/discussions/3853645585/) · [Build from source](#build)
+[Play on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3853645585) · [Download Compute Shaders 0.2.0 (ZIP)](https://github.com/nickcapretta4737-beep/MillersTide/releases/download/compute-shaders-v0.2.0/ComputeShaders-0.2.0-Workshop.zip) · [Report a bug on Steam](https://steamcommunity.com/sharedfiles/filedetails/discussions/3853645585/) · [Build from source](#build)
+
+**Compute Shaders is optional.** The [client add-on](client-compute/) adds reflections and glowing wakes, underwater sunlight, moving cloud shadows and more detail in orbit. The full effects work with Miller's Tide 0.3.22 or Spherical Worlds 0.3.2 and later. Both maps work without it. Leave it off dedicated servers.
+
+For [setup and graphics options](client-compute/#installation), start with **Balanced**. Press **F8** to compare the same scene with standard graphics and **F9** to see FPS and active effects.
 
 To report a bug, choose **Start a New Discussion** on Steam or leave a Workshop comment. Include the mod version, whether you were playing solo or on a server, and what you did just before it happened.
 
@@ -312,15 +316,19 @@ Install a **Passive Liquid Inlet** at the lowest point and connect it to liquid 
 
 As water escapes through an opening or a working inlet, the current draws you and loose items toward it. The pull is strongest near a fast outflow and weakens over six connected wet cells. Closed doors, walls and dry cells break the current. You can still swim up against a downward pull.
 
-Warm, dry air can evaporate shallow puddles of clean or polluted water. The limit is 25 L or 0.5% of the atmosphere cell's capacity, whichever is smaller, measured in world litres. The water becomes steam and cools the room. In a sealed room the air can become saturated, and cooling humid air can make water condense again. Remove steam from the air to keep the floor dry, or use a **Liquid Vacuum** in inward mode for immediate cleanup. Flooded rooms still need draining.
+**Soil absorbs water.** Exposed terrain soaks up clean and polluted water without producing steam, even in a sealed room. To collect water indoors or outdoors, use a solid floor, welded frames or closed hatches. Water can pass through grates and unfinished frames. Waterfalls soak in where they meet bare ground. The ocean, the moving wave, pipes, tanks and other liquids keep their normal behavior.
+
+On built floors, warm, dry air can evaporate shallow puddles of clean or polluted water. The limit is 25 L or 0.5% of the atmosphere cell's capacity, whichever is smaller, measured in world litres. The water becomes steam and cools the room. In a sealed room the air can become saturated, and cooling humid air can make water condense again. Remove steam from the air to keep the floor dry, or use a **Liquid Vacuum** in inward mode for immediate cleanup. Flooded rooms with solid floors still need draining.
 
 Passive Liquid Inlets stop collecting as pipe pressure approaches 20 kPa above the surrounding air pressure. They also stop at half the pipe pressure rating in high-pressure rooms. They leave at least 1% of the network empty and reserve at least 0.11 L for gas. If flow stops early, check for trapped gas or a full tank. Pumps, heating and freezing can still damage the line.
 
 ### Pop-up Overflow
 
-On Miller's Tide, hold the regular **Kit (Liquid Pipe)** and scroll to **Pop-up Overflow**. Rotate the elbow to meet a horizontal pipe and leave the green cap in open space. It costs one pipe and needs no power or wiring. Use a wrench to recover the pipe.
+On Miller's Tide, hold the regular **Kit (Liquid Pipe)** and scroll to **Pop-up Overflow**. Aim at the empty cell beside an open liquid pipe. The elbow snaps to the pipe, including vertical runs. Use smart placement (C by default) and the wheel to cycle matching orientations, or use the normal turn, tilt and roll controls. Keep the green cap clear. It costs one pipe and needs no power or wiring. Use a wrench to recover the pipe.
 
-The cap opens outward only. It spills liquid when the whole network has 0.11 L of space left, or 19.89 L of liquid in a 20 L line. The spill carries the original mix and heat. The fitting then checks the gas pressure. If it still exceeds the pressure outside by about 4.80 MPa, the cap vents gas in a pale puff. The usual creak starts near 4.86 MPa.
+The one-way cap spills excess liquid at **95% capacity**. A 20 L line opens at 19 L and settles at 18.9 L. The spill carries the original mix and heat.
+
+The cap also vents gas above **1 MPa (1,000 kPa) of absolute pipe gas pressure**, even on an empty line. If both limits are exceeded, it spills liquid first and then checks whether gas still needs to escape. It checks again after pumps run, before the game checks for pressure damage. Point the outlet into open space. A pressurized room can equalize with the line above 1 MPa and stop the flow. Flooding can block relief, and freezing can still break pipes.
 
 Leave space for the discharge and route hazardous fluids away from living areas. A blocked outlet, a full receiving cell or a sudden pressure spike can still leave the pipe under stress.
 
@@ -356,11 +364,19 @@ This build uses the recipe list, costs and IC selections from Stationeers’ Low
 
 Miller’s Low Orbit spans **4,096 × 4,096 m** from Y 1,500 to 2,500 m, matching stock Mars. The Moon extends the flight ceiling to Y 3,800 m. The stock payload search stays in Low Orbit and skips the station and custom terrain.
 
-For a new orbital landing site, fit an **Orbital Launch Mount Payload** in a **Payload Bay Large**, fly to Low Orbit and deploy it. Select the new mount on the rocket map to land. Keep enough fuel to return to your surface Launch Mount.
+**Survival flights.** Crewed rockets need a working Orbital Launch Mount at every space stop, including Mann and Endurance. To open a route, fit an **Orbital Launch Mount Payload** in a **Payload Bay Large** on an uncrewed rocket. Fly it to the main chart destination, wait for it to stop, then use **Deploy**. Send the crew to the new named mount. A mount at one location cannot unlock another. Use the ordinary Low Orbit deployment for a new local site. Keep enough fuel for your return.
+
+**Creative flights.** With a route home, you can select chart stops directly. Chart travel is three times faster in Creative. Liftoff and touchdown keep their normal timing. The first Moon landing finishes the starter mount automatically in Creative.
+
+**Moon landing.** Both modes can use **Moon • First landing**. In Survival, follow the cyan outline to the amber fitting 2 m from the engine. Weld it with one steel sheet before you take off.
 
 **Endurance** has an open berth at X 1, Y 2001, Z 1. Reach its walkway by EVA or shuttle, or build your own orbital mount. On old saves, the original mount is removed once clear of cargo, rockets and active routes. Move any parked rocket to a different mount before relying on a return flight. Player-built and renamed mounts remain.
 
-For an expedition, Miller's Tide Orbit leads to **Endurance Rendezvous**. This is a separate waypoint where the crew stay aboard for the following two branches.
+**Exterior camera.** From a crew chair, hold your third-person control (Left Shift by default) and scroll down. Once outside, use the wheel to move between 10 and 30 m in 2 m steps. Hold the control and scroll up once more at 10 m to go back inside. Enable mouse-wheel zoom and close the seat display first. The camera follows your approach until you move it yourself. During chart travel, the cabin stays on the game's flight grid while the planetary view and passing debris follow your progress. A brief fade covers the transfer to the destination.
+
+**Spacewalks.** Select a stop as the final destination and wait for the rocket to come to rest. Seal your suit and check your oxygen, jetpack and propellant. Close the screen and press **K**. The exterior prompt shows your distance back to the crew module. Get within **6 m** with a clear path and press **K** to take an intact, empty seat. The host holds the rocket while crew who exited in orbit are still outside, online and alive in that session. Reboard before disconnecting or restarting the server. At a landed orbital or lunar mount, K also works when the exit is clear. Use normal cabin controls on Miller's surface.
+
+Miller's Tide Orbit leads to **Endurance Rendezvous**. Visit the station from a nearby mount or continue along either branch.
 
 | Route from Endurance Rendezvous | What is there |
 | --- | --- |
@@ -370,7 +386,7 @@ For an expedition, Miller's Tide Orbit leads to **Endurance Rendezvous**. This i
 | Gargantua-side Wormhole → Saturn-side Wormhole | A shorter flight leg representing the wormhole crossing. From the Saturn side, choose the Saturn Ring Survey or Cooper Station Approach. |
 | Saturn Ring Survey and Cooper Station Approach | Survey metal fragments in the rings or salvage copper, silicon, and gold at the Cooper approach. |
 
-Use a Rocket Scanner to discover the prospecting sites and a Rocket Miner with storage to work them. Send those mining trips uncrewed. Mann's Planet, Edmunds' Planet, and Cooper Station have orbital stops. Their names describe where the ship parks on the chart.
+Use a Rocket Scanner to discover prospecting sites and send an uncrewed Rocket Miner with storage to work them. The eight distant destinations each have a separate zero-gravity area within your save. Look for the site marker, fly out to explore and salvage the installation, then follow the crew module marker home. Mann has a satellite with long solar arrays. Dismantled equipment stays gone. The asteroids and Endurance remain in Miller’s low orbit. Only Miller and its Moon have playable planet surfaces.
 
 The **Endurance Research Platform** in Miller's Low Orbit has a twelve-module ring with a smooth, clad hull around a pressurized central hub. The lower deck has an autolathe, electronics printer, hydraulic pipe bender, a wall computer, and storage. The upper deck has four bunks, a mess area, wall computers, and a view through the hub windows. Use the central shaft to move between decks. The original sealed room remains beside the berth as an auxiliary bay with gear and ore lockers.
 
@@ -422,6 +438,14 @@ The original 16 asteroids retain their coordinates and ore seams. Back up your s
 
 ## Local playtest
 
+### Checking frame rate
+
+The client records one 10-second sample after about 20 seconds of active play. To measure a particular spot, open F3, enter `tideperf`, close the console and play there for ten seconds. Find the line with `FPS over` in the local game log. You can also enter `tideperf` again to see the last result and start another run. The 99th percentile gives the frame time that 99% of frames met or beat. The 90 FPS figure reports how often frames finished within 11.11 ms. Nothing is uploaded.
+
+Compare the same view, resolution, weather and mod list. For 90 FPS, each frame has about 11.1 ms. The p95 value tells you how long 95% of frames took or less. GC counts garbage collections for the whole game. The CPU figures cover selected Miller’s Tide routines, including rendering setup. Other game work, background simulation and other mods can also affect frame times. GPU time appears only if Unity provides it.
+
+### Setup
+
 Extract the package's `MillerTide` folder into your Stationeers `mods` folder. The typical Windows location is `Documents\My Games\Stationeers\mods`. Enable Miller's Tide in StationeersLaunchPad, then select **Miller's Tide** in **New World**. The package uses BepInEx and StationeersLaunchPad. In multiplayer, enable the same release on the host and each joining player's computer. Each player's game draws the ocean, crest, and Gargantua for its own camera.
 
 Miller's Tide protects its Standard and Standard Community landers when Crashing Shuttle Start is enabled in the same profile.
@@ -431,6 +455,10 @@ A useful test base has an exposed panel and crate, comparable gear in a sealed r
 For a flight test, take a crewed rocket from a surface Launch Mount to Mann's Planet Orbit and back. Then test deploying an orbital mount, landing there, reaching Endurance by EVA, cycling the airlock, checking the planet view, and returning to the surface. With the Cargo Shuttle, test leaving and re-entering the pilot seat near the berth with the shuttle stationary. Save and reload once in orbit to check the route, dock, cabin atmosphere, and mined terrain.
 
 ## Build
+
+The [Compute Shaders build](client-compute/#building-from-source) is separate. The map build needs no shader DLL.
+
+To generate the four rocket destination textures for Mann, Edmunds, Saturn and the wormhole, run `node ./tools/DestinationSurfaces.mjs`. Add `--verify` to check existing textures without replacing them.
 
 For the playable mod, subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3853645585). This repository contains the C# source, XML definitions, IC10 examples, build tools and tests. Steam distributes the terrain, artwork, models and audio separately.
 

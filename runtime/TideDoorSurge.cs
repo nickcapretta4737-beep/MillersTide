@@ -37,7 +37,7 @@ internal sealed partial class TideLiquidSurface
             // A single mix can wet three tiles. Keep the shallow leading
             // edge in the path without retriggering ripples on standing water.
             if (height <= Tolerance || !continuous && height < .25f || surges.ContainsKey(key) ||
-                continuous && previous.TryGetValue(key, out var before) && height - before.height < .25f)
+                continuous && TryPrevious(key, pair.Value, out var before) && height - before.height < .25f)
                 continue;
             if (!RoomController.IsRoomValid(world.RoomController.GetRoom(key))) continue;
             rising.Add(key);
@@ -80,7 +80,7 @@ internal sealed partial class TideLiquidSurface
                 {
                     // A transfer between rooms requires a higher, draining
                     // neighbor. A dry or stationary room is never a source.
-                    if (!continuous || !previous.TryGetValue(outside, out var donor) ||
+                    if (!continuous || !TryPrevious(outside, out var donor) ||
                         donor.bottom + donor.height <= key.y * .1f - 1f)
                         continue;
                     bool inView = visible.TryGetValue(outside, out int other);

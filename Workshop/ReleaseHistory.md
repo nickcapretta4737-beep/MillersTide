@@ -1,4 +1,35 @@
-# Miller's Tide release history through 0.3.1
+# Miller's Tide release history through 0.3.6
+
+## 0.3.6 · Floodwater and doorways
+
+- Clean and polluted floodwater rush through open doors and down open drops. The flow eases as the water levels converge. Displaced air returns through the opening.
+- The ocean fills connected rooms from the opening inward. A wave can cover up to four new two-metre cells per half-second along an open path. Finishing a weld or closing a door cuts off that path.
+- A player directly in the incoming wave stream can get one horizontal shove of up to 5 m/s per wave. Arrival protection still applies.
+- Moving fronts, smoother changes in depth and short foamy cascades show the direction of flow. Standing water stays still.
+- The wave now checks unwelded frames first and resumes its search for other gaps where the previous sweep stopped.
+
+## 0.3.5 · Frame support and wave damage
+
+- Steel frames, stairs and stair landings resist wave damage at every build stage, including lit and unlit variants. Open faces still pass water.
+- Thin Airtight Frames panels can take damage despite their high gas pressure ratings. Reinforced shells and paired padded windows retain protection.
+- Intact full iron, steel and concrete frames support walls and cladding. Exposed cladding now takes wave damage. Multi-cell cladding checks for support along its entire footprint.
+
+## 0.3.4 · Player-built launch sites
+
+- Miller no longer spawns a beach Launch Mount or its four welded supports. Build a surface mount before flying a rocket back to the islands.
+- Existing mounts and the Moon’s first-landing site are preserved. A player-built mount at an old beach site follows normal construction rules.
+
+## 0.3.3 · Waves and steel frames
+
+- The wave now draws over Gargantua wherever the two overlap, including at the horizon.
+- Steel frames from the base game and Advanced Airtight Frames resist wave damage and optional saltwater corrosion from placement. Existing wear is unchanged.
+- Water and wave pressure can still pass through open faces. The flooding check now catches unwelded openings in shelters built without extra edge and corner blocks.
+
+## 0.3.2 · Wind power and Structure Thermodynamics
+
+- A terrain ray could hit the Moon or an asteroid and stop exposed turbines. Both overhead checks now use the same 96 m range. The power curve is unchanged.
+- Turbines use gas pressure at the blades. A failed rotor sample retries independently at the next quarter-second check. Reopening a world refreshes the turbine list.
+- Structure Thermodynamics remains optional. On Miller's Tide the host applies heat transfer, clients can inspect it with F8, and the mod prevents overlapping room scans.
 
 ## 0.3.1 · Low Orbit and Endurance
 

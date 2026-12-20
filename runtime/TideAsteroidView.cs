@@ -291,7 +291,7 @@ internal sealed class TideAsteroidView : IDisposable
 
     // The local traveller controls the switch, never the position of an
     // external shuttle camera or an auxiliary view into the terrain layer.
-    internal void UpdateMoon(Camera camera, bool onMap = false)
+    internal void UpdateMoon(Camera camera, bool onMap = false, bool distant = false)
     {
         if (!camera || !camera.isActiveAndEnabled || camera.orthographic || !IsMiller()) return;
         Camera current = CameraController.CurrentCamera;
@@ -299,7 +299,7 @@ internal sealed class TideAsteroidView : IDisposable
         int layer = TideVisuals.WorldLayer(camera.cullingMask);
         if (layer < 0) return;
 
-        if (!TideAsteroidTerrain.LunarTerrainLoaded())
+        if (distant || !TideAsteroidTerrain.LunarTerrainLoaded())
         {
             SetLunarHidden(true);
             return;

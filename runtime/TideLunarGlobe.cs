@@ -18,7 +18,8 @@ internal sealed class TideLunarGlobe : IDisposable
     private readonly int[] triangles, visible;
     private readonly Color32[] shades;
     private readonly Vector3[] points;
-    private Vector3 lastEye, lastSun;
+    private readonly Plane[] frustum = new Plane[6];
+    private Vector3 lastEye, lastSun, visibleEye;
     private bool shaded, linearColors, fading;
 
     internal TideLunarGlobe()
@@ -97,6 +98,10 @@ internal sealed class TideLunarGlobe : IDisposable
         float opacity = 1f)
     {
         if (!sphere || !camera || layer < 0 || !(radius > 0f) || !(opacity > 0f)) return;
+        // Culling at DrawMesh time would still shade every vertex and
+        // rebuild the visible hemisphere during a climb facing away.
+        GeometryUtility.CalculateFrustumPlanes(camera, frustum);
+        if (!GeometryUtility.TestPlanesAABB(frustum, new Bounds(center, Vector3.one * (2f * radius)))) return;
         Vector3 eye = (camera.transform.position - center) * (1f / radius);
         sun = sun.sqrMagnitude > 0.0001f && float.IsFinite(sun.sqrMagnitude) ? sun.normalized : Vector3.up;
         if (!shaded || linearColors != linear || (lastSun - sun).sqrMagnitude > 0.000002f ||
@@ -124,12 +129,13 @@ internal sealed class TideLunarGlobe : IDisposable
             Graphics.DrawMesh(sphere, world, opaque, layer, camera, 0, null, ShadowCastingMode.Off,
                 receiveShadows: false, probeAnchor: null, lightProbeUsage: LightProbeUsage.Off);
         }
-        else
+        else if (!fading || !eye.Equals(visibleEye))
         {
             // Sprites/Default is two-sided and doesn't write depth. During the
             // handoff only submit front faces, leaving real terrain visible.
             int count = SelectFrontFaces(eye, points, triangles, visible);
             sphere.SetTriangles(visible, 0, count, 0, calculateBounds: false);
+            visibleEye = eye;
         }
         fading = opacity < 1f;
         lit.color = new Color(1f, 1f, 1f, Mathf.Clamp01(opacity));

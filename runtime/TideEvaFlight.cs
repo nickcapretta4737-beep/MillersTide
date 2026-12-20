@@ -122,6 +122,19 @@ internal sealed class TideEvaFlight : IDisposable
         pilot.CharacterRotationY.rotation = attitude;
     }
 
+    internal static void FaceDestination(CameraController camera, float yaw, float pitch)
+    {
+        if (CameraController.CinematicMode) return;
+        camera.RotationX = -pitch;
+        camera.RotationY = yaw;
+        if (camera.ThirdController && camera.ThirdController.enabled)
+        {
+            camera.ThirdController.Horizontal = yaw;
+            camera.ThirdController.Vertical = pitch;
+        }
+        if (pilot) attitude = Quaternion.Euler(pitch, yaw, 0f);
+    }
+
     private static void BeginView(CameraController __instance)
     {
         if (__instance != CameraController.Instance) return;

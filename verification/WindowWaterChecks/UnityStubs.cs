@@ -53,9 +53,10 @@ namespace UnityEngine
         internal int[] Triangles;
         internal void MarkDynamic() { }
         internal void Clear(bool keepVertexLayout = true) { Vertices = []; Colors = []; Triangles = []; }
-        internal void SetVertices(List<Vector3> vertices) => Vertices = vertices.ToArray();
-        internal void SetColors(List<Color> colors) => Colors = colors.ToArray();
-        internal void SetTriangles(List<int> indices, int submesh, bool calculateBounds = true) => Triangles = indices.ToArray();
+        internal int VertexUploads, IndexUploads, ColorUploads;
+        internal void SetVertices(List<Vector3> vertices) { VertexUploads++; Vertices = vertices.ToArray(); }
+        internal void SetColors(List<Color> colors) { ColorUploads++; Colors = colors.ToArray(); }
+        internal void SetTriangles(List<int> indices, int submesh, bool calculateBounds = true) { IndexUploads++; Triangles = indices.ToArray(); }
     }
     internal static class Graphics
     {

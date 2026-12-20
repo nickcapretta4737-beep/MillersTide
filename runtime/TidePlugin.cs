@@ -17,7 +17,7 @@ namespace MillersTide;
 public sealed class TidePlugin : BaseUnityPlugin
 {
     public const string ModId = "local.millerstide";
-    public const string Version = "0.3.15";
+    public const string Version = "0.3.22";
     public const string WorldId = "MillerTide";
     private const double ImpactInterval = 0.25d;
     private const double MaximumImpactSlice = 0.35d;
@@ -28,7 +28,10 @@ public sealed class TidePlugin : BaseUnityPlugin
     private WaveImpact impact;
     private readonly TideSoilRefill soilRefill = new();
     private static volatile TideSoilRefill observedSoil;
+    private static volatile bool watchingCoast;
     private TideVisuals visuals;
+    private TideGpuParticles gpuParticles;
+    private bool gpuParticleFailed;
     private TideSkyClouds skyClouds;
     private TideUnderwaterView underwaterView;
     private readonly TideRoomWaveBounds waveRoomBounds = new();
@@ -54,6 +57,15 @@ public sealed class TidePlugin : BaseUnityPlugin
     private TideOreOffgas oreOffgas;
     private TideOutdoorAtmosphere outdoorAtmosphere;
     private TideMannedRoutes mannedRoutes;
+    private TideRocketBerthService rocketBerths;
+    private TideCreativeTravel creativeTravel;
+    private TideExpeditionPayload expeditionPayload;
+    private readonly TideExpeditionSites expeditionSites = new();
+    private TideFlightDust flightDust;
+    private TideLandingGhost landingGhost;
+    private Objects.Rockets.LaunchMount landingPreview;
+    private readonly TideArrivalFade arrivalFade = new();
+    private TideRocketEva rocketEva;
     private TideLunarPylons lunarPylons;
     private TideLunarCommunications lunarCommunications;
     private TideLunarDelivery lunarDelivery;
@@ -64,6 +76,8 @@ public sealed class TidePlugin : BaseUnityPlugin
     private readonly TideLunarTransit lunarTransit = new();
     private float transitRetryAt;
     private TideEvaFlight evaFlight;
+    private TideRocketCamera rocketCamera;
+    private TideExpeditionVisibility expeditionVisibility;
     private TideAsteroidTerrain asteroidTerrain;
     private TideLunarLayoutLoader lunarLayout;
     private TideAsteroidGravity asteroidGravity;
@@ -108,6 +122,8 @@ public sealed class TidePlugin : BaseUnityPlugin
     private WorldStart worldStart;
     private TideAsteroidStart asteroidStart;
     private readonly TideMenuScene menuScene = new();
+    private TidePerformance performance;
+    private bool timingUnavailable;
     private OreGeneration oreGeneration;
     private SolarTides solarTides;
     private TideCameraMotion cameraMotion;
@@ -175,6 +191,8 @@ public sealed class TidePlugin : BaseUnityPlugin
     {
         if (__2 == RoomChangeSource.VoxelRemove)
             observedSoil?.NoteRemoval(__0);
+        if (watchingCoast && __2 is (RoomChangeSource.VoxelRemove or RoomChangeSource.VoxelAdd))
+            TideOceanCoast.NoteTerrainEdit(__0);
     }
 
     private void Awake()
@@ -200,6 +218,22 @@ public sealed class TidePlugin : BaseUnityPlugin
             catch (Exception exception)
             {
                 Logger.LogWarning($"Miller's Tide could not enable zero-g flight. {exception}");
+            }
+            try
+            {
+                expeditionVisibility = new TideExpeditionVisibility();
+            }
+            catch (Exception exception)
+            {
+                Logger.LogWarning($"Miller's Tide kept standard orbital drawing distances. {exception}");
+            }
+            try
+            {
+                rocketCamera = new TideRocketCamera();
+            }
+            catch (Exception exception)
+            {
+                Logger.LogWarning($"Miller's Tide could not enable the exterior rocket camera. {exception}");
             }
             try
             {
@@ -406,6 +440,27 @@ public sealed class TidePlugin : BaseUnityPlugin
         catch (Exception exception)
         {
             Logger.LogError($"Miller's Tide could not enable crewed orbital routes. {exception}");
+        }
+
+        try { creativeTravel = new TideCreativeTravel(); }
+        catch (Exception exception)
+        {
+            Logger.LogError($"Miller's Tide could not enable faster Creative transfers. {exception}");
+        }
+        try { expeditionPayload = new TideExpeditionPayload(); }
+        catch (Exception exception)
+        {
+            Logger.LogError($"Miller's Tide could not enable remote orbital mount delivery. {exception}");
+        }
+        try { rocketBerths = new TideRocketBerthService(); }
+        catch (Exception exception)
+        {
+            Logger.LogError($"Miller's Tide could not position rockets in orbit. {exception}");
+        }
+        try { rocketEva = new TideRocketEva(); }
+        catch (Exception exception)
+        {
+            Logger.LogError($"Miller's Tide could not enable rocket spacewalks. {exception}");
         }
 
         try
@@ -764,6 +819,20 @@ public sealed class TidePlugin : BaseUnityPlugin
             return;
         }
 
+        bool running = GameManager.GameState == GameState.Running && !WorldManager.IsGamePaused;
+        bool renderClient = !Application.isBatchMode && !GameManager.IsBatchMode;
+        if (renderClient) TideGpu.Begin();
+        if (renderClient && !timingUnavailable)
+        {
+            try { (performance ??= new TidePerformance()).Tick(running); }
+            catch (Exception error)
+            {
+                timingUnavailable = true;
+                performance?.Leave();
+                Logger.LogWarning($"Miller's Tide frame sampling unavailable. {error.Message}");
+            }
+        }
+        long stamp = TidePerformance.Stamp();
         // LaunchPad may load the optional thermal plugin after our Awake.
         thermalCompatibility ??= new TideThermalCompatibility();
         hudVisible = false;
@@ -773,7 +842,6 @@ public sealed class TidePlugin : BaseUnityPlugin
         bool clockReady = TryGetTideFrame(out TideSchedule.Frame frame);
         bool forecastReady = clockReady && (persistence?.ClientElapsedReady ?? GameManager.RunSimulation);
         TideWeatherFront.Current = forecastReady ? TideWeatherFront.At(frame.WorldSeconds, WorldManager.Seed) : default;
-        bool running = GameManager.GameState == GameState.Running && !WorldManager.IsGamePaused;
         if (running && GridController.World != null)
         {
             TideSchedule.SetOceanFrame(forecastReady ? frame : null);
@@ -799,6 +867,7 @@ public sealed class TidePlugin : BaseUnityPlugin
             else TideSpaceWeather.Clear();
             tideWind?.RefreshOutdoorAir();
         }
+        stamp = TidePerformance.Mark(TidePerformance.Part.World, stamp);
         if (running && GameManager.RunSimulation && GridController.World != null)
         {
             TideArrivalProtection.Advance();
@@ -834,14 +903,39 @@ public sealed class TidePlugin : BaseUnityPlugin
         }
         tideWaveSignal?.SetFrame(forecastReady ? frame : (TideSchedule.Frame?)null, lastImpactFrame);
         weatherFilterNetwork?.Tick();
+        if (running)
+        {
+            if (GameManager.RunSimulation && !NetworkManager.IsClient && persistence != null)
+            {
+                int knownSites = persistence.ExpeditionMask;
+                expeditionSites.Tick(knownSites);
+                if ((expeditionSites.ProvisionedMask & ~knownSites) != 0)
+                    persistence.RecordExpeditions(expeditionSites.ProvisionedMask);
+            }
+            rocketBerths?.Tick();
+            rocketEva?.Tick();
+            if (renderClient)
+            {
+                TideDestinationView.Tick();
+                if (TideDestinationView.Seated)
+                    arrivalFade.Tick(TideDestinationView.Flying, TideDestinationView.FinalLeg,
+                        TideDestinationView.Progress, TideDestinationView.Docked, Time.unscaledDeltaTime);
+                else arrivalFade.Reset();
+            }
+        }
+        else arrivalFade.Reset();
         if (running) TideWind.UpdateWind();
         playerWaveNetwork?.Drain();
         structureImpactNetwork?.Drain();
         displayedFrame = frame;
         renderClockReady = clockReady;
 
-        bool renderClient = !Application.isBatchMode && !GameManager.IsBatchMode;
+        stamp = TidePerformance.Mark(TidePerformance.Part.Host, stamp);
         Camera camera = renderClient ? LocalWorldCamera() : null;
+        if (renderClient && running && camera && camera.isActiveAndEnabled && !camera.orthographic &&
+            TideDestinationView.Flying && !WorldManager.IsGamePaused)
+            (flightDust ??= new TideFlightDust()).Tick(camera, TideDestinationView.Origin, TideDestinationView.Progress, true);
+        else if (!renderClient || !TideDestinationView.Flying) flightDust?.Hide();
         if (running)
         {
             overflowFeedback?.Tick();
@@ -896,6 +990,7 @@ public sealed class TidePlugin : BaseUnityPlugin
             swimWake?.Hide();
             cameraMotion?.Stop();
             SetSolarFlareHidden(false);
+            TidePerformance.Mark(TidePerformance.Part.Effects, stamp);
             return;
         }
 
@@ -954,6 +1049,7 @@ public sealed class TidePlugin : BaseUnityPlugin
         {
             cameraMotion?.Stop();
         }
+        TidePerformance.Mark(TidePerformance.Part.Effects, stamp);
     }
 
     private static Camera LocalWorldCamera()
@@ -1090,6 +1186,7 @@ public sealed class TidePlugin : BaseUnityPlugin
         bool hitListener = struckPlayerId > 0L && local && local.ReferenceId == struckPlayerId;
         bool hitRod = (seed & TideLightningNetwork.RodStrikeFlag) != 0;
         thunderstorm.PlayNearbyStrike(observer, point, normal, seed & int.MaxValue, struckPlayerId > 0L, hitListener, hitRod);
+        gpuParticles?.Strike(point, normal, seed);
     }
 
     private static bool InClosedCabin(Vector3 position) => GridController.World != null &&
@@ -1110,14 +1207,17 @@ public sealed class TidePlugin : BaseUnityPlugin
             !IsWorldSession())
             return;
 
-        asteroidView?.UpdateMoon(camera, lunarTransit.OnMap);
+        long stamp = TidePerformance.Stamp();
+        asteroidView?.UpdateMoon(camera, lunarTransit.OnMap, TideDestinationView.Distant);
+        if (landingPreview) (landingGhost ??= new TideLandingGhost()).Tick(camera, landingPreview);
+        else landingGhost?.Hide();
         if (Time.unscaledTime < retryVisualsAt) return;
         int renderLayer = TideVisuals.WorldLayer(camera.cullingMask);
         thunderstorm?.Render(camera, renderLayer);
         try
         {
             Vector3 cameraPosition = camera.transform.position;
-            bool nearSurface = WorldManager.HasGravityAtHeight(cameraPosition.y);
+            bool nearSurface = !TideDestinationView.Distant && WorldManager.HasGravityAtHeight(cameraPosition.y);
             if (TideSpaceWeather.Remaining > 0 && TideLunarSite.Contains(cameraPosition))
                 (lunarSky ??= new TideLunarSky()).Draw(camera, renderLayer, displayedFrame.WorldSeconds);
             if (nearSurface && NetworkManager.IsClient)
@@ -1141,6 +1241,7 @@ public sealed class TidePlugin : BaseUnityPlugin
             TideDaylightLighting.UpdateSky(nearSurface, light);
 
             visuals ??= new TideVisuals();
+            watchingCoast = true;
             visuals.ShowCalmWater = !cabinClosed || aboveWater;
             visuals.Update(camera, nearSurface, light, showWave, new Vector3(frame.Direction, 0f, 0f),
                 frame.VisualFront, TideSchedule.SeaLevel, TideSchedule.HeightForPass(frame.Pass), roomClip, mistShelter, (float)frame.PassedSeconds,
@@ -1148,6 +1249,7 @@ public sealed class TidePlugin : BaseUnityPlugin
             if (!visuals.IsAvailable)
                 throw new InvalidOperationException("A supported Unity material could not be loaded.");
 
+            stamp = TidePerformance.Mark(TidePerformance.Part.Ocean, stamp);
             bool surfaceView = nearSurface && renderLayer >= 0;
             UpdateUnderwaterView(camera, surfaceView, room, cabinClosed, light.y, out bool submerged);
             TideOceanFog.UpdateView(ref oceanFog, camera, surfaceView && !submerged && !cabinClosed,
@@ -1160,9 +1262,29 @@ public sealed class TidePlugin : BaseUnityPlugin
             if (surfaceView && !cabinClosed && !camera.orthographic && !WorldManager.IsGamePaused)
                 (swimWake ??= new TideSwimWake()).Update(camera, renderLayer, visuals, liquidMotion);
             else swimWake?.Hide();
+            stamp = TidePerformance.Mark(TidePerformance.Part.Water, stamp);
             UpdateSkyClouds(camera, renderLayer, light, submerged);
             UpdateJetpackBubbles(camera, renderLayer, nearSurface);
+            if (!gpuParticleFailed && !TideDestinationView.Distant && (TideGpu.Level(9) > 0 || TideGpu.Level(10) > 0))
+            {
+                try
+                {
+                    (gpuParticles ??= new TideGpuParticles()).Draw(camera, renderLayer, surfaceView,
+                        submerged, frame, light, visuals, cabinClosed || room != null);
+                }
+                catch (Exception e)
+                {
+                    gpuParticleFailed = true;
+                    Logger.LogWarning("Optional particles unavailable. " + e.Message);
+                }
+            }
+            else if (gpuParticles != null)
+            {
+                gpuParticles.Dispose();
+                gpuParticles = null;
+            }
             SetSolarFlareHidden(visuals.BlackHoleVisible);
+            TidePerformance.Mark(TidePerformance.Part.Sky, stamp);
             if (visuals.WaterVisible && !loggedSurfaceWater)
             {
                 loggedSurfaceWater = true;
@@ -1201,9 +1323,9 @@ public sealed class TidePlugin : BaseUnityPlugin
             skyClouds ??= new TideSkyClouds();
             Vector3 strikePoint = default;
             float flash = thunderstorm?.SkyFlashAt(camera.transform.position, out strikePoint) ?? 0f;
-            skyClouds.Draw(camera, layer, light, strikePoint, flash, TideDaylightLighting.WaterImmersion);
+            skyClouds.Draw(camera, layer, light, strikePoint, flash, TideDaylightLighting.WaterImmersion, TideDestinationView.Distant);
             if (!submerged)
-                visuals.DrawReflectedStars(camera, layer, skyClouds);
+                visuals.DrawReflectedStars(camera, layer, skyClouds, strikePoint, flash);
         }
         catch (Exception exception)
         {
@@ -1562,6 +1684,7 @@ public sealed class TidePlugin : BaseUnityPlugin
     {
         if (Time.unscaledTime < nextOrbitalStatus) return;
         nextOrbitalStatus = Time.unscaledTime + 0.25f;
+        landingPreview = null;
         if (observer.y >= 1400f && !TideAsteroidTerrain.LunarTerrainLoaded())
         {
             orbitalStatus = "Moon terrain unavailable    •    Do not land or reset terrain";
@@ -1572,7 +1695,12 @@ public sealed class TidePlugin : BaseUnityPlugin
             orbitalStatus = lunarTransit.Notice;
             return;
         }
-        string advice = firstLanding != null ? TideFirstLanding.Advice(observer) : null;
+        if (!lunarTransit.OnMap && TideDestinationView.Status(observer) is string stop)
+        {
+            orbitalStatus = stop;
+            return;
+        }
+        string advice = firstLanding != null ? TideFirstLanding.Advice(observer, out landingPreview) : null;
         orbitalStatus = advice;
         if (lunarTransit.OnMap)
         {
@@ -1595,10 +1723,11 @@ public sealed class TidePlugin : BaseUnityPlugin
 
     private void OnGUI()
     {
-        if (lunarTransit.Draw()) return;
+        if (lunarTransit.Draw() || arrivalFade.Draw()) return;
+        rocketEva?.Draw();
         if (orbitalStatus != null && Event.current.type == EventType.Repaint)
         {
-            float bannerWidth = Mathf.Min(Screen.width - 12f, 560f);
+            float bannerWidth = Mathf.Min(Screen.width - 12f, TideDestinationView.Distant ? 760f : 570f);
             float top = hudVisible ? 140f : immunitySeconds > 0 ? 88f : 18f;
             var area = new Rect((Screen.width - bannerWidth) * 0.5f, top, bannerWidth, orbitalStatus.Contains("\n") ? 48f : 29f);
             GUI.Box(area, orbitalStatus);
@@ -1770,10 +1899,28 @@ public sealed class TidePlugin : BaseUnityPlugin
 
     private void LeaveWorld()
     {
+        TideGpu.End();
+        gpuParticles?.Dispose();
+        gpuParticles = null;
+        gpuParticleFailed = false;
+        watchingCoast = false;
+        performance?.Leave();
+        performance = null;
         TideSchedule.SetOceanFrame(null);
         TideWeatherFront.Current = default;
         weatherStatus = null;
         TideEvaFlight.Release();
+        TideRocketCamera.ResetSession();
+        TideDestinationView.Reset();
+        landingGhost?.Dispose();
+        landingGhost = null;
+        landingPreview = null;
+        arrivalFade.Reset();
+        flightDust?.Dispose();
+        flightDust = null;
+        expeditionSites.ResetSession();
+        rocketEva?.ResetSession();
+        rocketBerths?.ResetSession();
         TideSoilClient.Reset();
         soilRefill.Reset();
         hudVisible = false;
@@ -1879,6 +2026,8 @@ public sealed class TidePlugin : BaseUnityPlugin
         lunarDefense?.Dispose();
         lunarDeposits?.Dispose();
         firstLanding?.Dispose();
+        rocketEva?.Dispose();
+        rocketBerths?.Dispose();
         lightningRodPower?.Dispose();
         tidalTurbineBuildable?.Dispose();
         turbineFeedback?.Dispose();
@@ -1918,6 +2067,8 @@ public sealed class TidePlugin : BaseUnityPlugin
         oreOffgas?.Dispose();
         outdoorAtmosphere?.Dispose();
         mannedRoutes?.Dispose();
+        creativeTravel?.Dispose();
+        expeditionPayload?.Dispose();
         lunarPylons?.Dispose();
         lunarCommunications?.Dispose();
         lunarDelivery?.Dispose();
@@ -1926,6 +2077,8 @@ public sealed class TidePlugin : BaseUnityPlugin
         shuttleEva?.Dispose();
         lunarFlight?.Dispose();
         evaFlight?.Dispose();
+        rocketCamera?.Dispose();
+        expeditionVisibility?.Dispose();
         asteroidDeepMining?.Dispose();
         asteroidOres?.Dispose();
         asteroidGravity?.Dispose();

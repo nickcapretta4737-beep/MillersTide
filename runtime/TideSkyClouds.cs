@@ -7,8 +7,14 @@ using Object = UnityEngine.Object;
 
 namespace MillersTide;
 
-internal sealed class TideSkyClouds : IDisposable
+internal sealed partial class TideSkyClouds : IDisposable
 {
+    partial void DrawComputeSky(Camera camera, int layer, Vector3 sun, Vector3 strikePoint, float flash,
+        float immersion, float space, float flightFade, float night,
+        ref bool atmosphere, ref bool banks, ref bool cookie);
+    partial void RestoreComputeLight();
+    partial void DisposeComputeSky();
+
     private const string CloudAsset = "GameData/Worlds/MillerTide/Textures/SkyClouds.png";
     private const string CirrusAsset = "GameData/Worlds/MillerTide/Textures/SkyCirrus.png";
     private const int Segments = 36;
@@ -16,11 +22,16 @@ internal sealed class TideSkyClouds : IDisposable
     private const float LowerTile = 2800f;
     private const float UpperTile = 4100f;
     private const float UvUploadThreshold = 0.00030f;
+    private const float TwilightTop = 0.70f;
+    private const float HazeTop = 0.42f;
     private static readonly float[] Rings = { 0.032f, 0.076f, 0.14f, 0.23f, 0.36f, 0.53f, 0.72f, 0.89f, 1f };
     private static readonly Vector3[] Surface = CreateSurface();
     private static readonly Vector3[] SkyRays = CreateSkyRays();
     private static readonly int[] Triangles = CreateTriangles();
+    private static readonly int TwilightStart = HorizonStart(TwilightTop);
+    private static readonly int HazeStart = HorizonStart(HazeTop);
     private static readonly float[] EdgeFade = CreateEdgeFade();
+    private static readonly float[] BearingLength = CreateBearingLengths();
     private static readonly Color CloudFlash = new(0.89f, 0.94f, 1f);
 
     private readonly Vector2[] upperUv = new Vector2[Surface.Length];
@@ -47,6 +58,7 @@ internal sealed class TideSkyClouds : IDisposable
     private DeckUpload lowerUpload;
     private DeckUpload upperUpload;
     private Vector3? horizonView;
+    private int horizonStart;
     private float lastNightGlow = -1f;
     private bool horizonLinear;
     private float stormCover;
@@ -131,7 +143,7 @@ internal sealed class TideSkyClouds : IDisposable
     internal static bool CanRender(Camera camera, int layer) => camera && layer >= 0 && !camera.orthographic &&
         float.IsFinite(camera.transform.position.y) && camera.farClipPlane > 0f;
 
-    internal void Draw(Camera camera, int layer, Vector3 solarDirection, Vector3 strikePoint, float flash, float immersion)
+    internal void Draw(Camera camera, int layer, Vector3 solarDirection, Vector3 strikePoint, float flash, float immersion, bool inFlight = false)
     {
         RestoreLighting();
         SurfaceStarlight = 0f;
@@ -141,7 +153,7 @@ internal sealed class TideSkyClouds : IDisposable
         Vector3 eye = camera.transform.position;
         // Finish covering the native skybox before the game swaps it for the orbital one.
         // The same altitude gives the same view on ascent, reentry and a direct load.
-        float space = Smooth(PlanetaryAtmosphereSimulation.SpaceHeight - 280f,
+        float space = inFlight ? 1f : Smooth(PlanetaryAtmosphereSimulation.SpaceHeight - 280f,
             PlanetaryAtmosphereSimulation.SpaceHeight - 40f, eye.y);
         float flightFade = 1f - space;
         if (flightFade > 0f)
@@ -156,7 +168,7 @@ internal sealed class TideSkyClouds : IDisposable
             try
             {
                 nightSky ??= new TideNightSky();
-                nightSky.Draw(camera, layer, solarDirection, Mathf.Max(stars, 0.0001f), space, linear);
+                nightSky.Draw(camera, layer, solarDirection, Mathf.Max(stars, 0.0001f), space, linear, inFlight);
                 SurfaceStarlight = night * flightFade;
             }
             catch (Exception exception)
@@ -167,6 +179,10 @@ internal sealed class TideSkyClouds : IDisposable
                 Debug.LogWarning($"Miller's Tide could not draw the night sky. {exception.Message}");
             }
         }
+        bool gpuAtmosphere = false, gpuBanks = false, gpuCookie = false;
+        if (space < 1f)
+            DrawComputeSky(camera, layer, solarDirection, strikePoint, flash, immersion, space, flightFade,
+                night, ref gpuAtmosphere, ref gpuBanks, ref gpuCookie);
         if (flightFade <= 0f)
             return;
 
@@ -175,11 +191,11 @@ internal sealed class TideSkyClouds : IDisposable
         Vector2 sunward = new Vector2(solarDirection.x, solarDirection.z).normalized;
         float twilight = sunward.sqrMagnitude > 0.5f
             ? cycle.Twilight * Mathf.Lerp(1f, 0.30f, stormCover) * (1f - galeBlend) : 0f;
-        Color flashTint = linear ? CloudFlash.linear : CloudFlash;
-        Color sunlight = linear ? cycle.Horizon.linear : cycle.Horizon;
+        Color flashTint = flash > 0f && linear ? CloudFlash.linear : CloudFlash;
+        Color sunlight = twilight > 0f && linear ? cycle.Horizon.linear : cycle.Horizon;
         sunlight.a = twilight;
         float nightHaze = nightUnavailable ? 0f : night * (linear ? 0.09f : 0.21f);
-        if ((twilight + nightHaze) * flightFade > 0.003f)
+        if (!gpuAtmosphere && (twilight + nightHaze) * flightFade > 0.003f)
             DrawHorizon(camera, layer, sunward, sunlight, daylight, flightFade, nightHaze, linear);
 
         // The high wisps still catch the light after the undersides of the banks are in shadow.
@@ -201,15 +217,20 @@ internal sealed class TideSkyClouds : IDisposable
         lowColor = Color.Lerp(lowColor, new Color(0.105f, 0.15f, 0.22f), galeBlend);
         sunlight.a *= Smooth(-0.15f, -0.01f, cycle.Elevation);
         float cloudHeight = Mathf.Lerp(250f, 181f, stormCover) - 45f * galeBlend;
-        var low = DrawDeck(camera, layer, eye, lower, lowerMaterial, TideSchedule.SeaLevel + cloudHeight,
+        var low = gpuBanks ? default : DrawDeck(camera, layer, eye, lower, lowerMaterial, TideSchedule.SeaLevel + cloudHeight,
             LowerTile, lowerTravel, false, linear ? lowColor.linear : lowColor, sunward, sunlight,
             flightFade * Mathf.Lerp(0.83f, 0.99f, stormCover), strikePoint, flash, flashTint,
             Mathf.Lerp(290f, 515f, galeBlend), ref lowerUpload);
+        if (gpuCookie) return;
         try { shadows?.Apply(camera, solarDirection.normalized, low, high); }
         catch (Exception error) { DisableShadows(error); }
     }
 
-    internal void RestoreLighting() => shadows?.Restore();
+    internal void RestoreLighting()
+    {
+        RestoreComputeLight();
+        shadows?.Restore();
+    }
 
     private void DisableShadows(Exception error)
     {
@@ -221,6 +242,15 @@ internal sealed class TideSkyClouds : IDisposable
     private void DrawHorizon(Camera camera, int layer, Vector2 sunward, Color sunlight, float daylight, float opacity,
         float nightHaze, bool linear)
     {
+        // The upper cap has zero alpha on every corner. Keep the last
+        // transparent ring as the boundary of the interpolated fade.
+        int start = sunlight.a > 0f ? TwilightStart : HazeStart;
+        if (horizonStart != start)
+        {
+            horizon.SetTriangles(Triangles, start, Triangles.Length - start, 0, calculateBounds: false);
+            horizonStart = start;
+        }
+
         // The projection depends only on the camera's forward vector. The draw
         // matrix still tracks position and far clip every frame.
         Vector3 view = camera.transform.forward;
@@ -265,7 +295,7 @@ internal sealed class TideSkyClouds : IDisposable
         for (int start = 0, end = 1; start < SkyRays.Length; start = end, end += Segments)
         {
             float height = SkyRays[start].y;
-            float glow = opacity * nightHaze * Smooth(0f, 0.16f, height) * (1f - Smooth(0f, 0.42f, height));
+            float glow = opacity * nightHaze * Smooth(0f, 0.16f, height) * (1f - Smooth(0f, HazeTop, height));
             if (sunlight.a == 0f)
             {
                 // Rain, immersion and ascent only vary the blue haze by
@@ -278,7 +308,7 @@ internal sealed class TideSkyClouds : IDisposable
                 continue;
             }
             float warmthFade = 1f - Smooth(0.04f, 0.48f, height);
-            float vertical = Smooth(-0.05f, 0f, height) * (1f - Smooth(0f, 0.70f, height));
+            float vertical = Smooth(-0.05f, 0f, height) * (1f - Smooth(0f, TwilightTop, height));
             for (int i = start; i < end; ++i)
             {
                 Vector3 ray = SkyRays[i];
@@ -349,29 +379,35 @@ internal sealed class TideSkyClouds : IDisposable
         float du = UvShift(upload.Offset.x, offset.x);
         float dv = UvShift(upload.Offset.y, offset.y);
         Vector3 center = new(eye.x, height, eye.z);
-        if (!upload.UvsReady || Mathf.Abs(upload.Reach - reach) >= 0.1f ||
-            Mathf.Abs(du) >= UvUploadThreshold || Mathf.Abs(dv) >= UvUploadThreshold)
+        bool resize = !upload.UvsReady || Mathf.Abs(upload.Reach - reach) >= 0.1f;
+        if (resize || Mathf.Abs(du) >= UvUploadThreshold || Mathf.Abs(dv) >= UvUploadThreshold)
         {
+            // On a continuous drift use both halves of the existing sub-texel
+            // tolerance. Lead in the direction of travel and let the draw
+            // transform absorb that lead. The texture stays at its exact UV.
+            du = resize ? 0f : Lead(du);
+            dv = resize ? 0f : Lead(dv);
+            Vector2 anchor = offset + new Vector2(du, dv);
             Vector2[] uv = upperDeck ? upperUv : lowerUv;
             float scale = reach / tile;
             for (int index = 0; index < Surface.Length; index++)
             {
                 Vector3 point = Surface[index];
-                uv[index] = offset + (upperDeck ? new Vector2(point.z, -point.x) : new Vector2(point.x, point.z)) * scale;
+                uv[index] = anchor + (upperDeck ? new Vector2(point.z, -point.x) : new Vector2(point.x, point.z)) * scale;
             }
             mesh.SetUVs(0, uv, 0, uv.Length, MeshUpdateFlags.DontRecalculateBounds);
             if (!upperDeck)
                 rimUvDirty = true;
             upload.UvsReady = true;
-            upload.Offset = offset;
+            upload.Offset = anchor;
             upload.Reach = reach;
         }
         else
         {
             // Keep scale paired with the cached UVs through tiny head bob.
             reach = upload.Reach;
-            center += upperDeck ? new Vector3(-dv * tile, 0f, du * tile) : new Vector3(du * tile, 0f, dv * tile);
         }
+        center += upperDeck ? new Vector3(-dv * tile, 0f, du * tile) : new Vector3(du * tile, 0f, dv * tile);
 
         baseColor.a = opacity;
         Color32 tintKey = baseColor;
@@ -391,7 +427,7 @@ internal sealed class TideSkyClouds : IDisposable
                 {
                     // Surface.y is minus the squared radius. Soften the bearing near the zenith
                     // to keep a single smooth gradient as the viewer turns under a cloud.
-                    float facing = (point.x * sunward.x + point.z * sunward.y) / Mathf.Sqrt(0.006f - point.y);
+                    float facing = (point.x * sunward.x + point.z * sunward.y) / BearingLength[index];
                     float amount = 0.5f + 0.5f * facing;
                     amount *= amount;
                     float warmth = upperDeck ? 0.16f + 0.84f * amount : 0.42f * amount;
@@ -448,6 +484,12 @@ internal sealed class TideSkyClouds : IDisposable
     {
         float delta = a - b;
         return delta > 0.5f ? delta - 1f : delta < -0.5f ? delta + 1f : delta;
+    }
+
+    private static float Lead(float shift)
+    {
+        if (Mathf.Abs(shift) < UvUploadThreshold || Mathf.Abs(shift) > 2f * UvUploadThreshold) return 0f;
+        return (shift < 0f ? .98f : -.98f) * UvUploadThreshold;
     }
 
     private static bool SameTint(Color32 a, Color32 b) => a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
@@ -518,6 +560,22 @@ internal sealed class TideSkyClouds : IDisposable
         return fade;
     }
 
+    private static float[] CreateBearingLengths()
+    {
+        var lengths = new float[Surface.Length];
+        for (int i = 0; i < lengths.Length; ++i) lengths[i] = Mathf.Sqrt(0.006f - Surface[i].y);
+        return lengths;
+    }
+
+    private static int HorizonStart(float height)
+    {
+        // The fan at the zenith is followed by strips in descending order.
+        int start = 0;
+        for (int i = 1; i < SkyRays.Length && SkyRays[i].y >= height; i += Segments)
+            start += Segments * (i == 1 ? 3 : 6);
+        return start;
+    }
+
     private static int[] CreateTriangles()
     {
         var indices = new int[Segments * (3 + (Rings.Length - 1) * 6)];
@@ -529,21 +587,25 @@ internal sealed class TideSkyClouds : IDisposable
             indices[next++] = 0;
             indices[next++] = second;
             indices[next++] = first;
-            for (int ring = 1; ring < Rings.Length; ring++, first += Segments, second += Segments)
-            {
-                indices[next++] = first;
-                indices[next++] = second;
-                indices[next++] = second + Segments;
-                indices[next++] = first;
-                indices[next++] = second + Segments;
-                indices[next++] = first + Segments;
-            }
+        }
+        for (int ring = 0; ring < Rings.Length - 1; ring++)
+        for (int segment = 0; segment < Segments; segment++)
+        {
+            int first = 1 + ring * Segments + segment;
+            int second = 1 + ring * Segments + (segment + 1) % Segments;
+            indices[next++] = first;
+            indices[next++] = second;
+            indices[next++] = second + Segments;
+            indices[next++] = first;
+            indices[next++] = second + Segments;
+            indices[next++] = first + Segments;
         }
         return indices;
     }
 
     public void Dispose()
     {
+        DisposeComputeSky();
         shadows?.Dispose();
         shadows = null;
         nightSky?.Dispose();

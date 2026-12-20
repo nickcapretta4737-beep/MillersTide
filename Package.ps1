@@ -166,6 +166,8 @@ try {
             'GameData/MillerTideOrbitalStation.xml', 'GameData/MillerTideWeather.xml',
             'GameData/MillerTideLightningRod.xml', 'GameData/MillerTideTidalTurbine.xml',
             'GameData/Worlds/MillerTide/Textures/OrbitalOcean.png', 'GameData/Worlds/MillerTide/Textures/Gargantua.png',
+            'GameData/Worlds/MillerTide/Textures/OrbitMann.png', 'GameData/Worlds/MillerTide/Textures/OrbitEdmunds.png',
+            'GameData/Worlds/MillerTide/Textures/OrbitSaturn.png', 'GameData/Worlds/MillerTide/Textures/OrbitWormhole.png',
             'GameData/Worlds/MillerTide/Textures/SkyClouds.png', 'GameData/Worlds/MillerTide/Textures/SkyCirrus.png',
             'GameData/Worlds/MillerTide/Textures/MidnightSky.png', 'GameData/Worlds/MillerTide/Textures/TideMoon.png',
             'GameData/Worlds/MillerTide/Textures/TidalNight.png',

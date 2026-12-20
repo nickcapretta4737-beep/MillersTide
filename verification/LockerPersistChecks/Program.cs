@@ -52,6 +52,7 @@ RoundTrip(3, corrosion: true, openBerth: true);
 wave.LockerDropIds = Ids(maxDrops + 1, 30000);
 RoundTrip(3);
 CheckArrivalArchives();
+CheckExpeditionArchives();
 Console.WriteLine("All locker persistence checks passed.");
 
 static void Require(bool ok, string field)
@@ -93,7 +94,15 @@ byte[] RoundTrip(int schema, string fixture = null, bool corrosion = false, bool
         TideArrivalProtection.Snapshot = arrivals;
         TideFirstLanding.MoonId = schema == 3 ? 123456789012345 : 0;
         TideFirstLanding.PlanetId = schema == 3 ? 345678901234567 : 0;
+        if (schema == 3)
+        {
+            saves.RecordExpeditions(0x81);
+            saves.RecordExpeditions(0x104);
+            saves.RecordExpeditions(0);
+            Require(saves.ExpeditionMask == 0x85, "expedition mask must accumulate low eight bits");
+        }
         Invoke("CaptureWorld", world);
+        saves.RecordExpeditions(0xFF);
         saves.CaptureDeposits = () => "newer";
         TideFirstLanding.PlanetId = TideFirstLanding.MoonId = 77;
         TidePersistence.CorrosionEnabled = !corrosion;
@@ -106,6 +115,7 @@ byte[] RoundTrip(int schema, string fixture = null, bool corrosion = false, bool
     Require(tail.Contains("<?MillerTideOrbitalOutpost 4?>") &&
         tail.Contains("<?MillerTideOrbitalOutpost 5?>") == openBerth, "dock migration receipt and legacy marker");
     Require(tail.Contains("<?MillerTideCorrosion 1?>") == corrosion, "corrosion snapshot");
+    Require(tail.Contains("<?MillerTideExpeditions 85?>") == (schema == 3), "expedition snapshot changed after capture");
     int arrivalIndex = tail.IndexOf(arrivalMarker, StringComparison.Ordinal);
     Require(arrivals == null ? arrivalIndex == -1 : arrivalIndex >= 0 &&
         arrivalIndex < tail.IndexOf("<?MillerTideCorrosion", StringComparison.Ordinal), "arrival marker order");
@@ -125,7 +135,11 @@ byte[] RoundTrip(int schema, string fixture = null, bool corrosion = false, bool
     Require(TideArrivalProtection.Snapshot == arrivals, "arrival record at maximum archive size or legacy save");
     Require(loads.SeaweedProgress == seaweed, "seaweed harvest snapshot or legacy save");
     Require(loads.LoadedDeposits == (schema == 3 ? new string('C', 1024) : null), "ore snapshot or legacy save");
+    Require(loads.ExpeditionMask == (schema == 3 ? 0x85 : 0), "expedition snapshot or legacy save");
+    loads.RecordExpeditions(0x02);
+    Require(loads.ExpeditionMask == (schema == 3 ? 0x87 : 2), "expeditions after loading");
     OrbitalSimulation.System.PlayerBody = new();
+    Require(loads.ExpeditionMask == 0, "expeditions cannot cross planets");
     Require(loads.SeaweedProgress == null, "harvest cannot cross saves");
     Require(loads.LoadedDeposits == null, "ore cannot cross saves");
     Require(TidePersistence.CorrosionEnabled == corrosion, "saved corrosion setting");
@@ -143,7 +157,9 @@ byte[] RoundTrip(int schema, string fixture = null, bool corrosion = false, bool
     Require(restored.FloodedCells.SequenceEqual(wave.FloodedCells), "floods");
     Require(restored.FloodDamagedPrinterIds.SequenceEqual(wave.FloodDamagedPrinterIds), "damaged printers");
     Require(restored.LockerDropIds.SequenceEqual(wave.LockerDropIds.Take(maxDrops)), "locker IDs");
-    OrbitalSimulation.System = new();
+    loads.RecordExpeditions(1);
+    OrbitalSimulation.System = new() { PlayerBody = OrbitalSimulation.System.PlayerBody };
+    Require(loads.ExpeditionMask == 0, "expeditions cannot cross systems");
     Require(!TidePersistence.CorrosionEnabled, "corrosion carried into the next session");
     Console.WriteLine($"v{schema} passed, {wave.LockerDropIds.Length} drops saved as {restored.LockerDropIds.Length}, {restored.FloodedCells.Length} floods, {encoded.Length} encoded bytes.");
     return payload;
@@ -200,6 +216,51 @@ void CheckArrivalArchives()
     Require(Restore(Encoding.UTF8.GetBytes(text.Replace(data, ""))) == null, "empty archive record");
     Require(Restore(archive) == data && Restore(Save(null)) == null, "stale protection carried into unmarked save");
     Console.WriteLine("Arrival protection passed without a sweep, across saves, and with mismatched or oversized records.");
+}
+
+void CheckExpeditionArchives()
+{
+    using var saves = new TidePersistence(() => null, (_, _) => true);
+    string Save(string setting = TidePlugin.WorldId)
+    {
+        var world = new World();
+        world.WorldSetting.Id = setting;
+        Invoke("CaptureWorld", world);
+        using var stream = new MemoryStream();
+        Invoke("SerializeWithTideState", serializer, stream, world);
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    void Restore(string text, int expected)
+    {
+        int before = saves.ExpeditionMask;
+        var world = ReadArchive(Encoding.UTF8.GetBytes(text));
+        Require(saves.ExpeditionMask == before, "reading an archive changed live expeditions");
+        Invoke("MarkLoadedState", world);
+        Require(saves.ExpeditionMask == expected, "wrong expedition state after loading");
+    }
+
+    const string marker = "<?MillerTideExpeditions ";
+    string legacy = Save();
+    Require(!legacy.Contains(marker), "unmarked save acquired a receipt");
+    saves.RecordExpeditions(0xA5);
+    string marked = Save();
+    Require(marked.Contains(marker + "A5?>") && !Save("Mars").Contains(marker), "foreign expedition capture");
+    saves.RecordExpeditions(0x02);
+    Restore(marked, 0xA5);
+    Restore(legacy, 0);
+    foreach (string damaged in new[] { "", "A", "ABC", "XX" })
+        Restore(marked.Replace(marker + "A5", marker + damaged), 0xFF);
+    GameManager.RunSimulation = false;
+    try
+    {
+        Restore(marked, 0);
+        saves.RecordExpeditions(0x12);
+        Require(!Save().Contains(marker), "client saved expeditions");
+    }
+    finally { GameManager.RunSimulation = true; }
+    Require(saves.ExpeditionMask == 0, "client imported host expeditions");
+    Console.WriteLine("Expedition checks passed for legacy and malformed saves, host authority and world changes.");
 }
 
 void CheckLayout(byte[] binary, string legacy, bool emptyFlood)

@@ -21,15 +21,15 @@ internal sealed partial class TideFloodFlow
 
     // A native drop in midair has volume but no support. A standing
     // second layer needs an almost full cell underneath it.
-    private static bool SupportedLiquid(AtmosphericsController controller, Grid3 point)
+    private bool SupportedLiquid(AtmosphericsController controller, Grid3 point)
     {
-        var lower = controller.GetAtmosphereLocal(new WorldGrid(point - Grid3.Up), false);
+        var (lower, litres) = FloorLevel(controller, point - Grid3.Up);
         return lower != null && lower.Mode == AtmosphereHelper.AtmosphereMode.World &&
-            !lower.BeingDestroyed && lower.LiquidVolumeRatio >= .98f;
+            !lower.BeingDestroyed && (float)(litres / lower.Volume.ToDouble()) >= .98f;
     }
 
-    private static bool LinkedAir(Atmosphere cell, GridController world, Grid3 previous) =>
-        Eligible(cell, world) && RefreshLink(cell, world, previous);
+    private static bool LinkedAir(Atmosphere cell, GridController world, Grid3 previous, bool sink = false) =>
+        (sink ? IsReceiver(cell, world) : Eligible(cell, world)) && RefreshLink(cell, world, previous);
 
     // Native mixing may have just cloned global air after this tick's
     // neighbour jobs. Populate ONLY empty exterior buffers. Never override
@@ -45,13 +45,14 @@ internal sealed partial class TideFloodFlow
 
     // A deep pool can wet new ground. A thinning film may only extend
     // through an opening or over the last supported tile at a drop.
-    private static bool SupportedSill(GridController world, WorldGrid source, Grid3 next, double level)
+    private bool SupportedSill(GridController world, WorldGrid source, Grid3 next, double level)
     {
         Grid3 below = next - Grid3.Up;
-        if (OpenFace(world, next, below, out _)) return false;
+        if (Absorbs(world, new WorldGrid(next))) return true;
+        if (FlowFace(world, next, below, out _)) return false;
         if (level > .19d || world.RoomController.GetRoom(source) != null) return true;
         Grid3 beyond = next + (next - source.Value);
-        return OpenFace(world, next, beyond, out _) && OpenFace(world, beyond, beyond - Grid3.Up, out _);
+        return FlowFace(world, next, beyond, out _) && FlowFace(world, beyond, beyond - Grid3.Up, out _);
     }
 
     private void DrainOutlets(AtmosphericsController controller, GridController world, double gravity,
@@ -72,10 +73,10 @@ internal sealed partial class TideFloodFlow
             bool checkFloor = HasLink(from, bottom);
             if (checkFloor)
             {
-                var lower = controller.GetAtmosphereLocal(new WorldGrid(bottom), false);
-                if (lower == null || lower.TotalVolumeLiquids.ToDouble() <= PuddleLitres)
+                var (lower, below) = FloorLevel(controller, bottom);
+                if (lower == null || below <= PuddleLitres)
                 {
-                    if (OpenFace(world, pos, bottom, out _))
+                    if (FlowFace(world, pos, bottom, out _))
                     {
                         verticalSources.Add(from);
                         continue;
@@ -106,12 +107,12 @@ internal sealed partial class TideFloodFlow
                 // exists. Validate current geometry in case a door closed.
                 if (checkFloor)
                 {
-                    if (OpenFace(world, pos, bottom, out _)) break;
+                    if (FlowFace(world, pos, bottom, out _)) break;
                     checkFloor = false;
                 }
-                if (from.TotalVolumeLiquids.ToDouble() <= PuddleLitres) break;
-                if (!OpenFace(world, pos, next, out bool door) ||
-                    !OpenFace(world, next, next - Grid3.Up, out _)) continue;
+                if (Occupied(from) <= PuddleLitres) break;
+                if (!FlowFace(world, pos, next, out bool door) ||
+                    !FlowFace(world, next, next - Grid3.Up, out _)) continue;
                 TryFall(controller, world, from, next, door, gravity, dt, ref budget);
             }
         }
@@ -120,7 +121,7 @@ internal sealed partial class TideFloodFlow
         foreach (var from in verticalSources)
         {
             if (budget <= 0) break;
-            if (from.TotalVolumeLiquids.ToDouble() > PuddleLitres)
+            if (Occupied(from) > PuddleLitres)
                 TryFall(controller, world, from, from.WorldGrid.Value - Grid3.Up, false, gravity, dt, ref budget);
         }
     }
@@ -142,22 +143,26 @@ internal sealed partial class TideFloodFlow
             var grid = new WorldGrid(point);
             if (AtmosphericEventInstance.IsGridAwaiting(grid)) return;
             var local = controller.GetAtmosphereLocal(grid, false);
-            if (local != null && !LinkedAir(local, world, previous)) return;
+            bool sink = Absorbs(world, grid);
+            if (local != null && !LinkedAir(local, world, previous, sink)) return;
             bool outside = world.RoomController.GetRoom(grid) == null;
             if (local == null && !outside) return;
             Grid3 below = point - Grid3.Up;
             bool ocean = outside && point.y * .1f - 1f < TideSchedule.SeaLevelAt(point.x * .1f);
-            bool pool = local != null && local.TotalVolumeLiquids.ToDouble() > PuddleLitres &&
+            bool pool = local != null && Occupied(local) > PuddleLitres &&
                 (!outside || SupportedLiquid(controller, point));
-            if (ocean || pool ||
-                !OpenFace(world, point, below, out _))
+            // Air can pass a partially exposed slope. A water jet ends at
+            // that soil rather than falling through to the next deck.
+            if (sink || ocean || pool ||
+                !FlowFace(world, point, below, out _))
             {
                 if (point.y >= pos.y) return;
                 var landing = local ?? OpenReceiver(world, grid);
-                if (!LinkedAir(landing, world, previous)) return;
+                if (local == null && !LinkedAir(landing, world, previous, sink)) return;
+                if (sink && local != null) Level(controller, world, grid);
                 // Give even a completely full receiving cell a chance to
                 // spread before creating a new layer at the impact point.
-                if (landing.TotalVolumeLiquids.ToDouble() > 500d)
+                if (!sink && Occupied(landing) > 500d)
                     SpreadImpact(controller, world, landing);
                 // A full landing pool backs up the column, never the next
                 // floor below it. Check the upper face again before writing.
@@ -172,7 +177,7 @@ internal sealed partial class TideFloodFlow
                 foreach (var cell in shaft)
                 {
                     if (cell == landing) continue;
-                    double amount = Math.Min(cell.TotalVolumeLiquids.ToDouble(), Space(landing) * .5d);
+                    double amount = Math.Min(Occupied(cell), Space(landing) * .5d);
                     if (amount >= 1d) Move(cell, landing, amount);
                     cell.AtmosLifeState = AtmosLifeState.Active;
                 }
@@ -193,7 +198,7 @@ internal sealed partial class TideFloodFlow
         bool door, bool ocean, double gravity, double dt)
     {
         bool vertical = horizontal.x == 0 && horizontal.z == 0;
-        double volume = from.TotalVolumeLiquids.ToDouble();
+        double volume = Occupied(from);
         double depth = Math.Min(2d, 2d * volume / from.Volume.ToDouble());
         double width = door ? 1.05d : 1.8d;
         // Integrate the speed sqrt(2gh) over the exposed depth. A floor
@@ -204,7 +209,8 @@ internal sealed partial class TideFloodFlow
         if (!(request >= 1d)) return;
         if (!Move(from, landing, request)) return;
 
-        double moved = volume - from.TotalVolumeLiquids.ToDouble();
+        double left = from.TotalVolumeLiquids.ToDouble();
+        double moved = volume - left;
         if (!(moved > 0d)) return;
         RecordDischarge(from.WorldGrid, vertical ? -Grid3.Up : horizontal, moved);
         if (!vertical)
@@ -213,10 +219,10 @@ internal sealed partial class TideFloodFlow
                 horizontal.z > 0 ? LiquidFlowDirection.ForwardFlowOut : LiquidFlowDirection.BackFlowOut;
         Vector3 dir = horizontal.ToVector3() * .5f;
         float inset = door ? .1f : 0f;
-        float remaining = (float)Math.Min(2d, 2d * from.LiquidVolumeRatio);
+        float remaining = (float)Math.Min(2d, 2d * (float)(left / from.Volume.ToDouble()));
         Vector3 lip = from.WorldGrid.Value.ToVector3() + dir * (1f - inset) +
             Vector3.up * (vertical ? -1f : remaining - 1f);
-        float surface = landing.WorldGrid.Value.y * .1f - 1f + (float)(2d * landing.LiquidVolumeRatio);
+        float surface = landing.WorldGrid.Value.y * .1f - 1f + 2f * (float)(Occupied(landing) / landing.Volume.ToDouble());
         if (ocean) surface = Math.Max(surface, TideSchedule.SeaLevelAt(landing.WorldGrid.Value.x * .1f));
         float distance = lip.y - surface;
         if (distance <= .025f) return;
@@ -260,7 +266,7 @@ internal sealed partial class TideFloodFlow
             Grid3 next = point + side;
             var grid = new WorldGrid(next);
             if (!HasLink(landing, next) || AtmosphericEventInstance.IsGridAwaiting(grid) ||
-                !OpenFace(world, point, next, out _) || OpenFace(world, next, next - Grid3.Up, out _)) continue;
+                !FlowFace(world, point, next, out _) || FlowFace(world, next, next - Grid3.Up, out _)) continue;
             var to = controller.GetAtmosphereLocal(grid, false) ?? OpenReceiver(world, grid);
             if (!Eligible(to, world) || !HasLink(to, point)) continue;
             double head = landing.LiquidVolumeRatio - to.LiquidVolumeRatio;

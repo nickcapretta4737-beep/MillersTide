@@ -10,6 +10,7 @@
     <Compile Include="../../runtime/TideFloodApertures.cs" />
     <Compile Include="../../runtime/TideFloodEntrances.cs" />
     <Compile Include="../../runtime/TideFloodFlow.cs" />
+    <Compile Include="../../runtime/TideSoil.cs" />
     <Compile Include="../../runtime/TideDrainCurrent.cs" />
     <Compile Include="../../runtime/TideDrainFlow.cs" />
     <Compile Include="../../runtime/TideSpillStream.cs" />

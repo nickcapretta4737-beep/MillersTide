@@ -182,6 +182,8 @@ internal sealed partial class TideRoomWater
         // boundary, not a license to create water behind every internal wall.
         foreach (WorldGrid grid in candidates)
         {
+            // Keep candidate order for fronts arriving at the same time.
+            if (wave?.InletCells != null && !wave.InletCells.Contains(grid.Value)) continue;
             bool room = RoomController.IsRoomValid(rooms.GetRoom(grid));
             if (!surge && (!room || !BelowSea(grid.Value))) continue;
             var cell = atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false);
@@ -225,7 +227,10 @@ internal sealed partial class TideRoomWater
             bool room = RoomController.IsRoomValid(rooms.GetRoom(grid));
             var cell = atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false);
             double before = cell?.TotalVolumeLiquids.ToDouble() ?? 0d;
-            double depth = cell?.LiquidVolumeRatio ?? 0d;
+            // LiquidVolumeRatio reads TotalVolumeLiquids again on the
+            // simulation worker. Keep the native float precision and use
+            // just one mixture evaluation for an already full cell.
+            double depth = cell == null ? 0d : (float)(before / cell.Volume.ToDouble());
             double crossing = 0d;
             double prior = surge && state.Before.TryGetValue(grid, out float sampled) ? sampled : depth;
             bool firstContact = surge && !state.Crossing.TryGetValue(grid, out crossing);
@@ -236,11 +241,21 @@ internal sealed partial class TideRoomWater
             double fraction = !surge ? SeaFraction(grid.Value) :
                 front.Direction.y != 0 || !advancing || front.Delay == 0d ? 1d :
                 dt - front.Delay <= LayerSeconds ? .34d : dt - front.Delay <= 2d * LayerSeconds ? .76d : 1d;
-            TryFill(atmospheres, world, grid, ref displacedGas, full: room,
-                fraction: fraction, limitLitres: supply[front.Inlet]);
-            cell ??= atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false);
-            if (cell == null || cell.BeingDestroyed || cell.LiquidVolumeRatio <= 0f) continue;
-            double gained = cell.TotalVolumeLiquids.ToDouble() - before;
+            double after = before;
+            // Open basins settle below maximum capacity. Skip the extra
+            // terrain probe and mixture reads once the actual head is met.
+            if (cell == null || FillTarget(cell.Volume.ToDouble(), Atmosphere.GetMinimumGasVolume(cell.Mode).ToDouble(),
+                room, fraction) - before >= MinimumFillIncrement)
+            {
+                TryFill(atmospheres, world, grid, ref displacedGas, full: room,
+                    fraction: fraction, limitLitres: supply[front.Inlet]);
+                cell ??= atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false);
+                if (cell == null) continue;
+                after = cell.TotalVolumeLiquids.ToDouble();
+            }
+            float filledDepth = (float)(after / cell.Volume.ToDouble());
+            if (cell.BeingDestroyed || filledDepth <= 0f) continue;
+            double gained = after - before;
             if (gained >= MinimumRefillLitres)
             {
                 supply[front.Inlet] -= gained;
@@ -248,13 +263,13 @@ internal sealed partial class TideRoomWater
             }
             // Native mixing can deliver part or all of the rise before our
             // refill. The first crossing still needs a visible, timed front.
-            if (advancing && cell.LiquidVolumeRatio > prior + .0001d)
+            if (advancing && filledDepth > prior + .0001d)
                 arrivals.Add(new TideSurgeCell(grid.Value, front.Direction, (float)front.Delay));
 
             // A wave can also hit a swimmer in an already wet compartment.
             // Only the first connected horizontal wave front imparts momentum.
             // Finite drainage, ordinary tidal fill and vertical drops do not.
-            if (firstContact && front.Direction.y == 0 && cell.LiquidVolumeRatio >= ArrivalDepth)
+            if (firstContact && front.Direction.y == 0 && filledDepth >= ArrivalDepth)
             {
                 pushes ??= new Dictionary<Grid3, Grid3>();
                 pushes[grid.Value] = front.Direction;
@@ -266,7 +281,7 @@ internal sealed partial class TideRoomWater
             // The same finite inlet budget is shared by every branch.
             if (!surge && depth < .65d * fraction)
             {
-                if (cell.LiquidVolumeRatio < .65d * fraction) continue;
+                if (filledDepth < .65d * fraction) continue;
                 crossing = 1d;
             }
             // A 0.5 s mix advances 69 m, or 34.5 two-metre cells. Carry

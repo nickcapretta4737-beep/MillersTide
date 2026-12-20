@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetadata xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Name>Compute Shaders</Name>
+  <Author>Compute Shaders</Author>
+  <Version>0.2.0</Version>
+  <ModID>local.millerstide.sphere.compute</ModID>
+  <ModSide>Client</ModSide>
+  <IsBetaProgramMod>false</IsBetaProgramMod>
+  <WorkshopHandle>0</WorkshopHandle>
+  <Description><![CDATA[I don't ask for donations, and I don't want them. If you enjoy Compute Shaders, please give it a thumbs-up on Steam. It means a lot to me and helps other players find the mod.
+
+[b]Optional client graphics for [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3853645585]Miller's Tide[/url] and Spherical Worlds[/b]
+
+Stand on the shore after dark and watch moonlight break across the swell. Swim out, turn around and look for the glow trailing behind you. Press [b]F8[/b] to compare the same view, then press it again to bring the effects back.
+
+[h2]What you'll see[/h2]
+[list]
+[*][b]On the water[/b] — Ripples catch the light from the sky and lightning. Foam gathers along the shore and spray blows off the giant wave.
+[*][b]Below the surface[/b] — Sunbeams filter through the waves, shifting patterns of light across the seabed.
+[*][b]In the sky[/b] — Clouds cast moving shadows, the horizon changes color at dusk and sparks scatter where lightning strikes.
+[*][b]In orbit[/b] — Follow the line between day and night across the planet and spot small rock fragments around asteroids.
+[/list]
+
+[h2]Getting started[/h2]
+Install [url=https://stationeerslaunchpad.github.io/docs/slp/install/]BepInEx 5.4 and StationeersLaunchPad[/url], subscribe and enable [b]Compute Shaders[/b] in your client pack alongside [b]one[/b] supported map. The full set of effects starts with Miller's Tide 0.3.22 or Spherical Worlds 0.3.2. Other worlds keep their usual graphics.
+
+[b]Client only.[/b] Both maps work without it. Your server and friends can leave it off. It changes visuals only, so your saves, water physics and wave damage stay the same.
+
+[h2]Tune it for your PC[/h2]
+[list]
+[*][b]F8[/b] switches between the map's standard graphics and your selected profile.
+[*][b]F9[/b] shows FPS, GPU time per dispatch and which effects are active in the current scene.
+[*]Start with [b]Balanced[/b]. Choose [b]Performance[/b] for smaller textures, [b]Ultra[/b] for more detail or [b]Custom[/b] to adjust or disable individual effects.
+[/list]
+Requires 64-bit Windows, Direct3D 11 and a GPU with Shader Model 5 compute support. Extra effects can cost frames. To compare, use F9 and toggle F8 while looking at the same scene.
+
+[b]Found a bug?[/b] Start a thread in this item's Discussions tab or leave a comment. Include your map version, GPU, graphics profile and whether pressing F8 changes the issue.
+
+[i]The cover is promotional artwork. Actual visuals depend on the scene and your settings.[/i]]]></Description>
+  <ChangeLog><![CDATA[[h3]Compute Shaders 0.2.0 • First Workshop release[/h3]
+[list]
+[*]Added ocean reflections, glowing wakes, wave foam and underwater sunlight.
+[*]Added cloud shadows, weather particles, orbital lighting and asteroid detail.
+[*]Included four graphics profiles, live comparison with F8 and the F9 performance monitor.
+[/list]]]></ChangeLog>
+  <Tags>
+    <Tag>LaunchPad</Tag>
+  </Tags>
+</ModMetadata>

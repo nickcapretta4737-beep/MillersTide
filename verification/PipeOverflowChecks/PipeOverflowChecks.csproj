@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../runtime/TidePipeOverflow.cs" />
+    <Compile Include="../../runtime/TideSoil.cs" />
     <Compile Include="../../runtime/TideLiquidCapacity.cs" />
     <Reference Include="$(Managed)\Assembly-CSharp.dll" />
     <Reference Include="$(Managed)\UnityEngine.CoreModule.dll" />

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using Assets.Scripts;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -27,7 +28,7 @@ internal sealed class TideCloudShadows : IDisposable
     internal sealed class AlphaMap
     {
         private readonly byte[] alpha;
-        private readonly int width, height;
+        private readonly int width, height, stride;
 
         internal AlphaMap(Texture2D source)
         {
@@ -36,28 +37,61 @@ internal sealed class TideCloudShadows : IDisposable
             height = Math.Max(1, source.height >> mip);
             Color32[] data = source.GetPixels32(mip);
             if (data.Length != width * height) throw new InvalidOperationException("Unexpected cloud mip dimensions.");
-            alpha = new byte[data.Length];
-            for (int i = 0; i < data.Length; i++) alpha[i] = data[i].a;
+            // Duplicate the first column and row at the far edges. Four
+            // bilinear taps now use the same offsets even across a seam.
+            stride = width + 1;
+            alpha = new byte[stride * (height + 1)];
+            for (int y = 0, i = 0; y < height; y++)
+            {
+                int row = y * stride;
+                for (int x = 0; x < width; x++) alpha[row + x] = data[i++].a;
+                alpha[row + width] = alpha[row];
+            }
+            Array.Copy(alpha, 0, alpha, stride * height, stride);
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int Repeat(int index, int size)
+        {
+            // Most camera-relative samples are on this tile or its neighbour.
+            if ((uint)index < (uint)size) return index;
+            index += index < 0 ? size : -size;
+            if ((uint)index < (uint)size) return index;
+            index %= size;
+            return index < 0 ? index + size : index;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal float Sample(float u, float v)
         {
             // Bilinear repeat including the seam and non-power-of-two cirrus map.
             float x = u * width - 0.5f, y = v * height - 0.5f;
-            int left = (int)Math.Floor(x), top = (int)Math.Floor(y);
+            int left = (int)x, top = (int)y;
+            if (x < left) left--;
+            if (y < top) top--;
             x -= left;
             y -= top;
-            left %= width;
-            top %= height;
-            if (left < 0) left += width;
-            if (top < 0) top += height;
-            int right = left + 1 == width ? 0 : left + 1;
-            int bottom = top + 1 == height ? 0 : (top + 1) * width;
-            top *= width;
-            int a = alpha[top + left], b = alpha[bottom + left];
-            float first = a + x * (alpha[top + right] - a);
-            float second = b + x * (alpha[bottom + right] - b);
+            int i = Repeat(top, height) * stride + Repeat(left, width);
+            int a = alpha[i], b = alpha[i + stride];
+            float first = a + x * (alpha[i + 1] - a);
+            float second = b + x * (alpha[i + stride + 1] - b);
             return (first + y * (second - first)) * (1f / 255f);
+        }
+    }
+
+    // Both decks intersect the same line through a shadow texel. Project
+    // its origin on the sun axis and measure its radius only once.
+    internal readonly struct Ray
+    {
+        internal readonly float X, Y, Z, AlongSun, RadiusSquared;
+
+        internal Ray(float x, float y, float z, Vector3 sun)
+        {
+            X = x;
+            Y = y;
+            Z = z;
+            AlongSun = x * sun.x + z * sun.z;
+            RadiusSquared = x * x + z * z;
         }
     }
 
@@ -79,21 +113,26 @@ internal sealed class TideCloudShadows : IDisposable
             Opacity = opacity;
         }
 
-        internal float Coverage(AlphaMap alpha, float x, float y, float z, Vector3 sun)
+        internal float Quadratic(Vector3 sun) => 4f * (curve * (sun.x * sun.x + sun.z * sun.z));
+
+        internal float Coverage(AlphaMap alpha, float x, float y, float z, Vector3 sun) =>
+            Coverage(alpha, new Ray(x, y, z, sun), sun, Quadratic(sun));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal float Coverage(AlphaMap alpha, in Ray ray, Vector3 sun, float quadratic)
         {
             if (Opacity <= 0f) return 0f;
             // Intersect the line through this cookie texel toward Gargantua with the
             // same shallow bowl used by DrawDeck. Coordinates are relative to the eye.
-            float a = curve * (sun.x * sun.x + sun.z * sun.z);
-            float b = sun.y + 2f * curve * (x * sun.x + z * sun.z);
-            float c = rise - y - curve * (x * x + z * z);
-            float discriminant = b * b + 4f * a * c;
+            float b = sun.y + 2f * curve * ray.AlongSun;
+            float c = rise - ray.Y - curve * ray.RadiusSquared;
+            float discriminant = b * b + quadratic * c;
             if (!(discriminant > 0f)) return 0f;
-            float divisor = b + (float)Math.Sqrt(discriminant);
+            float divisor = b + MathF.Sqrt(discriminant);
             if (!(divisor > 0f)) return 0f;
             float distance = 2f * c / divisor;
-            x += sun.x * distance;
-            z += sun.z * distance;
+            float x = ray.X + sun.x * distance;
+            float z = ray.Z + sun.z * distance;
             float radius2 = (x * x + z * z) * inverseReachSquared;
             if (!(radius2 < 1f)) return 0f;
             float edge = radius2 <= 0.43f ? 1f : TideSkyClouds.DeckFade(radius2);
@@ -162,6 +201,7 @@ internal sealed class TideCloudShadows : IDisposable
     {
         float strength = 0.78f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.04f, 0.17f, sun.y));
         Vector3 step = right * (Span / Side);
+        float lowQuadratic = low.Quadratic(sun), highQuadratic = high.Quadratic(sun);
         for (int row = 0, i = 0; row < Side; row++)
         {
             Vector3 start = origin + up * ((row + 0.5f - Side * 0.5f) * (Span / Side));
@@ -170,8 +210,9 @@ internal sealed class TideCloudShadows : IDisposable
                 if (fade[i] == 0f) continue;
                 float shift = col + 0.5f - Side * 0.5f;
                 float x = start.x + step.x * shift, y = start.y + step.y * shift, z = start.z + step.z * shift;
-                float bank = low.Coverage(banks, x, y, z, sun);
-                float wisp = high.Coverage(cirrus, x, y, z, sun);
+                var ray = new Ray(x, y, z, sun);
+                float bank = low.Coverage(banks, ray, sun, lowQuadratic);
+                float wisp = high.Coverage(cirrus, ray, sun, highQuadratic);
                 float blocked = bank + (1f - bank) * wisp;
                 byte transmission = (byte)(255.5f - 255f * strength * fade[i] * blocked);
                 pixels[i] = new Color32(255, 255, 255, transmission);

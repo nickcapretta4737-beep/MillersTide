@@ -228,6 +228,9 @@ internal sealed partial class WaveImpact
             !TrySurgeGround(column, probeTop, probeBottom, out float floor))
             return;
 
+        // Keep terrain heights for the rim search, but never spend the
+        // search budget trying to retain water in a dirt-bottomed pit.
+        if (!TideSoil.HasFloor(GridController.World, BasinBottom(column, floor).Value)) return;
         float waterline = floor + BasinWaterDepth;
         if (waterline <= seaLevel || waterline > probeTop - 2f)
             return;
@@ -416,10 +419,15 @@ internal sealed partial class WaveImpact
             (Thing.TryFind(collider, out Thing thing) && thing is Structure structure && IsIntactSeal(structure) &&
                 (structure is Frame || (structure is Wall or Door && IsHorizontalWall(structure)))));
 
+    private static WorldGrid BasinBottom(Vector2Int column, float height) =>
+        new(new Vector3(column.x, height + 0.16f, column.y));
+
     private void PourIntoBasinColumn(Vector2Int column, float terrainFloor, float waterline, int participant,
         AtmosphericsController atmospheres, RoomController rooms)
     {
-        var grid = new WorldGrid(new Vector3(column.x, terrainFloor + 0.16f, column.y));
+        var grid = BasinBottom(column, terrainFloor);
+        // A porous bottom drains the entire column, including the upper layer.
+        if (!TideSoil.HasFloor(GridController.World, grid.Value)) return;
         Vector3 center = grid.Value.ToVector3();
         for (int height = 0; height < 2 && _surgeWaterCells.Count < MaximumSurgeWaterCellsPerWave &&
             _surgeCellsPerParticipant[participant] < _surgeParticipantQuota; height++)

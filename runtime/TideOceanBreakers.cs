@@ -19,7 +19,9 @@ internal sealed class TideOceanBreakers
     internal const int FoamResolution = 128;
 
     private readonly List<SurfaceTriangle> breakerCells = new();
-    private readonly List<Segment> shore = new();
+    private readonly List<SwashSegment> shore = new();
+    private Point[] points;
+    private bool[] cachedPoints;
     private readonly Vector3[] positions = new Vector3[MaximumRibbons * VerticesPerRibbon];
     private readonly Vector2[] foamUvs = new Vector2[MaximumRibbons * VerticesPerRibbon];
     private readonly Color32[] colors = new Color32[MaximumRibbons * VerticesPerRibbon];
@@ -36,8 +38,7 @@ internal sealed class TideOceanBreakers
         new(0f, 0f), new(0.48f, 0.15f), new(0.81f, 0.28f), new(0.94f, 0.73f), new(1f, 0f)
     };
 
-    private bool[] roomQuads;
-    private bool[] cappedCorners;
+    private bool[] blocked;
     private float[] depths;
     private Vector3[] waterVertices;
     private int side;
@@ -45,7 +46,9 @@ internal sealed class TideOceanBreakers
     private TideOceanNearMesh.SurfaceAxis columns, rows;
     private int ribbonCount;
     private int firstLip;
+    private Segment lastRibbon;
     private float nightGlow;
+    private Color32 lipShade, lipCap, washShade, washCap;
     private int uploadedRibbonCount;
     private Vector2Int textureAnchor;
     private float texturePhase;
@@ -53,7 +56,10 @@ internal sealed class TideOceanBreakers
     private readonly record struct Point(Vector2 Position, Vector2 Landward, float Depth, float Phase, float Height,
         float Breaking, float Slope, float Turbulence);
     private readonly record struct Segment(Point A, Point B);
-    private readonly record struct SurfaceTriangle(Point A, Point B, Point C);
+    private readonly record struct SwashSegment(Segment Line, bool NearRoom);
+    private readonly record struct SurfaceTriangle(int A, int B, int C, float FirstPhase, float LastPhase, bool NearRoom);
+
+    internal bool HasCandidates => shore.Count != 0 || breakerCells.Count != 0;
 
     internal TideOceanBreakers()
     {
@@ -81,13 +87,26 @@ internal sealed class TideOceanBreakers
         shore.Clear();
         depths = surfaceDepth;
         waterVertices = surface;
-        roomQuads = omitted;
-        cappedCorners = capped;
+        if (points == null || points.Length != surface.Length)
+        {
+            points = new Point[surface.Length];
+            cachedPoints = new bool[surface.Length];
+            blocked = new bool[omitted.Length];
+        }
+        Array.Clear(cachedPoints, 0, cachedPoints.Length);
         side = samplesAcross;
         columns = columnAxis;
         rows = rowAxis;
         halfWidth = extent;
         textureAnchor = anchor;
+
+        for (int z = 0; z < side - 1; z++)
+        for (int x = 0; x < side - 1; x++)
+        {
+            int quad = z * (side - 1) + x;
+            int a = z * side + x;
+            blocked[quad] = omitted[quad] || capped[a] || capped[a + 1] || capped[a + side] || capped[a + side + 1];
+        }
 
         for (int z = 0; z < side - 1; z++)
         {
@@ -97,7 +116,7 @@ internal sealed class TideOceanBreakers
                 int b = a + 1;
                 int c = a + side;
                 int d = c + 1;
-                if (omitted[z * (side - 1) + x] || capped[a] || capped[b] || capped[c] || capped[d])
+                if (blocked[z * (side - 1) + x])
                     continue;
                 bool breakHere = !flat[a] && !flat[b] && !flat[c] && !flat[d] &&
                     (CanBreak(profiles[a]) || CanBreak(profiles[b]) || CanBreak(profiles[c]) || CanBreak(profiles[d]));
@@ -106,30 +125,51 @@ internal sealed class TideOceanBreakers
                 if (!breakHere && !atWaterline)
                     continue;
 
-                Point p = MakePoint(a, profiles, shoreDistances);
-                Point q = MakePoint(b, profiles, shoreDistances);
-                Point r = MakePoint(c, profiles, shoreDistances);
-                Point s = MakePoint(d, profiles, shoreDistances);
+                CachePoint(a, profiles, shoreDistances);
+                CachePoint(b, profiles, shoreDistances);
+                CachePoint(c, profiles, shoreDistances);
+                CachePoint(d, profiles, shoreDistances);
+                bool nearRoom = NearRoom(x, z);
                 if (breakHere)
                 {
-                    breakerCells.Add(new SurfaceTriangle(p, q, r));
-                    breakerCells.Add(new SurfaceTriangle(q, s, r));
+                    CacheTriangle(a, b, c, nearRoom);
+                    CacheTriangle(b, d, c, nearRoom);
                 }
                 if (atWaterline)
                 {
-                    CacheSwash(p, q, r, Wet(a, connected), Wet(b, connected), Wet(c, connected), anchor);
-                    CacheSwash(q, s, r, Wet(b, connected), Wet(d, connected), Wet(c, connected), anchor);
+                    CacheSwash(points[a], points[b], points[c], Wet(a, connected), Wet(b, connected), Wet(c, connected), anchor, nearRoom);
+                    CacheSwash(points[b], points[d], points[c], Wet(b, connected), Wet(d, connected), Wet(c, connected), anchor, nearRoom);
                 }
             }
         }
+    }
+
+    // Even after wall alignment the nearest blocked cell outside these
+    // three neighbours is at least 2.5 m away, beyond the 1.85 m runup.
+    private bool NearRoom(int x, int z)
+    {
+        if (x < 3 || z < 3 || x + 3 >= side - 1 || z + 3 >= side - 1) return true;
+        for (int row = z - 3; row <= z + 3; row++)
+        for (int col = x - 3; col <= x + 3; col++)
+            if (blocked[row * (side - 1) + col]) return true;
+        return false;
+    }
+
+    private void CacheTriangle(int a, int b, int c, bool nearRoom)
+    {
+        float p = points[a].Phase, q = points[b].Phase, r = points[c].Phase;
+        breakerCells.Add(new SurfaceTriangle(a, b, c, Mathf.Min(p, Mathf.Min(q, r)),
+            Mathf.Max(p, Mathf.Max(q, r)), nearRoom));
     }
 
     private bool Wet(int index, bool[] connected) => connected[index] && depths[index] > 0f;
 
     private static bool CanBreak(TideSurfProfile profile) => profile.Breaking > 0.035f && profile.Amplitude > 0.07f;
 
-    private Point MakePoint(int index, TideSurfProfile[] profiles, float[] shoreDistances)
+    private void CachePoint(int index, TideSurfProfile[] profiles, float[] shoreDistances)
     {
+        if (cachedPoints[index]) return;
+        cachedPoints[index] = true;
         int column = index % side;
         int row = index / side;
         int left = column > 0 ? index - 1 : index;
@@ -152,16 +192,16 @@ internal sealed class TideOceanBreakers
         // Slowly changing clumps of whitewater keep long waves uneven without moving the crest.
         float turbulence = 0.55f + 0.28f * Mathf.Sin(0.52f * x + 0.29f * z) +
             0.17f * Mathf.Sin(1.18f * x - 0.74f * z);
-        return new Point(new Vector2(vertex.x, vertex.z), landward, depths[index], profile.Phase,
+        points[index] = new Point(new Vector2(vertex.x, vertex.z), landward, depths[index], profile.Phase,
             profile.Amplitude * profile.ShoreBlend, profile.Breaking, Mathf.Max(0f, Vector2.Dot(landward, slopeDirection)),
             turbulence);
     }
 
-    private void CacheSwash(Point a, Point b, Point c, bool wetA, bool wetB, bool wetC, Vector2Int anchor)
+    private void CacheSwash(in Point a, in Point b, in Point c, bool wetA, bool wetB, bool wetC, Vector2Int anchor, bool nearRoom)
     {
         if (!(wetA || wetB || wetC) || !TryContour(a, b, c, a.Depth, b.Depth, c.Depth, out Segment line))
             return;
-        shore.Add(new Segment(SwashPoint(line.A, anchor), SwashPoint(line.B, anchor)));
+        shore.Add(new SwashSegment(new Segment(SwashPoint(line.A, anchor), SwashPoint(line.B, anchor)), nearRoom));
     }
 
     private static Point SwashPoint(Point point, Vector2Int anchor) => point with
@@ -169,7 +209,7 @@ internal sealed class TideOceanBreakers
         Phase = TideSurfProfile.At(0f, 0f, point.Position.x + anchor.x, point.Position.y + anchor.y).Phase
     };
 
-    private static bool TryContour(Point a, Point b, Point c, float valueA, float valueB, float valueC, out Segment line)
+    private static bool TryContour(in Point a, in Point b, in Point c, float valueA, float valueB, float valueC, out Segment line)
     {
         line = default;
         bool sideA = valueA > 0f;
@@ -187,7 +227,7 @@ internal sealed class TideOceanBreakers
         return true;
     }
 
-    private static Point Along(Point a, Point b, float valueA, float valueB)
+    private static Point Along(in Point a, in Point b, float valueA, float valueB)
     {
         float t = valueA / (valueA - valueB);
         return new Point(a.Position + (b.Position - a.Position) * t, (a.Landward + (b.Landward - a.Landward) * t).normalized,
@@ -207,19 +247,26 @@ internal sealed class TideOceanBreakers
         nightGlow = plankton;
         texturePhase = cycles;
         var eye = new Vector2(observer.x, observer.z);
-        float light = FoamLight(daylight, 0.38f);
-        if (altitudeFade > 0.003f && strength > 0.003f)
+        if (HasCandidates && altitudeFade > 0.003f && strength > 0.003f)
         {
-            DrawSwash(eye, cycles, strength, light, altitudeFade);
+            float light = FoamLight(daylight, 0.38f);
+            lipShade = LitColor(93, 168, 178, light);
+            lipCap = LitColor(237, 248, 245, light);
+            washShade = LitColor(162, 199, 193, light);
+            washCap = LitColor(228, 244, 240, light);
+            DrawSwash(eye, cycles, strength, altitudeFade);
             firstLip = ribbonCount;
             foreach (SurfaceTriangle cell in breakerCells)
             {
                 if (ribbonCount == MaximumRibbons)
                     break;
-                float crest = Mathf.CeilToInt(Mathf.Min(cell.A.Phase, Mathf.Min(cell.B.Phase, cell.C.Phase)) + cycles) - cycles;
-                if (TryContour(cell.A, cell.B, cell.C, cell.A.Phase - crest, cell.B.Phase - crest, cell.C.Phase - crest,
-                        out Segment segment))
-                    DrawLip(segment, eye, strength, light, altitudeFade);
+                float crest = Mathf.CeilToInt(cell.FirstPhase + cycles) - cycles;
+                if (crest >= cell.LastPhase) continue;
+                ref readonly Point a = ref points[cell.A];
+                ref readonly Point b = ref points[cell.B];
+                ref readonly Point c = ref points[cell.C];
+                if (TryContour(a, b, c, a.Phase - crest, b.Phase - crest, c.Phase - crest, out Segment segment))
+                    DrawLip(segment, eye, strength, altitudeFade, cell.NearRoom);
             }
         }
 
@@ -254,66 +301,90 @@ internal sealed class TideOceanBreakers
         return true;
     }
 
-    private void DrawLip(Segment segment, Vector2 eye, float strength, float light, float altitudeFade)
+    private void DrawLip(in Segment segment, Vector2 eye, float strength, float altitudeFade, bool nearRoom)
     {
         Point a = segment.A;
         Point b = segment.B;
         float fadeA = LipOpacity(a, eye, altitudeFade);
         float fadeB = LipOpacity(b, eye, altitudeFade);
-        if (fadeA + fadeB < 0.008f || CrossesRoom(a, b, 0.67f))
+        if (fadeA + fadeB < 0.008f || (nearRoom && CrossesRoom(a, b, 0.67f)))
             return;
 
         int index = ribbonCount++ * VerticesPerRibbon;
-        for (int row = 0; row < Rows; row++)
+        if (index == firstLip * VerticesPerRibbon || !CopyEndpoint(index, index, a))
+            WriteLip(index, a, strength, fadeA);
+        if (index == firstLip * VerticesPerRibbon || !CopyEndpoint(index, index + 1, b))
+            WriteLip(index + 1, b, strength, fadeB);
+        lastRibbon = segment;
+    }
+
+    // Adjacent triangles often meet at the same contour point. Reuse all
+    // five samples only when interpolation gave exactly the same endpoint.
+    private bool CopyEndpoint(int start, int destination, in Point point)
+    {
+        int source = start - VerticesPerRibbon;
+        if (!point.Position.Equals(lastRibbon.A.Position) || !point.Equals(lastRibbon.A))
         {
-            Vector3 form = lip[row];
-            WriteLip(index++, a, form, strength, fadeA, light, row);
-            WriteLip(index++, b, form, strength, fadeB, light, row);
+            if (!point.Position.Equals(lastRibbon.B.Position) || !point.Equals(lastRibbon.B)) return false;
+            source++;
         }
+        for (int i = 0; i < Rows; i++, source += 2, destination += 2)
+        {
+            positions[destination] = positions[source];
+            foamUvs[destination] = foamUvs[source];
+            colors[destination] = colors[source];
+        }
+        return true;
     }
 
     private static float LipOpacity(Point point, Vector2 eye, float altitudeFade) =>
         NearFade(point.Position, eye) * altitudeFade * point.Breaking * TideOceanPattern.Smooth(0.06f, 0.28f, point.Height) *
         TideOceanPattern.Smooth(0.05f, 0.24f, point.Depth) * Mathf.Lerp(0.68f, 1f, point.Turbulence);
 
-    private void WriteLip(int index, Point point, Vector3 row, float strength, float fade, float light, int rowIndex)
+    private void WriteLip(int index, in Point point, float strength, float fade)
     {
         float height = point.Height * strength;
         float curl = (0.13f + 0.82f * height) * Mathf.Lerp(0.80f, 1.15f, point.Turbulence);
-        Vector2 position = point.Position + point.Landward * (row.x * curl);
-        GetSurface(position, out _, out float water);
-        bool outerRow = rowIndex == 0 || rowIndex == Rows - 1;
-        float elevation = (outerRow ? water : Mathf.Max(water, height * row.y)) + 0.012f;
-        elevation = Mathf.Min(TideSurfProfile.MaximumCrest, elevation);
-        Color32 color = rowIndex <= 1 ? Color(93, 168, 178, light, row.z * fade) : Color(237, 248, 245, light, row.z * fade);
-        if (nightGlow > 0f && row.z > 0f && point.Depth > 0.1f)
+        float glow = nightGlow > 0f && point.Depth > 0.1f
+            ? nightGlow * point.Breaking * Mathf.Lerp(0.38f, 0.86f, point.Turbulence) : 0f;
+        // Adjacent pairs of vertices share a mesh row. Follow one end
+        // through the five rows so height, curl and glow are computed once.
+        for (int i = 0; i < Rows; i++, index += 2)
         {
-            // The thin face below the white cap brightens most where it folds.
-            float glow = nightGlow * point.Breaking * Mathf.Lerp(0.38f, 0.86f, point.Turbulence);
-            color = Color32.Lerp(color, new Color32(28, 165, 255, color.a), rowIndex == 2 ? glow * 0.64f : glow);
+            Vector3 row = lip[i];
+            Vector2 position = point.Position + point.Landward * (row.x * curl);
+            GetSurface(position, out _, out float water, sampleBed: false);
+            bool outerRow = i == 0 || i == Rows - 1;
+            float elevation = (outerRow ? water : Mathf.Max(water, height * row.y)) + 0.012f;
+            elevation = Mathf.Min(TideSurfProfile.MaximumCrest, elevation);
+            Color32 color = i <= 1 ? lipShade : lipCap;
+            color.a = (byte)Mathf.RoundToInt(255f * Mathf.Clamp01(row.z * fade));
+            if (glow > 0f && row.z > 0f)
+                color = Color32.Lerp(color, new Color32(28, 165, 255, color.a), i == 2 ? glow * 0.64f : glow);
+            WriteFoamVertex(index, position, elevation, color);
         }
-        WriteFoamVertex(index, position, elevation, color);
     }
 
-    private void DrawSwash(Vector2 eye, float cycles, float strength, float light, float altitudeFade)
+    private void DrawSwash(Vector2 eye, float cycles, float strength, float altitudeFade)
     {
-        foreach (Segment segment in shore)
+        foreach (SwashSegment segment in shore)
         {
             if (ribbonCount == MaximumRibbons)
                 return;
-            Point a = segment.A;
-            Point b = segment.B;
+            Point a = segment.Line.A;
+            Point b = segment.Line.B;
             (float reachA, float opacityA) = AdvanceSwash(a, eye, cycles, strength, altitudeFade);
             (float reachB, float opacityB) = AdvanceSwash(b, eye, cycles, strength, altitudeFade);
-            if (opacityA + opacityB < 0.008f || CrossesRoom(a, b, Mathf.Max(reachA, reachB), SwashStart))
+            if (opacityA + opacityB < 0.008f ||
+                ((segment.NearRoom || strength > 1f) && CrossesRoom(a, b, Mathf.Max(reachA, reachB), SwashStart)))
                 continue;
 
             int index = ribbonCount++ * VerticesPerRibbon;
-            for (int row = 0; row < Rows; row++)
-            {
-                WriteSwash(index++, a, wash[row], reachA, opacityA, light);
-                WriteSwash(index++, b, wash[row], reachB, opacityB, light);
-            }
+            if (index == 0 || !CopyEndpoint(index, index, a))
+                WriteSwash(index, a, reachA, opacityA);
+            if (index == 0 || !CopyEndpoint(index, index + 1, b))
+                WriteSwash(index + 1, b, reachB, opacityB);
+            lastRibbon = segment.Line;
         }
     }
 
@@ -328,16 +399,22 @@ internal sealed class TideOceanBreakers
         return (maximum * runup * strength, opacity);
     }
 
-    private void WriteSwash(int index, Point point, Vector2 stripe, float reach, float opacity, float light)
+    private void WriteSwash(int index, in Point point, float reach, float opacity)
     {
-        float offset = Mathf.Lerp(SwashStart, reach, stripe.x);
-        Vector2 position = point.Position + point.Landward * offset;
-        GetSurface(position, out float bed, out float water);
-        float elevation = Mathf.Min(TideSurfProfile.MaximumCrest, Mathf.Max(bed, water) + 0.022f);
-        float shallow = 1f - TideOceanPattern.Smooth(0.20f, 0.31f, bed);
-        float alpha = stripe.y * opacity * shallow * Mathf.Lerp(0.62f, 1f, point.Turbulence);
-        Color32 color = stripe.x <= 0.81f ? Color(162, 199, 193, light, alpha) : Color(228, 244, 240, light, alpha);
-        WriteFoamVertex(index, position, elevation, color);
+        float turbulence = Mathf.Lerp(0.62f, 1f, point.Turbulence);
+        for (int i = 0; i < Rows; i++, index += 2)
+        {
+            Vector2 stripe = wash[i];
+            float offset = Mathf.LerpUnclamped(SwashStart, reach, stripe.x);
+            Vector2 position = point.Position + point.Landward * offset;
+            GetSurface(position, out float bed, out float water);
+            float elevation = Mathf.Min(TideSurfProfile.MaximumCrest, Mathf.Max(bed, water) + 0.022f);
+            float shallow = 1f - TideOceanPattern.Smooth(0.20f, 0.31f, bed);
+            float alpha = stripe.y * opacity * shallow * turbulence;
+            Color32 color = stripe.x <= 0.81f ? washShade : washCap;
+            color.a = (byte)Mathf.RoundToInt(255f * Mathf.Clamp01(alpha));
+            WriteFoamVertex(index, position, elevation, color);
+        }
     }
 
     private void WriteFoamVertex(int index, Vector2 position, float elevation, Color32 color)
@@ -367,12 +444,10 @@ internal sealed class TideOceanBreakers
         int row = Mathf.FloorToInt(rows.Coordinate(position.y));
         if ((uint)column >= side - 1 || (uint)row >= side - 1)
             return true;
-        int first = row * side + column;
-        return roomQuads[row * (side - 1) + column] || cappedCorners[first] || cappedCorners[first + 1] ||
-            cappedCorners[first + side] || cappedCorners[first + side + 1];
+        return blocked[row * (side - 1) + column];
     }
 
-    private void GetSurface(Vector2 position, out float bed, out float water)
+    private void GetSurface(Vector2 position, out float bed, out float water, bool sampleBed = true)
     {
         float x = Mathf.Clamp(columns.Coordinate(position.x), 0f, side - 1.01f);
         float z = Mathf.Clamp(rows.Coordinate(position.y), 0f, side - 1.01f);
@@ -384,7 +459,9 @@ internal sealed class TideOceanBreakers
         int d = c + 1;
         float u = x - column;
         float v = z - row;
-        bed = -Mathf.Lerp(Mathf.Lerp(depths[a], depths[b], u), Mathf.Lerp(depths[c], depths[d], u), v);
+        // x and z were clamped before taking their fractional parts.
+        bed = sampleBed ? -Mathf.LerpUnclamped(Mathf.LerpUnclamped(depths[a], depths[b], u),
+            Mathf.LerpUnclamped(depths[c], depths[d], u), v) : 0f;
         // The surface mesh splits a quad along the edge between b and c.
         float yA = waterVertices[a].y;
         float yB = waterVertices[b].y;
@@ -396,9 +473,8 @@ internal sealed class TideOceanBreakers
     private static float NearFade(Vector2 position, Vector2 eye) =>
         1f - TideOceanPattern.Smooth(CrestFadeStart * CrestFadeStart, CrestFadeEnd * CrestFadeEnd, (position - eye).sqrMagnitude);
 
-    private static Color32 Color(int red, int green, int blue, float light, float opacity) => new(
-        (byte)Mathf.RoundToInt(red * light), (byte)Mathf.RoundToInt(green * light), (byte)Mathf.RoundToInt(blue * light),
-        (byte)Mathf.RoundToInt(255f * Mathf.Clamp01(opacity)));
+    private static Color32 LitColor(int red, int green, int blue, float light) => new(
+        (byte)Mathf.RoundToInt(red * light), (byte)Mathf.RoundToInt(green * light), (byte)Mathf.RoundToInt(blue * light), 255);
 
     internal static Color32[] CreateFoamPixels()
     {

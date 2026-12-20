@@ -38,25 +38,31 @@ internal sealed partial class WaveImpact
         _leaks.Clear();
         _corrosionTargets.Clear();
         _seaAccess.BeginSample();
+        float maxHeight = TideSchedule.SeaLevel + (frame.Active ? TideSchedule.HeightForPass(frame.Pass) : 0f) + 2f;
         foreach (Thing thing in OcclusionManager.AllThings.Active())
         {
-            if (thing is not Structure panel || panel is not (Wall or Frame or Door) || !panel)
+            if (thing is not Structure panel || panel is not (Wall or Frame or Door))
                 continue;
             try
             {
-                if (panel.GridController != world || panel.IsCursor || panel.IsBeingDestroyed ||
-                    panel.DamageState is not { MaxDamage: > 0f, Indestructable: false } damage ||
-                    damage.Total >= damage.MaxDamage || panel.IsBroken || panel.CurrentBuildStateIndex < 0)
+                // With corrosion off, an undamaged panel needs no Unity or
+                // geometry checks. DamageState is a managed field on Thing.
+                if (panel.DamageState is not { MaxDamage: > 0f, Indestructable: false } damage)
                     continue;
                 double rate = LeakRate(damage);
                 if (!corrosionEnabled && rate <= 0d) continue;
+                if (!panel || panel.GridController != world || panel.IsCursor || panel.IsBeingDestroyed ||
+                    damage.Total >= damage.MaxDamage || panel.IsBroken || panel.CurrentBuildStateIndex < 0)
+                    continue;
 
                 Vector3 center = panel.CenterPosition;
-                if (center.y > TideSchedule.SeaLevel + (frame.Active ? TideSchedule.HeightForPass(frame.Pass) : 0f) + 2f)
-                    continue;
+                if (center.y > maxHeight) continue;
                 if (panel.CanAirPass)
                 {
-                    if (corrosionEnabled && panel is Frame or Wall && CanAffectStructure(panel) &&
+                    // Rust samples the panel center. Leak samples below use
+                    // individual faces and can reach past that center.
+                    if (corrosionEnabled && panel is Frame or Wall &&
+                        (center.y < TideSchedule.SeaLevel || InWake(center, frame, out _)) && CanAffectStructure(panel) &&
                         panel.RepairTools?.ToolEntry2?.PrefabName is "ItemIronSheets" or "ItemSteelSheets" &&
                         panel.RepairTools.IsValid() && ExposedMetal(world, panel, center, frame))
                         _corrosionTargets.Add(panel);
@@ -170,14 +176,19 @@ internal sealed partial class WaveImpact
         }
     }
 
+    private static bool InWake(Vector3 point, TideSchedule.Frame frame, out float behind)
+    {
+        behind = frame.Front - frame.Direction * point.x;
+        return frame.Active && behind >= 0f && behind < TideSchedule.WaveTailReach &&
+            Math.Abs(point.x) <= TideSchedule.HalfReach;
+    }
+
     private bool InSeawater(Structure panel, WorldGrid outside, Vector3 point, TideSchedule.Frame frame)
     {
         if (point.y < TideSchedule.SeaLevelAt(frame, point.x))
             return _seaAccess.ReachesSea(panel.GridController, outside.Value, frame) ||
                 TideSeaAccess.WetFromLocalWater(panel.GridController, outside, point.y, needsSupply: !panel.CanAirPass);
-        float behind = frame.Front - frame.Direction * point.x;
-        if (!frame.Active || behind < 0f || behind >= TideSchedule.WaveTailReach ||
-            Math.Abs(point.x) > TideSchedule.HalfReach) return false;
+        if (!InWake(point, frame, out float behind)) return false;
 
         // Sample the falling side of the same wave profile used for rendering.
         // The tall front cannot feed a crack after only the low wake remains.

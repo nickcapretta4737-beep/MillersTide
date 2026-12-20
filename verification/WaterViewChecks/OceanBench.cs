@@ -10,31 +10,50 @@ internal static class OceanBench
     internal static void Run()
     {
         var pattern = new TideOceanPattern(out _);
-        foreach (bool beach in new[] { false, true })
+        foreach (string scenario in new[] { "ocean", "shore", "breakers", "stationary pool", "walking pool" })
         {
             var sea = new TideOceanNearMesh();
             var mesh = new Mesh();
             var foam = new Mesh();
-            var coast = new TideOceanCoast { Beach = beach };
+            var crests = scenario == "breakers" ? new Mesh() : null;
+            var coast = new TideOceanCoast
+            {
+                Beach = scenario is "shore" or "breakers",
+                Disconnected = scenario.EndsWith("pool")
+            };
             sea.BuildIfNeeded(mesh, foam, default, 1, [new(5, 3), new(-1, 3)], [new(7, 3)]);
             void Draw(int i)
             {
                 var eye = new Vector3(3.8f * MathF.Sin(i * .1f), 1.64f, 3.7f * MathF.Cos(i * .14f));
                 var phase = new Vector2((i % 333) * .003f, (i % 177) * .005f);
-                sea.Animate(mesh, foam, pattern, coast, eye, phase, .95f, new TideOceanReflection(.8f), i / 30f, true);
+                if (scenario == "stationary pool") eye = new Vector3(1, 1.64f, 1);
+                sea.Animate(mesh, foam, pattern, coast, eye, phase, .95f, new TideOceanReflection(.8f), i / 30f, true, crests);
             }
 
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            int positions = 0, colors = 0;
             for (int i = 0; i < 512; i += 7)
             {
+                var oldPoints = mesh.Vertices;
+                var oldColors = mesh.Colors;
                 Draw(i);
+                if (!ReferenceEquals(oldPoints, mesh.Vertices)) positions++;
+                if (!ReferenceEquals(oldColors, mesh.Colors)) colors++;
                 hash.AppendData(MemoryMarshal.AsBytes(mesh.Vertices.AsSpan()));
                 hash.AppendData(MemoryMarshal.AsBytes(mesh.Colors.AsSpan()));
                 hash.AppendData(MemoryMarshal.AsBytes(foam.Vertices.AsSpan()));
                 hash.AppendData(MemoryMarshal.AsBytes(foam.Colors.AsSpan()));
                 hash.AppendData(MemoryMarshal.AsBytes(foam.Uvs.AsSpan()));
+                if (crests != null)
+                {
+                    hash.AppendData(MemoryMarshal.AsBytes(crests.Vertices.AsSpan()));
+                    hash.AppendData(MemoryMarshal.AsBytes(crests.Uvs.AsSpan()));
+                    hash.AppendData(MemoryMarshal.AsBytes(crests.Colors.AsSpan()));
+                    hash.AppendData(MemoryMarshal.AsBytes(crests.Triangles.AsSpan()));
+                }
             }
             mesh.SkipUpload = foam.SkipUpload = true;
+            if (crests != null) crests.SkipUpload = true;
             var samples = new double[9];
             for (int i = 0; i < 1200; i++) Draw(i);
             long start = GC.GetAllocatedBytesForCurrentThread();
@@ -47,7 +66,7 @@ internal static class OceanBench
             }
             long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
             Array.Sort(samples);
-            Console.WriteLine($"{(beach ? "shore" : "ocean")} {samples[4]:F2} us/update, {bytes} B total, {Convert.ToHexString(hash.GetHashAndReset())}");
+            Console.WriteLine($"{scenario} {samples[4]:F2} us/update, {bytes} B total, {positions} position / {colors} color uploads, {Convert.ToHexString(hash.GetHashAndReset())}");
         }
     }
 }

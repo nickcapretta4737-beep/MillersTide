@@ -17,13 +17,16 @@ namespace TerrainSystem
     internal static class VoxelConstants
     {
         internal const int Offset = 2048;
+        internal const int Size = 2 * Offset;
         internal static readonly Vector3 TerrainMeshOffset = new(0.499f, 0.499f, 0.499f);
     }
 
     internal sealed class VoxelTerrain
     {
         internal static readonly VoxelTerrain Instance = new();
-        internal static object Octree = new(), ReadOnlyOctree = new();
+        internal sealed class Tree { public object Root = new(); }
+        internal static Tree Octree = new();
+        internal static object ReadOnlyOctree = new();
         internal static int CoastX = int.MinValue;
         internal static float? RoofHeight;
         internal bool OctreeRaycast(Vector3 from, Vector3 direction, out Vector3? roof)
@@ -32,7 +35,14 @@ namespace TerrainSystem
             return roof.HasValue;
         }
         internal static byte GetReadonlyDensityWorldSpace(Vector3Int p) => p.x < CoastX ? (byte)255 : (byte)0;
-        internal static float GetDensityWorldSpace(Vector3Int p) => 0f;
+        internal static readonly Dictionary<Vector3Int, byte> Live = new();
+        internal static int Reads;
+        internal static int SolidThrough = -1;
+        internal static float GetDensityWorldSpace(Vector3Int p)
+        {
+            Reads++;
+            return p.y <= SolidThrough ? 1f : Live.GetValueOrDefault(p) / 255f;
+        }
         public static implicit operator bool(VoxelTerrain terrain) => terrain != null;
     }
 }

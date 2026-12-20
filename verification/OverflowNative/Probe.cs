@@ -271,9 +271,11 @@ internal sealed class OverflowCheck : BaseUnityPlugin
                     .Any(id => id.EndsWith(suffix, StringComparison.Ordinal)) == true;
             Require(Patched(typeof(FloorDrain), "DrainFromNextShell", ".intakes") &&
                 Patched(typeof(FloorDrain), "OnAtmosphericTick", ".intakes") &&
-                Patched(typeof(FloorDrain), "OnAtmosphericTick", ".pipeoverflow"), "native inlet and relief hooks");
+                Patched(typeof(FloorDrain), "OnAtmosphericTick", ".pipeoverflow") &&
+                Patched(typeof(Assets.Scripts.Atmospherics.AtmosphericsManager), "AtmosphericsNetworksTick", ".pipeoverflow"),
+                "native inlet and relief hooks, including the final check before network damage");
             double limit = (double)AccessTools.PropertyGetter(TypeOf("TidePipeOverflow"), "ReliefKPa").Invoke(null, null);
-            Require(Math.Abs(limit - 4802.805) < .01, "live pipe relief pressure " + limit + " kPa");
+            Require(Math.Abs(limit - 1000) < .01, "live pipe relief pressure " + limit + " kPa");
             using var swimming = (IDisposable)AccessTools.GetDeclaredConstructors(TypeOf("TideWaterMotion"))
                 .Single(c => !c.IsStatic).Invoke(new object[] { null });
             Require(Patched(typeof(MovementController), "AddContacts", ".watermotion") &&
@@ -286,6 +288,10 @@ internal sealed class OverflowCheck : BaseUnityPlugin
             onLoad?.Invoke();
             var overflow = Prefab.Find<FloorDrain>("StructureMillerTidePipeOverflow");
             Require(overflow && overflow != drain, "separate emitter prefab");
+            Require(overflow.PlacementType == PlacementSnap.Grid && overflow.RotationAxis == RotationAxis.All &&
+                overflow.AllowedRotations == AllowedRotations.All &&
+                overflow.GetConnectionType() == Assets.Scripts.Util.SmartRotate.ConnectionType.Exhaustive &&
+                overflow.GetOpenEndsPermutation().SequenceEqual(Enumerable.Range(0, 6)), "three axes and all 24 inlet and cap orientations");
             Require(overflow.OpenEnds.Count == 1 && overflow.OpenEnds[0].Transform &&
                 overflow.OpenEnds[0].ConnectionType == NetworkType.PipeLiquid &&
                 Vector3.Distance(overflow.OpenEnds[0].Transform.localPosition, Vector3.back * .344f) < .0001f &&

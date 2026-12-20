@@ -48,6 +48,7 @@ namespace MillersTide
     }
     internal sealed partial class WaveImpact
     {
+        private const float FloodDoorSearchMargin = 12f, FloodShellSearchMargin = 64f;
         internal WaveImpact(Action<Human, Vector3, float, long> notify = null) => _notifyPlayerHit = notify;
         readonly HashSet<long> _floodDamagedPrinterIds = [];
         readonly HashSet<WorldGrid> _surgeWaterCells = [];
@@ -126,15 +127,26 @@ internal readonly record struct Unit(double Value)
     public static Unit operator -(Unit a, Unit b) => new(a.Value - b.Value);
 }
 internal static class Chemistry { public enum GasType { Water, PollutedWater } }
-internal record MoleQuantity(double Value);
+internal record MoleQuantity(double Value)
+{
+    public static readonly MoleQuantity Zero = new(0d);
+    public static bool operator >(MoleQuantity a, MoleQuantity b) => a.Value > b.Value;
+    public static bool operator <(MoleQuantity a, MoleQuantity b) => a.Value < b.Value;
+}
 internal readonly record struct MoleEnergy(double Value);
 internal record struct Mole(Chemistry.GasType Gas, MoleQuantity Amount, MoleEnergy Energy)
 {
+    public MoleQuantity Quantity => Amount ?? MoleQuantity.Zero;
+    public void Clear() => this = new(Gas, MoleQuantity.Zero, default);
     public static Unit MolarVolume(Chemistry.GasType gas) => new(.018d);
     public static double SpecificHeat(Chemistry.GasType gas) => gas == Chemistry.GasType.Water ? 75d : 74d;
 }
 internal readonly record struct TemperatureKelvin(double Value) { public double ToDouble() => Value; }
-internal static class PlanetaryAtmosphereSimulation { public static TemperatureKelvin AggregateTemperature; }
+internal static class PlanetaryAtmosphereSimulation
+{
+    public static TemperatureKelvin AggregateTemperature;
+    public static bool IsInSpaceAtmosphere(WorldGrid grid) => grid.Value.y >= 4500;
+}
 internal static class MoleHelper { public static double GetInWorldVolumeMultiplier(Chemistry.GasType type) => 500d; }
 internal class GasMixture
 {

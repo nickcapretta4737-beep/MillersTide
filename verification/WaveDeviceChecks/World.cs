@@ -71,8 +71,11 @@ namespace UnityEngine
     }
 }
 
+internal enum StructureElement { Center, Down, Up }
 internal readonly record struct Grid3(int x, int y, int z)
 {
+    public static readonly Grid3 Up = new(0, 20, 0);
+    public static Grid3 operator -(Grid3 a, Grid3 b) => new(a.x - b.x, a.y - b.y, a.z - b.z);
     public Vector3 ToVector3() => new(x * 0.1f, y * 0.1f, z * 0.1f);
     public static implicit operator Vector3(Grid3 v) => v.ToVector3();
 }
@@ -106,8 +109,15 @@ internal class GridController
     public bool CanContainAtmos(WorldGrid g, bool allowCrewModules) => true;
     public readonly Dictionary<WorldGrid, Structure> Supports = [];
     public T Get<T>(WorldGrid g) where T : Structure => Supports.GetValueOrDefault(g) as T;
+    public T Get<T>(Grid3 grid, StructureElement element) where T : Structure =>
+        element == StructureElement.Center ? Get<T>(new WorldGrid(grid)) :
+        GetFaceStructures(new(grid.x, grid.y + (element == StructureElement.Up ? 10 : -10), grid.z)).FirstOrDefault() as T;
 }
-internal static class WorldManager { public static string CurrentWorldId = TidePlugin.WorldId; }
+internal static class WorldManager
+{
+    public static string CurrentWorldId = TidePlugin.WorldId;
+    public static bool HasGravityAtHeight(float height) => height < 500f;
+}
 internal static class GameManager { public static bool RunSimulation => !NetworkManager.IsClient; }
 internal static class ThreadedManager { public static bool IsThread; }
 internal static class NetworkManager { public static bool IsClient, IsServer; }

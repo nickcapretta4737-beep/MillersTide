@@ -38,13 +38,13 @@ void Setup(params Structure[] parts)
     Time.unscaledTime += 2;
 }
 
-void Draw(string name, bool visible = true, float amount = density)
+void Draw(string name, bool visible = true, float amount = density, float farDistance = end)
 {
     camera.transform.position = eye;
     camera.transform.forward = (face.ToVector3() - eye).normalized;
     Time.unscaledTime += 1f / 60f;
     Graphics.Draws = 0;
-    fog.Draw(camera, 7, tint, amount, start, end);
+    fog.Draw(camera, 7, tint, amount, start, farDistance);
     Require(Graphics.Draws == (visible ? 1 : 0), $"{name} expected {(visible ? 1 : 0)} draw(s), got {Graphics.Draws}");
     if (!visible) return;
     Mesh mesh = Graphics.Last;
@@ -102,6 +102,12 @@ var window = new WallTransparent { CanLightPass = true };
 Setup(window);
 Draw("Window");
 var single = Graphics.Last.Vertices.Length;
+var positions = Graphics.Last.Vertices;
+var colors = Graphics.Last.Colors;
+var indices = Graphics.Last.Triangles;
+Draw("Stationary view");
+Require(positions == Graphics.Last.Vertices && colors == Graphics.Last.Colors && indices == Graphics.Last.Triangles,
+    "Stationary view uploaded identical fog geometry");
 // Deliberately avoid sampling the shared edge of adjacent triangles.
 Vector3 rayPoint = face.ToVector3() + new Vector3(0, .123f, -.273f);
 float near = Opacity(rayPoint, .1f), middle = Opacity(rayPoint, 10), far = Opacity(rayPoint);
@@ -109,7 +115,14 @@ Require(Opacity(rayPoint, -.4f) == 0 && Opacity(rayPoint, 0) == 0, "Interior pro
 Require(Opacity(rayPoint + up * 1.2f) == 0, "Fog escaped into the wall");
 Require(near < middle && middle < far && MathF.Abs(far - density) < .001f,
     $"Expected depth-dependent opacity ending at {density}, got {near}, {middle}, {far}");
+Draw("Drifting fog", farDistance: 14f);
+Require(positions != Graphics.Last.Vertices && colors == Graphics.Last.Colors && indices == Graphics.Last.Triangles &&
+    Opacity(rayPoint, 10f) > middle, "Drift should update only depth along the rays");
+Draw("Returning fog");
+positions = Graphics.Last.Vertices;
 Draw("Thin fog", amount: .16f);
+Require(positions == Graphics.Last.Vertices && colors != Graphics.Last.Colors && indices == Graphics.Last.Triangles,
+    "A density change should update only the fog colors");
 Require(MathF.Abs(Opacity(rayPoint) - .16f) < .001f, "Fading fog must respect the weather density");
 Draw("Clear weather", false, 0);
 tint = new Color(.66f, .76f, .79f);
@@ -117,11 +130,16 @@ Draw("Daylight tint");
 tint = new Color(.042f, .085f, .13f);
 Draw("Night tint");
 var originalEye = eye;
+eye += new Vector3(.1f, 0, .1f);
+Draw("Moving without changing tessellation");
+Require(positions != Graphics.Last.Vertices && indices == Graphics.Last.Triangles,
+    "Eye movement should reuse indices while updating sight lines");
 eye = new(-.38f, 25.55f, 1.28f);
 rooms[new WorldGrid(eye).Value] = interior;
 Draw("Moving close to glass");
 Require(Graphics.Last.Vertices.Length > single && MathF.Abs(Opacity(rayPoint) - density) < .001f,
     "Close view lost opening coverage");
+Require(indices != Graphics.Last.Triangles, "Changing resolution left stale indices");
 eye = new(-25f, 25.15f, -4.1f);
 rooms[new WorldGrid(eye).Value] = interior;
 Draw("Walking back across a hall");
@@ -131,6 +149,29 @@ eye = new(-110f, 25f, 1f);
 Draw("Out of range", false);
 eye = originalEye;
 Draw("Returning to the window after range culling");
+var firstFace = face;
+face = new Grid3(0, 250, 30);
+Setup(window);
+Draw("Second window with matching tessellation");
+Require(MathF.Abs(Opacity(face.ToVector3() + new Vector3(0, .123f, -.273f)) - density) < .001f &&
+    Opacity(rayPoint) == 0f, "A different pane reused the previous sight lines");
+face = firstFace;
+Setup(window);
+Draw("Returning to the first window");
+var distant = new Grid3(0, 250, 70);
+var distantRay = distant.ToVector3() + new Vector3(0, .11f, -.31f);
+window.BlockingGrids = [face, distant];
+rooms[new WorldGrid(distant.ToVector3() - normal).Value] = interior;
+Time.unscaledTime += 2;
+Graphics.Draws = 0;
+fog.Draw(camera, 7, tint, density, start, end);
+Require(Graphics.Draws == 1 && Graphics.Last.Vertices.Length == single + 4 * 12 &&
+    MathF.Abs(Opacity(rayPoint) - density) < .001f && MathF.Abs(Opacity(distantRay) - density) < .001f,
+    "Mixed tessellation should retain independent fog columns across two panes");
+rooms.Remove(new WorldGrid(distant.ToVector3() - normal).Value);
+Draw("Second pane no longer leads outdoors");
+Require(Graphics.Last.Vertices.Length == single && Opacity(distantRay) == 0,
+    "Closing a pane left stale geometry visible on the next frame");
 rooms.Remove(Side(-1));
 Draw("No interior-facing side", false);
 rooms[Side(-1)] = interior;

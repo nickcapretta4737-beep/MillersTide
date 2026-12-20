@@ -9,6 +9,9 @@ namespace MillersTide;
 
 internal sealed class TideRainVisuals : IDisposable
 {
+    // Optional fine droplets reuse this roof/water trace without making more raycasts.
+    internal static event Action<Vector3, float> TestedColumn;
+
     private const float EmitterHeight = 16f;
     private const float EmitterHalfWidth = 17f;
     private const float EmitterHalfHeight = 2.5f;
@@ -178,6 +181,7 @@ internal sealed class TideRainVisuals : IDisposable
         bool exposedWater = water.TryRainSurface(x, z, out float surface, out bool calm) && surface > cover;
         if (exposedWater)
             cover = surface;
+        TestedColumn?.Invoke(new Vector3(x, origin.y, z), Mathf.Max(cover, origin.y - 40f));
         if (GetVisibleLifetime(spawnTop, MinimumDropSpeed, MaximumDropLifetime, cover) <= 0f)
             return;
 

@@ -39,7 +39,9 @@ internal sealed class TideMannedRoutes : IDisposable
         var motion = AccessTools.DeclaredMethod(typeof(Rocket), "MoveToTarget", Type.EmptyTypes);
         try
         {
-            patches.Patch(canTarget, postfix: new HarmonyMethod(typeof(TideMannedRoutes), nameof(AllowExpeditionStop)));
+            patches.Patch(canTarget, postfix: new HarmonyMethod(typeof(TideMannedRoutes), nameof(CheckCrewDestination)));
+            patches.Patch(AccessTools.DeclaredMethod(typeof(Rocket), nameof(Rocket.PhysicsUpdate), Type.EmptyTypes),
+                prefix: new HarmonyMethod(typeof(TideMannedRoutes), nameof(CheckQueuedDeparture)));
             var adjust = new HarmonyMethod(typeof(TideMannedRoutes), nameof(AdjustPhysicalHeight));
             patches.Patch(transition, transpiler: adjust);
             patches.Patch(motion, transpiler: adjust);
@@ -51,32 +53,73 @@ internal sealed class TideMannedRoutes : IDisposable
         }
     }
 
-    private static void AllowExpeditionStop(SpaceMapNode __0, ref bool __result)
+    // Both map panels, the host avionics and boarding checks use this method
+    // for crewed rockets only. Null cancels a route, including emergency returns.
+    private static void CheckCrewDestination(SpaceMapNode __0, ref bool __result)
     {
-        if (__result || WorldSetting.Current?.Id != TidePlugin.WorldId || __0?.Data == null ||
-            !__0.IsCharted || __0.BeingDestroyed || __0.Owner != null)
-            return;
+        if (__0 == null || WorldManager.CurrentWorldId != TidePlugin.WorldId) return;
 
         SpaceMap map = SpaceMap.Current;
-        if (map?.Data?.Id != SpaceMapId || map.BeingDestroyed || (map.EntryNode != __0 && !map.Nodes.Contains(__0)) ||
-            !IsExpeditionStop(__0.NodeType, __0.Data.Id))
+        if (map?.Data?.Id != SpaceMapId) return;
+        __result = false;
+        if (map.BeingDestroyed || map.Nodes == null || !__0.IsCharted || __0.BeingDestroyed ||
+            (map.EntryNode != __0 && !map.Nodes.Contains(__0)))
             return;
 
-        // Crew stay in the same rocket. Game-provided landing physics handle the trip
-        // back to a native launch mount, so expose stops only while a return path exists.
+        // Native pad nodes exist from the first construction step and have
+        // no Data. Validate the selected pad itself, never a pad elsewhere.
+        if (__0.NodeType is NodeType.LaunchPad or NodeType.LowOrbitLaunchPad)
+        {
+            __result = UsableMount(map, __0);
+            return;
+        }
+
+        if (!WorldManager.IsCreative() || __0.Owner != null || !IsExpeditionStop(__0.NodeType, __0.Data?.Id))
+            return;
+
+        // Creative can still visit chart locations if there is a route home.
         foreach (SpaceMapNode candidate in map.Nodes)
         {
-            if (candidate?.NodeType is not (NodeType.LaunchPad or NodeType.LowOrbitLaunchPad) ||
-                candidate.BeingDestroyed || candidate.IsDestroyedLaunchPadNode || !candidate.IsCharted ||
-                candidate.Owner is not LaunchMount mount || !mount || mount.IsBeingDestroyed || mount.IsBroken)
-                continue;
-
-            if (SpaceMapPathFinder.GetNextConnection(__0, candidate, out _, out _))
+            if (UsableMount(map, candidate) && SpaceMapPathFinder.GetNextConnection(__0, candidate, out _, out _))
             {
                 __result = true;
                 return;
             }
         }
+    }
+
+    private static bool UsableMount(SpaceMap map, SpaceMapNode node)
+    {
+        if (node?.NodeType is not (NodeType.LaunchPad or NodeType.LowOrbitLaunchPad) ||
+            node.BeingDestroyed || !node.IsCharted || node.Owner is not LaunchMount mount || !mount ||
+            mount.IsBeingDestroyed || mount.IsBroken || mount.SpaceMapNode != node ||
+            mount.BuildStates is not { Count: > 0 } || mount.CurrentBuildStateIndex < 0)
+            return false;
+
+        bool orbital = node.NodeType == NodeType.LowOrbitLaunchPad;
+        var parent = orbital ? map.LowOrbitHubNode : map.EntryNode;
+        if (parent == null || parent.BeingDestroyed || node.ParentConnection?.Parent != parent ||
+            mount.IsOrbital != orbital || WorldManager.HasGravityAtHeight(mount.Position.y) == orbital)
+            return false;
+
+        // IsStructureCompleted also accepts intermediate manufacturing stages.
+        // The designated first Moon landing alone allows an unfinished pad.
+        int last = mount.BuildStates.Count - 1;
+        return mount.CurrentBuildStateIndex == last ? mount.IsStructureCompleted :
+            orbital && mount.CurrentBuildStateIndex < last && TideFirstLanding.IsUnfinishedStarter(mount);
+    }
+
+    private static void CheckQueuedDeparture(Rocket __instance)
+    {
+        // A save or queued launch may predate the current rules or a pad
+        // deconstruction. Recheck before departure only. Leave native abort,
+        // turn-around and landing legs intact. The game checks host and crew.
+        if (__instance.TargetNode == null || __instance.TargetNode == __instance.CurrentNode ||
+            __instance.BeingDestroyed || __instance.Progress != 0f || __instance.Velocity != 0f ||
+            __instance.RocketState is not (RocketState.OnLaunchMount or RocketState.None or RocketState.InSpace) ||
+            WorldManager.CurrentWorldId != TidePlugin.WorldId || WorldManager.IsCreative())
+            return;
+        __instance.EnforceMannedTargetRestriction();
     }
 
     // The native map already connects both types of pad through Entry and

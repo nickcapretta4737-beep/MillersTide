@@ -22,6 +22,7 @@ internal sealed class TidePersistence : IDisposable
     private const string ArrivalMarker = "<?MillerTideArrivals ";
     private const string SeaweedMarker = "<?MillerTideSeaweed ";
     private const string LandingMarker = "<?MillerTideFirstLanding ";
+    private const string ExpeditionMarker = "<?MillerTideExpeditions ";
     private const string DepositsMarker = "<?MillerTideImpactOre ";
     private const int MaxDepositsLength = 1024;
     private const string CorrosionMarker = "<?MillerTideCorrosion 1?>";
@@ -63,7 +64,7 @@ internal sealed class TidePersistence : IDisposable
     private const int SeaweedSnapshotLength = 32;
     private static readonly int MaximumSaveTailBytes = MaximumTideTailBytes + TideRodStormBudget.MaximumSnapshotLength +
         128 + CorrosionStamp.Length + 4 * MaximumHeaderLength + TideArrivalProtection.MaximumSnapshotLength +
-        SeaweedSnapshotLength + MaxDepositsLength + 64;
+        SeaweedSnapshotLength + MaxDepositsLength + 64 + ExpeditionMarker.Length + 6;
     private const int MaximumSeenPlayers = 1024;
     private const int MaximumSavedWaterCells = 64;
 
@@ -90,9 +91,11 @@ internal sealed class TidePersistence : IDisposable
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, OutpostRevision> worldsWithOutpost = new();
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, string> worldsWithRodStrikes = new();
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, string> worldsWithDives = new();
+    private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, string> worldsWithExpeditions = new();
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, byte[]> worldsWithCorrosion = new();
     private OrbitalSimulation corrosiveWorld;
     private (OrbitalSimulation System, int Mask) diveProgress;
+    private (OrbitalSimulation System, object Planet, byte Mask) expeditions;
     private (OrbitalSimulation System, TidePersistedSweepState State) loaded;
     private (OrbitalSimulation System, TideAtmosphereRevision Revision) pendingPresetRetry;
     private OrbitalSimulation clientElapsedSystem;
@@ -164,6 +167,19 @@ internal sealed class TidePersistence : IDisposable
         set => diveProgress = (OrbitalSimulation.System, value);
     }
 
+    internal int ExpeditionMask => GameManager.RunSimulation && expeditions.System != null &&
+        ReferenceEquals(expeditions.System, OrbitalSimulation.System) &&
+        ReferenceEquals(expeditions.Planet, expeditions.System.PlayerBody) ? expeditions.Mask : 0;
+
+    // Only the host provisions sites. Salvaging the last piece must never
+    // clear the receipt, even if no current expedition is active at save time.
+    internal void RecordExpeditions(int mask)
+    {
+        int bits = mask & byte.MaxValue;
+        if (bits == 0 || !GameManager.RunSimulation || OrbitalSimulation.System is not { } system) return;
+        expeditions = (system, system.PlayerBody, (byte)(ExpeditionMask | bits));
+    }
+
     internal string SeaweedProgress
     {
         get => ReferenceEquals(seaweed.Planet, OrbitalSimulation.System?.PlayerBody) ? seaweed.State : null;
@@ -204,6 +220,9 @@ internal sealed class TidePersistence : IDisposable
         // Snapshot the option here. The archive writer may finish after switching worlds.
         if (CorrosionEnabled)
             instance.worldsWithCorrosion.GetValue(__result, static _ => CorrosionStamp);
+        int sites = instance.ExpeditionMask;
+        if (sites != 0)
+            instance.worldsWithExpeditions.GetValue(__result, _ => sites.ToString("X2"));
 
         var pendingPreset = instance.pendingPresetRetry;
         var preset = pendingPreset.System != null && ReferenceEquals(pendingPreset.System, OrbitalSimulation.System)
@@ -393,6 +412,11 @@ internal sealed class TidePersistence : IDisposable
             }
             if (owner.worldsWithCorrosion.TryGetValue(worldData, out var corrosion))
                 stream.Write(corrosion, 0, corrosion.Length);
+            if (owner.worldsWithExpeditions.TryGetValue(worldData, out var expeditions))
+            {
+                byte[] stamp = Encoding.ASCII.GetBytes($"\n{ExpeditionMarker}{expeditions}?>\n");
+                stream.Write(stamp, 0, stamp.Length);
+            }
             if (owner.worldsWithDives.TryGetValue(worldData, out var sites))
             {
                 byte[] stamp = Encoding.ASCII.GetBytes(sites);
@@ -448,6 +472,7 @@ internal sealed class TidePersistence : IDisposable
             // If the archive cannot be checked, do not replenish previously salvaged ruins.
             TideLunarLayoutLoader.OnRead(world);
             instance.worldsWithDives.GetValue(world, _ => TideDivePlan.Stamp(TideDivePlan.All));
+            instance.worldsWithExpeditions.GetValue(world, static _ => "FF");
             LogStateError("reading", error);
             return;
         }
@@ -471,6 +496,8 @@ internal sealed class TidePersistence : IDisposable
             instance.loadedArrivals.GetValue(world, _ => arrivals);
         if (tail.IndexOf(CorrosionMarker, StringComparison.Ordinal) >= 0)
             instance.worldsWithCorrosion.GetValue(world, static _ => CorrosionStamp);
+        if (tail.IndexOf(ExpeditionMarker, StringComparison.Ordinal) >= 0)
+            instance.worldsWithExpeditions.GetValue(world, _ => ReadSnapshot(tail, ExpeditionMarker, 2) ?? "FF");
         int mask = TideDivePlan.ReadStamp(tail);
         if (mask != 0)
             instance.worldsWithDives.GetValue(world, _ => TideDivePlan.Stamp(mask));
@@ -599,6 +626,14 @@ internal sealed class TidePersistence : IDisposable
             }
             instance.DiveProgress = __0 != null && instance.worldsWithDives.TryGetValue(__0, out var stamp)
                 ? TideDivePlan.ReadStamp(stamp) : 0;
+            instance.expeditions = default;
+            if (IsTideWorld(__0) && instance.worldsWithExpeditions.TryGetValue(__0, out var sites))
+            {
+                // A missing marker is a pre-expedition save. For a damaged
+                // marker follow the dive ruins policy and avoid duplicate loot.
+                instance.RecordExpeditions(sites.Length == 2 && byte.TryParse(sites,
+                    System.Globalization.NumberStyles.AllowHexSpecifier, null, out byte mask) ? mask : byte.MaxValue);
+            }
             try
             {
                 TideArrivalProtection.Restore(GameManager.RunSimulation && IsTideWorld(__0) &&

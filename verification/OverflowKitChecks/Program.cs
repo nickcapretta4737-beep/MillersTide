@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using Assets.Scripts.Objects;
 using Assets.Scripts.Objects.Items;
 using Assets.Scripts.Objects.Pipes;
+using Assets.Scripts.Util;
 
 static T Blank<T>(string name) where T : Thing
 {
@@ -72,3 +73,14 @@ WorldSetting.Current.Id = "Europa";
 prepare(client);
 Check(client.Constructables.Count == 12 && ReferenceEquals(client.Constructables[client.LastSelectedIndex], thirdParty),
     "Choices added later by other mods survive world changes");
+
+WorldSetting.Current.Id = "MillerTide";
+buildable.GetMethod("ConfigurePlacement", flags).CreateDelegate<Action<FloorDrain>>()(drain);
+Check(drain.PlacementType == PlacementSnap.Grid && drain.GridSize == SmallGrid.SmallGridSize &&
+    drain.GridOffset == SmallGrid.SmallGridOffset && drain.BoundsGridRatio == .5f,
+    "Overflow uses the liquid pipe grid and half-cell bounds");
+Check(drain.RotationAxis == RotationAxis.All && drain.AllowedRotations == AllowedRotations.All &&
+    drain.GetConnectionType() == SmartRotate.ConnectionType.Exhaustive &&
+    drain.GetOpenEndsPermutation().SequenceEqual([0, 1, 2, 3, 4, 5]),
+    "All axes and six distinct faces are configured for exhaustive smart rotation");
+PlacementChecks.Run(buildable, Check);

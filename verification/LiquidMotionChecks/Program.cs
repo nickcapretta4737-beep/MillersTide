@@ -167,5 +167,64 @@ for (int f = 101; f <= 300; f++) Draw(f, batch);
 long allocated = GC.GetAllocatedBytesForCurrentThread() - baseline;
 Check(allocated == 0, $"{allocated} bytes allocated during steady rendering");
 Check(world.Queries == 200, "Redundant face lookups");
+// A tank can keep the same footprint while every height changes. Compare
+// the rendered batches including a closed door, a reorder, and a new cell.
+void ChangingBatch(bool shuffle, int frames)
+{
+    surface.Reset();
+    var pool = batch.ToArray();
+    var timer = System.Diagnostics.Stopwatch.StartNew();
+    uint fingerprint = 2166136261;
+    for (int i = 0; i < frames; ++i)
+    {
+        pool[1] = pool[1] with { m11 = .7f + (i % 47) * .02f, m13 = .35f + (i % 47) * .01f };
+        if (i % 29 == 1 && shuffle) (pool[1], pool[16]) = (pool[16], pool[1]);
+        if (i % 41 == 0 && shuffle) pool[32] = Wet(i % 82 == 0 ? -17 : 65, .6f);
+        var frame = Draw(i, pool);
+        for (int j = 0; j < 48; ++j)
+        {
+            fingerprint = (fingerprint ^ BitConverter.SingleToUInt32Bits(frame[j].m11)) * 16777619;
+            fingerprint = (fingerprint ^ BitConverter.SingleToUInt32Bits(frame[j].m03)) * 16777619;
+        }
+    }
+    timer.Stop();
+    if (frames == 128)
+        Check(fingerprint == (shuffle ? 0x05A69B15u : 0x9BCBBD11u), "Liquid positions diverged from the original batch renderer");
+    Console.WriteLine($"1,023 moving cells, reorder={shuffle}, {frames} batches, {timer.Elapsed.TotalMilliseconds / frames:F4} ms/batch, {fingerprint:X8}");
+}
+ChangingBatch(false, 128);
+ChangingBatch(true, 128);
+if (args.Contains("--profile"))
+{
+    ChangingBatch(false, 2000);
+    ChangingBatch(true, 2000);
+    surface.Reset();
+    for (int run = 0; run < 4; run++)
+    {
+        int first = 301 + run * 3000;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (int f = first; f < first + 3000; f++) Draw(f, batch);
+        Console.WriteLine($"1,023 settled cells including a door, 3000 batches: {watch.Elapsed.TotalMilliseconds:F2} ms");
+    }
+}
+surface.Reset();
+Draw(1, batch);
+Check(Near(Draw(2, batch)[0].m00, 2f), "Resting open doorway was not merged");
+door.IsOpen = false;
+Check(Near(Draw(3, batch)[0].m00, 1.9f), "Door closure missed at static water levels");
+door.IsOpen = true;
+Check(Near(Draw(4, batch)[0].m00, 2f), "Door opening missed at static water levels");
+world.Buried = true;
+Check(Near(Draw(5, batch)[0].m00, 1.9f), "Buried seam remained open");
+world.Buried = false;
+Draw(6, batch);
+(batch[2], batch[3]) = (batch[3], batch[2]);
+Check(Draw(7, batch)[2].m03 == batch[2].m03, "Reordered native buffer reused stale cell");
+batch[2] = Wet(batch[2].m03, .5f);
+float settling = Draw(8, batch)[2].m11;
+Check(settling > .5f && Draw(9, batch)[2].m11 < settling, "In-place changes must continue interpolating");
+Check(Draw(11, batch)[2].m11 == .5f, "Missing frame did not reset interpolation");
+Check(Near(surface.Prepare(new GridController(), batch, batch.Length, 12, 1f / 60)[0].m00, 1.9f),
+    "Old world's door crossed a session boundary");
 SurgeChecks.Run(Check);
 Console.WriteLine($"Liquid motion passed {checks} checks. No allocations in 200 simulated full batches.");

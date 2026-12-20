@@ -34,12 +34,18 @@ namespace Assets.Scripts
         public static AtmosphericsController World = new();
         public readonly Dictionary<WorldGrid, Atmosphere> Atmospheres = new();
         public void DoAtmosphereMixJobs() { }
-        public Atmosphere GetAtmosphereLocal(WorldGrid grid, bool allowCrewModules) => Atmospheres.GetValueOrDefault(grid);
+        public int LocalLookups;
+        public Atmosphere GetAtmosphereLocal(WorldGrid grid, bool allowCrewModules)
+        {
+            LocalLookups++;
+            return Atmospheres.GetValueOrDefault(grid);
+        }
         public Atmosphere CloneGlobalAtmosphere(WorldGrid grid, bool allowCrewModules) =>
             Atmospheres[grid] = new Atmosphere(GridController.World, 8000d, 350d, 280d) { WorldGrid = grid };
     }
     public static class PlanetaryAtmosphereSimulation
     {
+        public static bool IsInSpaceAtmosphere(WorldGrid grid) => grid.Value.y >= 4500;
         public static TemperatureKelvin AggregateTemperature;
         public static double Vented;
         public static void GiveToGlobal(GasMixture gas) => Vented += gas.GetTotalMolesGasses.ToDouble();
@@ -96,8 +102,9 @@ namespace Assets.Scripts.Atmospherics
         public static bool operator <(MoleQuantity a, MoleQuantity b) => a.Value < b.Value;
     }
     public readonly record struct MoleEnergy(double Value);
-    public readonly record struct Mole(Chemistry.GasType Type, MoleQuantity Quantity, MoleEnergy Energy)
+    public record struct Mole(Chemistry.GasType Type, MoleQuantity Quantity, MoleEnergy Energy)
     {
+        public void Clear() => this = new(Type, default, default);
         public static double SpecificHeat(Chemistry.GasType type) => 1d;
         public static Quantity MolarVolume(Chemistry.GasType type) =>
             new(type is Water or PollutedWater ? .018d : type == LiquidHydrochloricAcid ? .028d : .03d);
@@ -189,7 +196,15 @@ namespace Assets.Scripts.Atmospherics
         public readonly Quantity Volume;
         public GasMixture GasMixture;
         public double LiquidWorldVolumeScale => GasMixture.InWorldLiquidVolumeMultiplier();
-        public Quantity TotalVolumeLiquids => new(LiquidWorldVolumeScale * GasMixture.VolumeLiquids.Value);
+        public int VolumeReads;
+        public Quantity TotalVolumeLiquids
+        {
+            get
+            {
+                VolumeReads++;
+                return new(LiquidWorldVolumeScale * GasMixture.VolumeLiquids.Value);
+            }
+        }
         public float LiquidVolumeRatio => (float)(TotalVolumeLiquids.Value / Volume.Value);
         public double Pressure => GasMixture.GetTotalMolesGasses.Value * GasMixture.Temperature.Value / GetGasVolume().Value;
         public Atmosphere(GridController world, double volume, double gas, double kelvin)
@@ -226,7 +241,13 @@ namespace Assets.Scripts.Atmospherics
                     OpenNeighbors.Add(other);
             }
         }
-        public void UpdateCache() { }
+        public int CacheUpdates;
+        public double CachedLitres;
+        public void UpdateCache()
+        {
+            CacheUpdates++;
+            CachedLitres = TotalVolumeLiquids.Value;
+        }
     }
 }
 

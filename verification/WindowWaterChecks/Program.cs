@@ -188,8 +188,17 @@ for (int y = 0; y < 10; y++)
 for (int z = 0; z < 10; z++)
     world.Panes.Add(new WallTransparent { BlockingGrids = [new Grid3(0, 210 + 20 * y, -90 + 20 * z)] });
 Time.unscaledTime += 1f;
+world.FaceChecks = 0;
 for (int i = 0; i < 12; i++) Draw(false);
+Console.WriteLine($"100 elevated dry panes, 12 frames: {world.FaceChecks} structural queries");
+Require(world.FaceChecks == 0, "Dry glass unnecessarily queried the structure grid");
 Require(visuals.SurfaceQueries == 0, "Dry glass wall sampled offshore heights");
+visuals.Distant = true;
+visuals.Wave = _ => throw new Exception("Distant crest sampled at every pane");
+Draw(false);
+Require(world.FaceChecks == 0, "Offshore crest forced structural checks");
+visuals.Distant = false;
+visuals.Wave = null;
 face = world.Panes[55].BlockingGrids[0];
 liquids[new WorldGrid(face).Value] = 31.6f;
 Require(Draw().Length > 0, "Flood against a high pane missed the first frame");
@@ -199,3 +208,46 @@ Console.WriteLine("PASS 100 dry windows skip ocean probes for 12 frames, immedia
 water.Dispose();
 Require(!Graphics.Last && !Graphics.Material && Texture2D.whiteTexture, "Leaked resources or destroyed shared texture");
 Console.WriteLine("PASS swell, wave across waterline, horizontal windows, grating exclusion, shutters, cleanup");
+
+// A large, flooded observation gallery with the same direct grid lookup
+// as the game. Time only simulation and the mock upload, never test assertions.
+world.FaceIndex = world.Panes.ToDictionary(p => p.BlockingGrids[0], p => new List<Assets.Scripts.Objects.Structure> { p });
+foreach (var f in world.FaceIndex.Keys)
+{
+    var cell = new WorldGrid(f).Value;
+    rooms.Add(cell);
+    liquids[cell] = f.y / 10f + .5f;
+}
+using var gallery = new TideWindowWater();
+foreach (string mode in new[] { "still", "walk", "filling", "wave" })
+{
+    rooms.Clear();
+    if (mode == "wave") visuals.Wave = p => Math.Clamp(32f - p.y,0,8);
+    else foreach (var cell in liquids.Keys) rooms.Add(cell);
+    void Render(int frame)
+    {
+        Time.unscaledTime += .016f;
+        camera.transform.position = eye + right * (mode == "walk" ? .5f * MathF.Sin(frame * .01f) : 0);
+        if (mode == "filling") liquids[new WorldGrid(face).Value] = 30f + .001f * frame;
+        gallery.Draw(camera, 7, visuals, 1f);
+    }
+    for (int i=0; i<64; i++) Render(i);
+    var g = Graphics.Last;
+    var (v, t, c) = (g.VertexUploads, g.IndexUploads, g.ColorUploads);
+    int frames = args.Contains("--bench") ? 1000 : 15;
+    var timer = System.Diagnostics.Stopwatch.StartNew();
+    for (int i=0; i<frames; ++i) Render(i);
+    timer.Stop();
+    if (mode == "still") Require(g.VertexUploads == v && g.IndexUploads == t && g.ColorUploads == c, "Redundant still uploads");
+    if (mode == "walk") Require(g.VertexUploads > v && g.IndexUploads == t && g.ColorUploads == c, "Walking should only move vertices");
+    if (mode == "wave") Require(g.IndexUploads == t, "Unchanged grid rebuilt indices");
+    if (mode == "filling") Require(g.VertexUploads > v && g.ColorUploads > c, "Missed live liquid level");
+    Console.WriteLine($"{mode} {frames} frames of 100 panes, {timer.Elapsed.TotalMilliseconds / frames:F4} ms/frame, {g.VertexUploads-v} positions, {g.IndexUploads-t} index uploads, {g.ColorUploads-c} color uploads");
+    Require(g.Colors.Length == g.Vertices.Length && g.Triangles.All(i => i >= 0 && i < g.Vertices.Length), "Stale geometry after mode " + mode);
+    if (mode == "still")
+    {
+        gallery.Draw(camera, 7, visuals, -1f);
+        Require(g.ColorUploads > c && g.VertexUploads == v && g.IndexUploads == t && g.Colors.All(color => color.r < .05f),
+            "Changed daylight should only update tint");
+    }
+}

@@ -1,5 +1,45 @@
 # Miller's Tide changelog
 
+## 0.3.22 · Optional graphics
+
+- Optional Compute Shaders 0.2.0 adds ocean, sky, underwater and orbital effects. Press F8 to compare and F9 for performance details.
+- The map and server run independently. No changes to saves or simulation.
+
+## 0.3.21 · Rocket journeys and orbital bases
+
+- Watch planets recede and approach as you fly. Creative chart travel runs at triple speed.
+- Spacewalk at eight remote sites, including a salvageable satellite near Mann.
+- Survival crews need an orbital mount at every space stop, including Endurance. Send an uncrewed rocket with an Orbital Launch Mount Payload and deploy it there first.
+- On the Moon, follow the glowing outline to the starter fitting. Weld it before leaving in Survival. Creative finishes it at touchdown.
+
+## 0.3.20 · Water and sky performance
+
+- Reduced the work of drawing flooded windows, moving water, ocean shorelines and clouds.
+- The `tideperf` command now reports the 99th percentile frame time and the share of frames that meet the 90 FPS target.
+
+## 0.3.19 · Rocket views and spacewalks
+
+- Hold Left Shift and scroll out from a crew seat. The exterior view follows the rocket from the pad through landing. Scroll to zoom between 10 and 30 m.
+- Press K to leave a stopped rocket in orbit. Get within 6 m of the crew module with a clear path and press K to board a free seat.
+- Orbital stops bring you near real asteroids or the Endurance. Look out at Mann, Edmunds, Saturn, the wormhole and Gargantua from the rocket or your suit.
+
+## 0.3.18 · Soil absorption and gas relief
+
+- Let exposed ground absorb clean and polluted water inside and outside. Built floors, welded frames and closed hatches still hold water.
+- Stop waterfalls at the first exposed soil and skip wave pool searches over dirt. Other liquids, steam, pipes and stored water keep their normal behavior.
+- The Pop-up Overflow vents gas above 1 MPa of absolute line pressure, regardless of liquid level. The liquid threshold stays at 95%. A pressurized outlet can limit relief.
+
+## 0.3.17 · Smoother coastlines and busy bases
+
+- Reuse shoreline surveys as the tide moves. Still pools, dry windows and distant spray take less work to draw.
+- Reduce repeated flood and drainage checks in large bases.
+- Type `tideperf` in the F3 console to sample ten seconds of local performance.
+
+## 0.3.16 · Pop-up Overflow
+
+- Snap to open liquid pipes on all six sides. Use the usual pipe rotation and smart placement controls.
+- Spill at 95% capacity and check again after pumps run, before pressure damage. A clear outlet can discharge more than 20 L at once.
+
 ## 0.3.15 · Lightning protection and terrain refill
 
 - Rods intercept every bolt within 25 m, even in gales. Each grid collects up to five strikes per storm for 25 kJ total.
@@ -58,34 +98,3 @@
 - Falling water forms a curved sheet with moving streaks, spray and foam. Multiplayer clients receive the stream locations from the host.
 - Trace condensate travels with the clean and polluted water instead of blocking the outlet. Repeated flow checks keep the tank feeding the opening as it drains.
 - A spreading pool wets new ground while it has enough depth. Active outlets keep draining when many other parts of the map are wet.
-
-## 0.3.6 · Floodwater and doorways
-
-- Clean and polluted floodwater rush through open doors and down open drops. The flow eases as the water levels converge. Displaced air returns through the opening.
-- The ocean fills connected rooms from the opening inward. A wave can cover up to four new two-metre cells per half-second along an open path. Finishing a weld or closing a door cuts off that path.
-- A player directly in the incoming wave stream can get one horizontal shove of up to 5 m/s per wave. Arrival protection still applies.
-- Moving fronts, smoother changes in depth and short foamy cascades show the direction of flow. Standing water stays still.
-- The wave now checks unwelded frames first and resumes its search for other gaps where the previous sweep stopped.
-
-## 0.3.5 · Frame support and wave damage
-
-- Steel frames, stairs and stair landings resist wave damage at every build stage, including lit and unlit variants. Open faces still pass water.
-- Thin Airtight Frames panels can take damage despite their high gas pressure ratings. Reinforced shells and paired padded windows retain protection.
-- Intact full iron, steel and concrete frames support walls and cladding. Exposed cladding now takes wave damage. Multi-cell cladding checks for support along its entire footprint.
-
-## 0.3.4 · Player-built launch sites
-
-- Miller no longer spawns a beach Launch Mount or its four welded supports. Build a surface mount before flying a rocket back to the islands.
-- Existing mounts and the Moon’s first-landing site are preserved. A player-built mount at an old beach site follows normal construction rules.
-
-## 0.3.3 · Waves and steel frames
-
-- The wave now draws over Gargantua wherever the two overlap, including at the horizon.
-- Steel frames from the base game and Advanced Airtight Frames resist wave damage and optional saltwater corrosion from placement. Existing wear is unchanged.
-- Water and wave pressure can still pass through open faces. The flooding check now catches unwelded openings in shelters built without extra edge and corner blocks.
-
-## 0.3.2 · Wind power and Structure Thermodynamics
-
-- A terrain ray could hit the Moon or an asteroid and stop exposed turbines. Both overhead checks now use the same 96 m range. The power curve is unchanged.
-- Turbines use gas pressure at the blades. A failed rotor sample retries independently at the next quarter-second check. Reopening a world refreshes the turbine list.
-- Structure Thermodynamics remains optional. On Miller's Tide the host applies heat transfer, clients can inspect it with F8, and the mod prevents overlapping room scans.

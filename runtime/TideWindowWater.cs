@@ -22,6 +22,13 @@ internal sealed class TideWindowWater : IDisposable
     private readonly record struct Pane(Structure Part, Grid3 Face, Vector3 Center, Vector3 Normal,
         WorldGrid Front, WorldGrid Back);
     private readonly List<Pane> nearby = new();
+    private readonly record struct VisiblePane(Vector3 Center, Vector3 Normal, float Liquid, bool Ocean, bool Surge, int Steps);
+    private readonly List<VisiblePane> visible = new();
+    private readonly List<(int Stride, int Rows)> layout = new();
+    private int patchCount;
+    private bool layoutChanged, updateColor, updatePosition;
+    private Vector3 projectedEye;
+    private float lastDaylight;
     private readonly HashSet<Grid3> drawn = new();
     private readonly Plane[] frustum = new Plane[6];
     private readonly List<Vector3> vertices = new();
@@ -53,9 +60,8 @@ internal sealed class TideWindowWater : IDisposable
         if (nearby.Count == 0)
             return;
 
-        vertices.Clear();
-        colors.Clear();
-        indices.Clear();
+        int count = 0;
+        bool changed = !mesh;
         drawn.Clear();
         GeometryUtility.CalculateFrustumPlanes(camera, frustum);
         float daylight = TideDayCycle.DaylightAt(sunElevation);
@@ -69,34 +75,82 @@ internal sealed class TideWindowWater : IDisposable
 
             // Two padded panes can share one physical face. Always sample the
             // cell beyond the glass, even looking into a different sealed room.
-            Structure part = pane.Part;
-            if (!part || part.IsBeingDestroyed || part.IsBroken || part.CanAirPass || part.GridController != world ||
-                !world.GetFaceStructures(pane.Face).Contains(part) || !drawn.Add(pane.Face))
-                continue;
             bool reverse = Vector3.Dot(eye - center, pane.Normal) > 0f;
             Vector3 normal = reverse ? -pane.Normal : pane.Normal;
             WorldGrid other = reverse ? pane.Back : pane.Front;
-            if (!world.CanContainAtmos(other, allowCrewModules: false))
-                continue;
             float liquid = TideWaterMotion.LiquidSurface(AtmosphericsController.World, other.Value);
             // Drawdown can only lower the ocean. Always check the actual liquid
             // first, since even a high, sealed tank can flood against glass.
             float bottom = center.y - (normal.y == 0f ? 1f : 0.005f);
-            if (!visuals.WaveVisible && liquid < bottom &&
+            bool nearWave = visuals.WaveAtPane(center.x);
+            if (!nearWave && liquid < bottom &&
                 (!visuals.WaterVisible || bottom > TideSchedule.SeaLevel + TideSurfProfile.MaximumCrest))
                 continue;
+            // A dry upper floor needs just the live liquid read. Defer the
+            // structural and atmosphere containment queries until a pane can
+            // actually draw. Keep the first wet frame and door changes live.
+            Structure part = pane.Part;
+            if (!part || part.IsBeingDestroyed || part.IsBroken || part.CanAirPass || part.GridController != world ||
+                !world.GetFaceStructures(pane.Face).Contains(part) || !drawn.Add(pane.Face) ||
+                !world.CanContainAtmos(other, allowCrewModules: false))
+                continue;
             bool outside = !RoomController.IsRoomValid(world.RoomController.GetRoom(other));
-            AddPane(eye, center, normal, liquid, outside, visuals, daylight, distanceSquared < 16f * 16f ? Segments : 2);
+            bool ocean = outside && visuals.WaterVisible &&
+                bottom <= TideSchedule.SeaLevel + TideSurfProfile.MaximumCrest &&
+                liquid < TideSchedule.SeaLevel + TideSurfProfile.MaximumCrest;
+            bool surge = outside && nearWave;
+            if (!ocean && !surge && liquid < bottom) continue;
+            var state = new VisiblePane(center, normal, liquid, ocean, surge, distanceSquared < 16f * 16f ? Segments : 2);
+            if (count == visible.Count)
+            {
+                visible.Add(state);
+                changed = true;
+            }
+            else
+            {
+                changed |= ocean || surge || !visible[count].Equals(state);
+                visible[count] = state;
+            }
+            count++;
         }
-        if (indices.Count == 0)
-            return;
+        if (count < visible.Count)
+        {
+            visible.RemoveRange(count, visible.Count - count);
+            changed = true;
+        }
+        if (count == 0) return;
 
-        if (!mesh)
-            Prepare();
-        mesh.Clear();
-        mesh.SetVertices(vertices);
-        mesh.SetColors(colors);
-        mesh.SetTriangles(indices, 0);
+        // Keep live flood and seal checks above. For stable liquid, walking
+        // changes only the projection, and a changing sun only the tint.
+        updatePosition = changed || !eye.Equals(projectedEye);
+        updateColor = changed || daylight != lastDaylight;
+        if (updatePosition || updateColor)
+        {
+            if (updatePosition) vertices.Clear();
+            if (updateColor) colors.Clear();
+            patchCount = 0;
+            layoutChanged = !mesh;
+            foreach (var pane in visible)
+                AddPane(eye, pane.Center, pane.Normal, pane.Liquid, pane.Ocean, pane.Surge, visuals, daylight, pane.Steps);
+            projectedEye = eye;
+            lastDaylight = daylight;
+            if (patchCount < layout.Count)
+            {
+                layout.RemoveRange(patchCount, layout.Count - patchCount);
+                layoutChanged = true;
+            }
+            if (patchCount == 0)
+            {
+                indices.Clear();
+                return;
+            }
+            if (!mesh) Prepare();
+            if (layoutChanged) mesh.Clear();
+            if (updatePosition) mesh.SetVertices(vertices);
+            if (updateColor) mesh.SetColors(colors);
+            if (layoutChanged) UpdateTriangles();
+        }
+        if (indices.Count == 0) return;
         Graphics.DrawMesh(mesh, Matrix4x4.identity, material, layer, camera, 0, null,
             ShadowCastingMode.Off, receiveShadows: false, probeAnchor: null, lightProbeUsage: LightProbeUsage.Off);
     }
@@ -106,13 +160,13 @@ internal sealed class TideWindowWater : IDisposable
         nearby.Clear();
         foreach (Structure part in GridController.AllStructuresPool.Active())
         {
-            if (part is not (Wall or Door) || !part || part.IsCursor || part.GridController != world || part.BlockingGrids == null ||
-                !IsWindow(part))
+            if (part is not (Wall or Door) || !part || part.IsCursor || part.GridController != world || part.BlockingGrids == null)
                 continue;
             foreach (Grid3 face in part.BlockingGrids)
             {
                 Vector3 center = face.ToVector3();
                 if ((center - eye).sqrMagnitude > (Range + 4f) * (Range + 4f)) continue;
+                if (!IsWindow(part)) break;
                 var front = new WorldGrid(face);
                 Vector3 normal = (front.Value - face).ToVector3();
                 if (Mathf.Abs(normal.sqrMagnitude - 1f) <= 0.001f)
@@ -132,14 +186,12 @@ internal sealed class TideWindowWater : IDisposable
         return part is Door && part.PrefabName?.IndexOf("Window", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    private void AddPane(Vector3 eye, Vector3 center, Vector3 normal, float liquid, bool outside,
+    private void AddPane(Vector3 eye, Vector3 center, Vector3 normal, float liquid, bool ocean, bool surge,
                          TideVisuals visuals, float daylight, int steps)
     {
         bool horizontal = normal.y != 0f;
         Vector3 across = horizontal ? Vector3.right : Vector3.Cross(Vector3.up, normal);
         Vector3 probe = normal * 0.025f;
-        bool ocean = outside && visuals.WaterVisible;
-        bool surge = outside && visuals.WaveVisible;
         float bottom = center.y - 1f, top = center.y + 1f;
         float Level(Vector3 at) => ocean
             ? Mathf.Max(liquid, TideSchedule.SeaLevelAt(at.x) + visuals.SurfaceHeightAt(at + probe)) : liquid;
@@ -189,21 +241,36 @@ internal sealed class TideWindowWater : IDisposable
                     p.y = aboveLevel ? Mathf.Lerp(line, top, (float)y / rows) : Mathf.Lerp(bottom, line, (float)y / rows);
                 }
                 float wave = engulfed ? 3.5f : surge ? visuals.WaveDepthAt(p + probe) : 0f;
-                float churn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 1.25f, wave));
+                float churn = wave >= 1.25f ? 1f : wave <= .02f ? 0f :
+                    Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 1.25f, wave));
                 bool wet = horizontal
                     ? (normal.y > 0f ? level > p.y : level >= p.y - 0.005f)
                     : !aboveLevel && level > bottom;
                 float coverage = wet ? 1f : Mathf.SmoothStep(0f, 1f, wave / 0.15f);
                 visible |= coverage > 0f;
-                float sunlight = Mathf.Exp(-Mathf.Max(0f, level - p.y) / 6.5f);
+                float sunlight = !updateColor || level <= p.y ? 1f : Mathf.Exp(-(level - p.y) / 6.5f);
                 samples[count++] = new Sample
                 {
-                    Point = p, Ray = (p - eye).normalized, Churn = churn, Coverage = coverage,
-                    Tint = TideUnderwaterView.WaterColor(daylight, sunlight, churn)
+                    Point = p, Ray = updatePosition ? (p - eye).normalized : default, Churn = churn, Coverage = coverage,
+                    Tint = updateColor ? TideUnderwaterView.WaterColor(daylight, sunlight, churn) : default
                 };
             }
             if (!visible)
                 return;
+
+            // All four slices share the same topology, even as water moves.
+            var shape = (steps + 1, rows);
+            if (patchCount == layout.Count)
+            {
+                layout.Add(shape);
+                layoutChanged = true;
+            }
+            else if (layout[patchCount] != shape)
+            {
+                layout[patchCount] = shape;
+                layoutChanged = true;
+            }
+            patchCount++;
 
             // Project along sight lines so the edges stay on the glass at
             // oblique angles. Nearby objects only pick up the nearer slices.
@@ -220,16 +287,34 @@ internal sealed class TideWindowWater : IDisposable
         for (int i = 0; i < stride * (rows + 1); i++)
         {
             Sample sample = samples[i];
-            Color tint = sample.Tint;
-            tint.a = sample.Coverage * Mathf.Lerp(calmAlpha, waveAlpha, sample.Churn);
-            vertices.Add(sample.Point + sample.Ray * Mathf.Lerp(calmDistance, waveDistance, sample.Churn));
-            colors.Add(tint);
-            if (i < stride || i % stride == 0)
-                continue;
-            int d = vertices.Count - 1, a = d - stride - 1;
-            indices.Add(a); indices.Add(a + 1); indices.Add(d);
-            indices.Add(a); indices.Add(d); indices.Add(d - 1);
+            if (updateColor)
+            {
+                Color tint = sample.Tint;
+                tint.a = sample.Coverage * Mathf.Lerp(calmAlpha, waveAlpha, sample.Churn);
+                colors.Add(tint);
+            }
+            if (updatePosition)
+                vertices.Add(sample.Point + sample.Ray * Mathf.Lerp(calmDistance, waveDistance, sample.Churn));
         }
+    }
+
+    private void UpdateTriangles()
+    {
+        indices.Clear();
+        int start = 0;
+        foreach (var (stride, rows) in layout)
+        for (int slice = 0; slice < 4; slice++)
+        {
+            for (int row = 0; row < rows; ++row)
+            for (int x = 0; x < stride - 1; ++x)
+            {
+                int a = start + row * stride + x, d = a + stride + 1;
+                indices.Add(a); indices.Add(a + 1); indices.Add(d);
+                indices.Add(a); indices.Add(d); indices.Add(d - 1);
+            }
+            start += (rows + 1) * stride;
+        }
+        mesh.SetTriangles(indices, 0, calculateBounds: false);
     }
 
     private void Prepare()

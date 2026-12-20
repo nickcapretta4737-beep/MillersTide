@@ -74,7 +74,12 @@ namespace Assets.Scripts
         internal static bool RunSimulation = true;
         internal static GameState GameState => GameState.Running;
     }
-    internal static class WorldManager { internal static string CurrentWorldId = "MillerTide"; }
+    internal static class WorldManager
+    {
+        internal static string CurrentWorldId = "MillerTide";
+        internal static bool Creative;
+        internal static bool IsCreative() => Creative;
+    }
     internal enum Layers { Terrain }
     internal static class OcclusionManager
     {

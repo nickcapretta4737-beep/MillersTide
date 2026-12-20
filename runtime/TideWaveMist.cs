@@ -20,7 +20,7 @@ internal sealed class TideWaveMist : IDisposable
 
     private static readonly TideWaveSpray[] Bands = TideWaveSpray.Bands;
 
-    private readonly GameObject container;
+    private readonly Plane[] frustum = new Plane[6];
     private readonly Mesh mesh;
     private readonly Material material;
     private readonly Texture2D texture;
@@ -44,16 +44,8 @@ internal sealed class TideWaveMist : IDisposable
             mainTexture = texture,
             renderQueue = queue
         };
-        container = new GameObject("Miller's Tide crest mist") { hideFlags = HideFlags.HideAndDontSave };
-        container.SetActive(false);
-        mesh = new Mesh { name = container.name, hideFlags = HideFlags.HideAndDontSave };
+        mesh = new Mesh { name = material.name, hideFlags = HideFlags.HideAndDontSave };
         mesh.MarkDynamic();
-        container.AddComponent<MeshFilter>().sharedMesh = mesh;
-        var renderer = container.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = material;
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        renderer.allowOcclusionWhenDynamic = false;
     }
 
     internal void Update(Camera camera, int layer, Vector3 forward, float front, float seaLevel,
@@ -62,11 +54,12 @@ internal sealed class TideWaveMist : IDisposable
         float compressionStart, float compressionEnd, TideOceanCoast coast, TideStructureImpactFeedback.SprayContact? structureContact,
         IReadOnlyList<Bounds> roomVolumes = null)
     {
-        if (lastFrame == Time.frameCount && lastCamera == camera && container.activeSelf)
+        if (lastFrame == Time.frameCount && lastCamera == camera)
             return;
         lastFrame = Time.frameCount;
         lastCamera = camera;
         interiors = roomVolumes;
+        GeometryUtility.CalculateFrustumPlanes(camera, frustum);
 
         Transform pose = camera.transform;
         var view = new View(pose.position, pose.forward, pose.right, pose.up,
@@ -148,9 +141,8 @@ internal sealed class TideWaveMist : IDisposable
         mesh.SetUVs(0, uvs);
         mesh.SetColors(colors);
         mesh.SetTriangles(indices, 0, calculateBounds: true);
-        container.layer = layer;
-        if (!container.activeSelf)
-            container.SetActive(true);
+        Graphics.DrawMesh(mesh, Matrix4x4.identity, material, layer, camera, 0, null, ShadowCastingMode.Off,
+            receiveShadows: false, probeAnchor: null, lightProbeUsage: LightProbeUsage.Off);
     }
 
     private readonly record struct Emitter(int Lane, float Variation, float Rate, float Offset, float Lateral, int Tile)
@@ -259,6 +251,7 @@ internal sealed class TideWaveMist : IDisposable
 
     private void AddCard(Vector3 center, Vector3 right, Vector3 up, int tile, Color32 tint, Bounds? shelter, View view)
     {
+        if (tint.a == 0 || TideMistCulling.Outside(frustum, center, right, up)) return;
         Vector3 origin = center - (right + up) * 0.5f;
         if (shelter is not Bounds room || !Overlaps(room, origin, origin + right, origin + up, origin + right + up))
         {
@@ -403,13 +396,12 @@ internal sealed class TideWaveMist : IDisposable
 
     internal void Hide()
     {
-        if (container.activeSelf)
-            container.SetActive(false);
+        lastCamera = null;
+        interiors = null;
     }
 
     public void Dispose()
     {
-        Object.Destroy(container);
         Object.Destroy(mesh);
         Object.Destroy(material);
         Object.Destroy(texture);

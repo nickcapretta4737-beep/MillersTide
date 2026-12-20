@@ -36,8 +36,14 @@ namespace Assets.Scripts
         internal readonly List<Structure> Panes = [];
         internal readonly HashSet<Grid3> Solid = [];
         internal List<Structure> Active() => Panes;
-        internal IEnumerable<Structure> GetFaceStructures(Grid3 face) =>
-            Panes.Where(part => part.BlockingGrids.Contains(face));
+        internal int FaceChecks;
+        internal Dictionary<Grid3, List<Structure>> FaceIndex;
+        internal IEnumerable<Structure> GetFaceStructures(Grid3 face)
+        {
+            FaceChecks++;
+            if (FaceIndex != null) return FaceIndex[face];
+            return Panes.Where(part => part.BlockingGrids.Contains(face));
+        }
         internal bool CanContainAtmos(WorldGrid cell, bool allowCrewModules) => !Solid.Contains(cell.Value);
     }
     internal sealed class AtmosphericsController
@@ -83,6 +89,8 @@ namespace MillersTide
         internal bool WaterVisible = true;
         internal Func<Vector3, float> Wave;
         internal bool WaveVisible => Wave != null;
+        internal bool Distant;
+        internal bool WaveAtPane(float x) => WaveVisible && !Distant;
         internal float WaveDepthAt(Vector3 point) => Wave?.Invoke(point) ?? 0f;
         internal int SurfaceQueries;
         internal float SurfaceHeightAt(Vector3 point) { SurfaceQueries++; return Swell; }

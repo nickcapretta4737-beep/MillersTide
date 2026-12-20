@@ -71,13 +71,24 @@ internal sealed class TideFirstLanding : IDisposable
     private static bool Held(Rocket rocket) =>
         GameManager.RunSimulation && !NetworkManager.IsClient && !rocket.BeingDestroyed &&
         rocket.RocketState is RocketState.OnLaunchMount or RocketState.None && rocket.Progress == 0f &&
-        rocket.CurrentNode?.Owner is LaunchMount mount && IsGhost(mount);
+        rocket.CurrentNode?.Owner is LaunchMount mount && IsGhost(mount) &&
+        !(mount.IsOrbital && WorldManager.IsCreative());
 
     private static bool AllowTarget(Rocket __instance, SpaceMapNode __0) =>
         __0 == null || __0 == __instance.CurrentNode || !Held(__instance);
 
     private static void CheckDeparture(Rocket __instance)
     {
+        // The first stage of the orbital prefab is just an offset fitting.
+        // Finish that same registered mount after touchdown in Creative.
+        // Never create a second node, complete a player's build or modify
+        // the incoming ship before the native landing sequence finishes.
+        if (__instance.RocketState == RocketState.OnLaunchMount && __instance.Progress == 0f &&
+            !__instance.BeingDestroyed && GameManager.RunSimulation && !NetworkManager.IsClient &&
+            __instance.CurrentNode?.Owner is LaunchMount pad && pad && pad.IsOrbital &&
+            pad.CurrentBuildStateIndex == 0 && IsGhost(pad) && WorldManager.IsCreative())
+            pad.UpdateBuildStateAndVisualizer(pad.BuildStates.Count - 1, 0);
+
         // An existing route may have been serialized or queued before landing.
         // At zero progress the current node tells ChangeTarget to drop the
         // transit and path. Keep the native physics tick to reset acceleration.
@@ -188,8 +199,11 @@ internal sealed class TideFirstLanding : IDisposable
         return false;
     }
 
-    internal static string Advice(Vector3 position)
+    internal static string Advice(Vector3 position) => Advice(position, out _);
+
+    internal static string Advice(Vector3 position, out LaunchMount preview)
     {
+        preview = null;
         if (WorldManager.CurrentWorldId != TidePlugin.WorldId || SpaceMap.Current == null) return null;
         foreach (SpaceMapNode node in SpaceMapNode.AllSpaceMapNodes)
         {
@@ -200,9 +214,13 @@ internal sealed class TideFirstLanding : IDisposable
             // server's saved IDs remain authoritative for all game actions.
             if (!IsUnfinishedStarter(pad))
                 continue;
-            return pad.IsOrbital
-                ? "Launch locked  •  Weld the fitting 2 m east of the rocket with 1 steel sheet"
-                : pad.CurrentBuildStateIndex == 0
+            if (pad.IsOrbital)
+            {
+                if (WorldManager.IsCreative()) return null;
+                preview = pad;
+                return "Launch locked  •  Weld the amber fitting 2 m from the engine with 1 steel sheet";
+            }
+            return pad.CurrentBuildStateIndex == 0
                     ? "Launch locked  •  Use a screwdriver and 4 steel sheets on a mount upright"
                     : "Launch locked  •  Weld the mount with 4 more steel sheets";
         }

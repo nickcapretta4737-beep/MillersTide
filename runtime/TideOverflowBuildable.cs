@@ -35,6 +35,9 @@ internal static class TideOverflowBuildable
                 prefix: new HarmonyMethod(typeof(TideOverflowBuildable), nameof(PreparePanel)));
             patches.Patch(AccessTools.DeclaredMethod(typeof(MultiMergeConstructor), nameof(MultiMergeConstructor.Construct)),
                 prefix: new HarmonyMethod(typeof(TideOverflowBuildable), nameof(PrepareBuild)));
+            if (!Application.isBatchMode)
+                patches.Patch(AccessTools.DeclaredMethod(typeof(Structure), nameof(Structure.GetWorldGrid), new[] { typeof(Vector3) }),
+                    postfix: new HarmonyMethod(typeof(TideOverflowPlacement), nameof(TideOverflowPlacement.Aim)));
             Prefab.OnPrefabsLoaded += OnPrefabsLoaded;
             if (Prefab.Character && Prefab.PrefabsGameObject && Prefab.Character == Prefab.Find<Thing>("Character"))
                 Register(true);
@@ -54,6 +57,7 @@ internal static class TideOverflowBuildable
         pipeKit = null;
         emitter = null;
         optionEnabled = null;
+        TideOverflowPlacement.Reset();
         patches?.UnpatchSelf();
         patches = null;
     }
@@ -100,6 +104,7 @@ internal static class TideOverflowBuildable
     // Only the kit's list of choices changes when switching worlds.
     internal static void Tick()
     {
+        TideOverflowPlacement.ClearInactive();
         bool enabled = WorldManager.CurrentWorldId == TidePlugin.WorldId;
         if (enabled == optionEnabled || !emitter || !pipeKit) return;
         SetOption(pipeKit, enabled ? emitter : null);
@@ -151,15 +156,8 @@ internal static class TideOverflowBuildable
             !drain.OpenEnds[0].Transform || drain.BuildStates.Count != 1 || !kit.ToolExit)
             throw new InvalidOperationException("Expected one passive liquid inlet port and a regular pipe kit with a removal tool.");
 
-        // FloorDrain already provides a single 20 L liquid pipe, but snaps to
-        // faces. Use pipe grid placement with the cap upright in every rotation.
-        drain.PlacementType = PlacementSnap.Grid;
-        drain.RotationAxis = RotationAxis.Y;
-        drain.AllowedRotations = AllowedRotations.Wall;
-        drain.SetConnectionType(SmartRotate.ConnectionType.FlatExhaustive);
-        drain.SetOpenEndsPermutation(new[] { 0, 1, 2, 3 });
-        drain.BoundsGridRatio = .5f;
-        drain.BuildingTip = "Connect the elbow to a liquid pipe. Leave the green cap clear to release excess liquid or gas. Outflow only.";
+        ConfigurePlacement(drain);
+        drain.BuildingTip = "Aim at the empty cell beside an open liquid pipe. Use smart rotation to turn the cap around the inlet.";
         var port = drain.OpenEnds[0];
         port.Parent = drain;
         // Like the rear socket of a straight pipe, the marker sits inside the
@@ -196,6 +194,20 @@ internal static class TideOverflowBuildable
             drain.Thumbnail = stage.Thumbnail = TideOverflowVisuals.StructureIcon();
             drain.Thumbnails = Array.Empty<Sprite>();
         }
+    }
+
+    private static void ConfigurePlacement(FloorDrain drain)
+    {
+        // The elbow is asymmetric. All four cap orientations around each
+        // inlet face need to be distinct to the native smart rotation cycle.
+        drain.PlacementType = PlacementSnap.Grid;
+        drain.GridSize = SmallGrid.SmallGridSize;
+        drain.GridOffset = SmallGrid.SmallGridOffset;
+        drain.RotationAxis = RotationAxis.All;
+        drain.AllowedRotations = AllowedRotations.All;
+        drain.SetConnectionType(SmartRotate.ConnectionType.Exhaustive);
+        drain.SetOpenEndsPermutation(new[] { 0, 1, 2, 3, 4, 5 });
+        drain.BoundsGridRatio = .5f;
     }
 
     private static GameObject CreateBlueprint(GameObject donor)

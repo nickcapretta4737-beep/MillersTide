@@ -1,6 +1,7 @@
 using Assets.Scripts.GridSystem;
 using Assets.Scripts.Objects;
 using Assets.Scripts.Objects.Structures;
+using Assets.Scripts.Util;
 using UnityEngine;
 
 namespace UnityEngine
@@ -30,6 +31,7 @@ namespace UnityEngine
 namespace Assets.Scripts.GridSystem
 {
     public enum GameState { Loading, Running, Paused }
+    public enum StructureElement { Center, Down, Up }
 
     public sealed class Room
     {
@@ -69,6 +71,8 @@ namespace Assets.Scripts.GridSystem
             cabin = cell != null && cell.world.Crew.Contains(cell.grid) ? cell : null;
             return cabin != null;
         }
+        public static bool IsInCrewModule(WorldGrid grid, out object cabin) =>
+            IsInCrewModule(Assets.Scripts.GridController.World.GetCell(grid), out cabin);
         public bool IsOpenAir(bool allowCrewModules) => !world.SolidCells.Contains(grid) &&
             world.Get<Structure>(new WorldGrid(grid))?.CanAirPass != false;
         public bool IsOpenAir(Grid3 face, bool allowCrewModules)
@@ -203,6 +207,14 @@ namespace Assets.Scripts
         public HashSet<Structure> GetFaceStructures(Grid3 face) => faces.TryGetValue(face, out var set) ? set : Empty;
 
         public T Get<T>(WorldGrid grid) where T : Structure => centers.GetValueOrDefault(grid.Value) as T;
+        public readonly Dictionary<(Grid3, StructureElement), Structure> Panels = new();
+        public T Get<T>(Grid3 grid, StructureElement element) where T : Structure
+        {
+            if (element == StructureElement.Center) return centers.GetValueOrDefault(grid) as T;
+            if (Panels.TryGetValue((grid, element), out var panel)) return panel as T;
+            var offset = element == StructureElement.Up ? Grid3.Up : -Grid3.Up;
+            return GetFaceStructures(grid.Middle(grid + offset)).FirstOrDefault() as T;
+        }
         public void RemoveFrame(Grid3 position) => centers.Remove(position);
 
         public global::Objects.Structures.Frame AddFrame(Grid3 grid, int stage)

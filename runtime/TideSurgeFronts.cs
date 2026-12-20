@@ -111,7 +111,7 @@ internal sealed partial class TideLiquidSurface
                 // frame. Show its leading edge, then use elapsed time.
                 double first = now - Math.Clamp(seconds, 0f, .4f * s.Clock.Crossing);
                 ref readonly var incoming = ref native[index];
-                if (continuous && previous.TryGetValue(key, out var before) &&
+                if (continuous && TryPrevious(key, index, out var before) &&
                     Mathf.Abs(incoming.m13 - incoming.m11 * .5f - before.bottom) < Tolerance)
                 {
                     // Wait for the incoming rise if only a small puddle is
@@ -209,7 +209,7 @@ internal sealed partial class TideLiquidSurface
         // Respect any water that was already at the eye, and only wait on a
         // cue for this exact cell. A missing native batch must time out.
         if (surges.TryGetValue(key, out var queued) && !queued.Seen && !Expired(queued, now))
-            return ReferenceEquals(world, lastWorld) && previous.TryGetValue(key, out var old)
+            return ReferenceEquals(world, lastWorld) && TryPrevious(key, out var old)
                 ? Math.Clamp(old.bottom + old.height - eye.y, 0f, depth) : 0f;
         if (frame != lastFrame || !ReferenceEquals(world, lastWorld)) return depth;
         float floor = key.ToVector3().y - 1f;
@@ -221,7 +221,7 @@ internal sealed partial class TideLiquidSurface
                 Mathf.Abs(eye.x - m.m03) > m.m00 * .5f || Mathf.Abs(eye.z - m.m23) > m.m22 * .5f ||
                 s.Cell.Direction.y < 0 && Math.Max(eye.y, floor) < m.m13 - m.m11 * .5f))
                 return Math.Max(0f, floor - eye.y);
-            if (m.m11 < previous[key].height)
+            if (m.m11 < priorWater[index].height)
                 return Math.Clamp(m.m13 + m.m11 * .5f - eye.y, 0f, depth);
         }
         return depth;

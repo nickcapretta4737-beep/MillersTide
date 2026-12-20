@@ -8,6 +8,7 @@ using Assets.Scripts.Objects.Electrical;
 using Assets.Scripts.Objects.Structures;
 using Networks;
 using Objects;
+using Objects.Rockets;
 using Objects.Structures;
 using UnityEngine;
 
@@ -130,6 +131,25 @@ internal sealed partial class WaveImpact
 
     private static WorldGrid RestoreCell(TidePersistedCell cell) => new(cell.X, cell.Y, cell.Z);
 
+    // Most structures are far from the crest. Before classifying hardware,
+    // keep the full search band for doors and shell apertures. Long cables,
+    // visiting traders and moving rocket parts can cross a different stripe
+    // from their registered center. Active floods also reach beyond it.
+    internal static bool OutsideSweep(Structure part, Vector3 normal, float start, float end,
+        float crestTop, bool refreshApertures)
+    {
+        if (part is Cable or INetworkedLandingPad or INetworkedRocketPart or IRocketInternals) return false;
+        Vector3 center = part.CenterPosition;
+        float distance = Vector3.Dot(center, normal);
+        if (distance > start && distance <= end && center.y < crestTop) return false;
+        float margin;
+        if (part is Door) margin = FloodDoorSearchMargin;
+        else if (refreshApertures && part is Frame or Wall) margin = FloodShellSearchMargin;
+        else return true;
+        return center.y > crestTop + margin || end < distance - margin ||
+            end >= distance + TideSchedule.WaveTailReach + margin;
+    }
+
     internal void Apply(Vector3 normal, float previousFront, float currentFront, float seaLevel, float crestHeight,
         float pressurePsi, long pass)
     {
@@ -153,6 +173,9 @@ internal sealed partial class WaveImpact
                 continue;
             try
             {
+                if (_floodedCells.Count == 0 && thing is Structure fixedPart &&
+                    OutsideSweep(fixedPart, normal, previousFront, currentFront, seaLevel + crestHeight, refreshFloodApertures))
+                    continue;
                 // Check before special vessel contacts and late flood damage, including the starter printer.
                 if (TideArrivalProtection.Protects(thing))
                     continue;
@@ -742,6 +765,7 @@ internal sealed partial class WaveImpact
                 AtmosphereHelper.GetWorldVolume(grid.Value.ToVector3()).ToDouble() < 100d)
                 return false;
 
+            if (TideSoil.Touches(world, grid)) return true;
             Atmosphere atmosphere = atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false) ??
                 atmospheres.CloneGlobalAtmosphere(grid, allowCrewModules: false);
             if (atmosphere == null || atmosphere.BeingDestroyed || atmosphere.Mode != AtmosphereHelper.AtmosphereMode.World ||

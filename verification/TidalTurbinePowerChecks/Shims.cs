@@ -10,7 +10,7 @@ namespace MillersTide
 {
     internal static class TidePlugin { internal const string ModId = "test"; internal const string WorldId = "MillerTide"; }
     internal static class TideSchedule { internal const float SeaLevel = 18; }
-    internal static class TidePipeOverflow { internal static double LiquidLimit(double volume) => volume - .11d; }
+    internal static class TidePipeOverflow { internal static double LiquidLimit(double volume) => Math.Min(.95d * volume, volume - .11d); }
     internal static class TideOverflowBuildable
     {
         internal static bool IsEmitter(Assets.Scripts.Objects.Pipes.FloorDrain drain) => drain.Emitter;

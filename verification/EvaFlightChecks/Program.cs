@@ -163,6 +163,15 @@ internal static class Program
         Input.Up.Clear();
         poll();
         Check(allow(KeyMap._Drop), "Drop stayed suppressed");
+        cam.ThirdController.enabled = true;
+        TideEvaFlight.FaceDestination(cam, 42f, 17f);
+        Check(cam.RotationX == -17f && cam.RotationY == 42f &&
+            cam.ThirdController.Horizontal == 42f && cam.ThirdController.Vertical == 17f,
+            "Rocket exit must face the destination in first and third person");
+        CameraController.CinematicMode = true;
+        TideEvaFlight.FaceDestination(cam, 10f, 2f);
+        Check(cam.RotationY == 42f, "Rocket exit stole cinematic camera");
+        CameraController.CinematicMode = false;
         Console.WriteLine("PASS C descent, tool conflict, one rotation per frame, suit camera, orbit up and key-up across landing");
     }
 }

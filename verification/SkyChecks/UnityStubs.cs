@@ -75,7 +75,12 @@ namespace UnityEngine
         internal static void Destroy(Object instance) { if (instance != null) Destroyed.Add(instance); }
     }
 
-    internal static class Time { internal static float time; }
+    internal static class Time
+    {
+        internal static float time;
+        internal static float unscaledTime => time;
+        internal static int frameCount = 0;
+    }
     internal static class QualitySettings { internal static ColorSpace activeColorSpace = ColorSpace.Linear; }
 
     internal sealed class Shader : Object
@@ -99,8 +104,10 @@ namespace UnityEngine
         }
 
         // Use an opaque square with known edges so both directions of rim lighting are testable.
+        internal Color32[] Mip { get; set; }
         internal Color32[] GetPixels32(int mip)
         {
+            if (Mip != null) return Mip;
             int side = width >> mip;
             var colors = new Color32[side * side];
             for (int y = 16; y < 48; y++)
@@ -130,13 +137,16 @@ namespace UnityEngine
     }
     internal sealed class Material : Object
     {
-        internal Material(Shader shader) { }
+        internal readonly Shader shader;
+        internal Material(Shader shader) => this.shader = shader;
         internal Color color = Color.white;
         internal Texture2D mainTexture;
         internal int renderQueue;
     }
     internal sealed class Camera : Object
     {
+        internal object component = null;
+        internal T GetComponent<T>() where T : class => component as T;
         internal static event Action<Camera> onPostRender;
         internal void Finish() => onPostRender?.Invoke(this);
         internal readonly Transform transform = new();
@@ -158,6 +168,18 @@ namespace UnityEngine
     internal readonly record struct Bounds(Vector3 center, Vector3 size)
     {
         internal Vector3 extents => size * 0.5f;
+    }
+    internal struct Plane;
+    internal static class GeometryUtility
+    {
+        internal static bool InView = true;
+        internal static Bounds LastBounds;
+        internal static void CalculateFrustumPlanes(Camera view, Plane[] planes) { }
+        internal static bool TestPlanesAABB(Plane[] planes, Bounds bounds)
+        {
+            LastBounds = bounds;
+            return InView;
+        }
     }
     internal readonly record struct Matrix4x4(Vector3 Position, Vector3 Scale)
     {
@@ -191,6 +213,8 @@ namespace UnityEngine
         internal static Vector3 Slerp(Vector3 a, Vector3 b, float t) => Lerp(a,b,t).normalized;
         internal float sqrMagnitude => Dot(this, this);
         internal static float Dot(Vector3 a, Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
+        internal static Vector3 Cross(Vector3 a, Vector3 b) =>
+            new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
         internal Vector3 normalized => sqrMagnitude == 0 ? default : this * (1f / MathF.Sqrt(sqrMagnitude));
         public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.x + b.x, a.y + b.y, a.z + b.z);
         public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -212,6 +236,7 @@ namespace UnityEngine
     }
     internal sealed class Mesh : Object
     {
+        internal void UploadMeshData(bool markNoLongerReadable) { }
         internal Vector3[] vertices;
         internal int[] triangles;
         internal Bounds bounds;

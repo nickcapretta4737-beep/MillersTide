@@ -2,7 +2,7 @@
 <ModMetadata xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <Name>Miller's Tide</Name>
   <Author>Miller's Tide</Author>
-  <Version>0.3.15</Version>
+  <Version>0.3.22</Version>
   <ModID>local.millerstide</ModID>
   <ModSide>Both</ModSide>
   <IsBetaProgramMod>false</IsBetaProgramMod>
@@ -33,7 +33,53 @@ Install BepInEx 5.4 and [url=https://github.com/StationeersLaunchPad/Stationeers
 Found a bug? [url=https://steamcommunity.com/sharedfiles/filedetails/discussions/3853645585/]Start a discussion[/url] or leave a comment with steps to reproduce it.
 
 [url=https://github.com/nickcapretta4737-beep/MillersTide]Player guide and source code on GitHub[/url]]]></Description>
-  <ChangeLog><![CDATA[[h3]0.3.15 • Lightning protection and terrain refill[/h3]
+  <ChangeLog><![CDATA[[h3]0.3.22 • Optional graphics[/h3]
+[list]
+[*]Optional Compute Shaders 0.2.0 adds ocean, sky, underwater and orbital effects. Press F8 to compare and F9 for performance details.
+[*]The map and server run independently. No changes to saves or simulation.
+[/list]
+
+[h3]0.3.21 • Rocket journeys and orbital bases[/h3]
+[list]
+[*]Watch planets recede and approach as you fly. Creative chart travel runs at triple speed.
+[*]Spacewalk at eight remote sites, including a salvageable satellite near Mann.
+[*]Survival crews need an orbital mount at every space stop, including Endurance. Send an uncrewed rocket with an Orbital Launch Mount Payload and deploy it there first.
+[*]On the Moon, follow the glowing outline to the starter fitting. Weld it before leaving in Survival. Creative finishes it at touchdown.
+[/list]
+
+[h3]0.3.20 • Water and sky performance[/h3]
+[list]
+[*]Reduced the work of drawing flooded windows, moving water, ocean shorelines and clouds.
+[*]The tideperf command now reports the 99th percentile frame time and the share of frames that meet the 90 FPS target.
+[/list]
+
+[h3]0.3.19 • Rocket views and spacewalks[/h3]
+[list]
+[*]Hold Left Shift and scroll out from a crew seat to see your rocket. Keep scrolling to zoom from 10 to 30 m.
+[*]Stop at an orbital waypoint and press K to explore. Return within 6 m of the crew module with a clear path and press K to board.
+[*]See Mann, Edmunds, Saturn, the wormhole and Gargantua from orbit. Explore nearby asteroids or visit the Endurance at its rendezvous.
+[/list]
+
+[h3]0.3.18 • Soil absorption and gas relief[/h3]
+[list]
+[*]Exposed soil absorbs clean and polluted water, even inside sealed rooms. Solid floors, welded frames and closed hatches hold water indoors and outdoors.
+[*]Waterfalls drain into the ground where they land. Waves skip pool searches on bare soil.
+[*]The Pop-up Overflow vents gas above 1 MPa of pipe gas pressure. The liquid limit stays at 95%. Give the cap room to vent.
+[/list]
+
+[h3]0.3.17 • Coast and base performance[/h3]
+[list]
+[*]Reduced repeated work around shorelines, glass walls, still pools and large floods.
+[*]Type tideperf in the F3 console to record ten seconds of frame times in your local game log.
+[/list]
+
+[h3]0.3.16 • Pop-up Overflow[/h3]
+[list]
+[*]Snap the elbow to an open liquid pipe in any direction. Use the regular pipe controls to turn, tilt and roll the cap.
+[*]The valve opens at 95% liquid capacity and checks again after pumps run, before pressure damage. A clear outlet can now discharge more than 20 L at once.
+[/list]
+
+[h3]0.3.15 • Lightning protection and terrain refill[/h3]
 [list]
 [*]A completed rod with a clear view of the sky intercepts every lightning strike within 25 m, even during a Dawn Gale. The first five strikes per connected power grid each storm provide up to 25 kJ total.
 [*]Waves restore more exposed ground beside structures and above tunnels. They check for fresh digging and give players time to move away before filling nearby holes.
@@ -120,28 +166,6 @@ Found a bug? [url=https://steamcommunity.com/sharedfiles/filedetails/discussions
 [*]Steel frames withstand waves as soon as you place them. Weld the open faces to keep water out.
 [/list]
 
-[h3]0.3.2 • Wind power and Structure Thermodynamics[/h3]
-[list]
-[*]Outdoor wind turbines ignore the Moon and asteroids when checking for overhead shelter. Nearby roofs, flooding and walls still affect airflow.
-[*]A failed airflow reading now retries on that turbine alone. Reloading a world refreshes the turbine list.
-[*]With Structure Thermodynamics enabled, the host handles room heat transfer and room scans run one at a time.
-[/list]
-
-[h3]0.3.1 • Low Orbit and Endurance[/h3]
-[list]
-[*]Endurance now has an open EVA walkway. Its original launch mount retires once clear of rockets and flight plans. Player-built mounts stay in place.
-[*]Orbital payloads avoid the station and custom terrain. Rocket approaches account for the Moon overhead. The full Low Orbit area, 48 asteroids and higher lunar flight ceiling remain available.
-[/list]
-
-[h3]0.3.0 • Miller's Moon[/h3]
-[list]
-[*]Start on the Moon, choose it in Round Robin or reach it by EVA, shuttle or rocket. Look south-southwest from the plateau for a view of Miller.
-[*]Explore a 2,000 × 2,000 m lunar surface with 0.165 g, polar ice, coal and deep mining. Impact cobalt erodes over two planetary days.
-[*]Prepare for solar storms and asteroid showers. Build a Lunar Defense Laser to intercept rocks headed for your structures.
-[*]Use first-landing mounts, plan a return flight and send delivery payloads to lunar coordinates. Finish a starter mount before taking off.
-[*]Connect both bases with microwave pylons. Track the same rocket from two uplinks. Low Orbit recipes keep their native order.
-[*]Reduced repeated work when drawing the horizon, clipping waves around rooms, refreshing the coast and checking impact sites.
-[/list]
 [b]Save upgrade[/b] Back up your world before upgrading. Disable Lunar Test. Use one copy of Miller's Tide and match the version on all clients and the server. Cancel any terrain reset prompt.]]></ChangeLog>
   <Tags>
     <Tag>World Settings</Tag>

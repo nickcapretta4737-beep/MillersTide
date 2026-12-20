@@ -302,10 +302,10 @@ overflow.HasOpenGrid = true;
 var savedReturn = receiver.Atmosphere.GasMixture;
 receiver.Atmosphere.GasMixture = Water(940);
 CheckOutlet(TurbineState.Running, "A pop-up allows the line to fill above the usual 90% return limit.");
-receiver.Atmosphere.GasMixture = Water(990);
+receiver.Atmosphere.GasMixture = Water(945);
 Flow();
-ExpectReading(TurbineState.Running, 890.1, 9.89);
-AssertClose(Litres(receiver), TidePipeOverflow.LiquidLimit(receiver.Atmosphere.Volume.ToDouble()),
+ExpectReading(TurbineState.Running, 450, 5);
+AssertClose(Litres(receiver), 950,
     "The return only fills to its pop-up threshold, including partial flow.");
 Tick("PrepareElectricityTick");
 Tick("FinishElectricityTick");

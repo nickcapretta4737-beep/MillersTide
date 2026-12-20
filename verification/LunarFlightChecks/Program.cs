@@ -70,6 +70,36 @@ namespace MillersTide
     internal static class WorldManager
     {
         internal static string CurrentWorldId;
-        internal static bool HasGravityAtHeight(float height) => throw new NotSupportedException();
+        internal static bool Creative;
+        internal static bool IsCreative() => Creative;
+        internal static bool HasGravityAtHeight(float height) => height < 1500;
+    }
+
+    // Native LaunchMount's static initializer requires the Unity Animator.
+    // Keep the installed map, connections, owner contract and pathfinder.
+    internal sealed class LaunchMount : ISpaceMapNodeOwner
+    {
+        public static implicit operator bool(LaunchMount mount) => mount != null;
+        public SpaceMapNode SpaceMapNode { get; set; }
+        public bool IsOrbital { get; init; }
+        public Vector3 Position;
+        public Vector3 RocketTransformPosition => Position + Vector3.up * 2;
+        public bool BeingDestroyed { get; set; }
+        public bool IsBeingDestroyed => BeingDestroyed;
+        public bool IsBroken;
+        public List<int> BuildStates = [0, 1, 2];
+        public int CurrentBuildStateIndex = 2;
+        public bool IsStructureCompleted = true;
+        public string DisplayName { get; set; }
+        public ushort NetworkUpdateFlags { get; set; }
+        public long ReferenceId { get; set; }
+        public void PrintDebugInfo(bool verbose) { }
+        public void OnAssignedReference() { }
+    }
+
+    internal static class TideFirstLanding
+    {
+        internal static LaunchMount Starter;
+        internal static bool IsUnfinishedStarter(LaunchMount mount) => mount == Starter;
     }
 }

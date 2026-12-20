@@ -44,7 +44,7 @@ Choose Miller’s Moon for a fixed start. In Round Robin, choose the Moon on the
 
 **Build your own Launch Mount on Miller.** The islands have no automatic landing site. Before flying a rocket from the Moon, confirm there is an available surface mount on the rocket map. If nobody has built one yet, reach Miller by EVA or shuttle to set one up.
 
-Look for **Moon • First landing** on the rocket map. The server places an unfinished orbital mount if there is a clear lunar site and a free launch node. A rocket can land there before the mount is complete. Weld the fitting 2 m east of the rocket with 1 steel sheet to unlock departure. A dismantled starter does not respawn.
+Look for **Moon • First landing** on the rocket map. The server places an unfinished orbital mount if there is a clear lunar site and a free launch node. A rocket can land there before the mount is complete. In Survival, follow the cyan outline to the amber fitting 2 m from the engine. Weld it with 1 steel sheet to unlock departure. Creative finishes the mount automatically after touchdown. A dismantled starter does not respawn.
 
 Older saves keep any existing **Miller • First landing** mount. To finish one, use a screwdriver and 4 steel sheets on the upright, then weld with 4 more sheets.
 

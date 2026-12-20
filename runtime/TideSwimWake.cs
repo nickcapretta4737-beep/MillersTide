@@ -190,6 +190,7 @@ internal sealed class TideSwimWake : IDisposable
             track.LeftStep = !track.LeftStep;
             if (native) cell = new WorldGrid(new Vector3(point.x, cell.ToVector3().y, point.z)).Value;
         }
+        if (!native) ocean.SampleWake(point, strength);
         int index = slot * PerSwimmer + track.Next;
         track.Next = (track.Next + 1) % PerSwimmer;
         pulses[index] = new Pulse { Kind = kind, Source = point, Cell = cell, Direction = direction,

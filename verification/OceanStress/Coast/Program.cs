@@ -65,6 +65,54 @@ for (int i = 0; i < 30; i++)
     }
 }
 Console.WriteLine("PASS 60 edits, 18 camera anchors and 111630 sample checks at six tide levels");
+
+// Time the final rapid return to high tide. Reusing a terrain sample must
+// never reuse the old water depth, connectivity or shoreline distances.
+anchor = new Vector2Int(0, 1408);
+VoxelTerrain.Wall = true;
+coast = new TideOceanCoast();
+for (int frame = 0; frame < 25; frame++) coast.Prepare(anchor, 14.5f, 0f);
+int reads = 0;
+for (int step = 1; step <= 7; step++)
+{
+    float level = 14.5f + step * .5f;
+    var reference = new TideOceanCoast();
+    for (int frame = 0; frame < 25; frame++) reference.Prepare(anchor, level, 0f);
+    int before = VoxelTerrain.Reads;
+    for (int frame = 0; frame < 25; frame++) coast.Prepare(anchor, level, step + frame * .015f);
+    reads += VoxelTerrain.Reads - before;
+    for (int x = -40; x <= 40; x++)
+    {
+        coast.Sample(x, anchor.y, out float distance, out float depth, out bool swell);
+        reference.Sample(x, anchor.y, out float expected, out float expectedDepth, out bool expectedSwell);
+        if (distance != expected || depth != expectedDepth || swell != expectedSwell)
+            throw new Exception($"Stale returning tide at {x} m, level {level}");
+    }
+}
+Console.WriteLine($"Returning tide, seven half-metre steps, {reads} voxel reads after initial survey");
+if (!args.Contains("--baseline"))
+{
+    if (reads != 0) throw new Exception("Re-probed terrain during a tide change");
+    VoxelTerrain.Wall = false;
+    for (int frame = 0; frame < 25; frame++) coast.Prepare(anchor, 18f, 8f);
+    if (coast.TryGetNearestShore(new Vector3(0,17,1408), 24, out _))
+        throw new Exception("Tide changes postponed the terrain edit scan");
+
+    // Mimic an edit on both X and Z patch boundaries between two tide levels.
+    // Just the four touched patches should be read, even on the negative side.
+    VoxelTerrain.Wall = true;
+    TideOceanCoast.NoteTerrainEdit(new Vector3(0, 18, 1408));
+    int startReads = VoxelTerrain.Reads;
+    for (int frame = 0; frame < 25; frame++) coast.Prepare(anchor, 17.5f, 9f);
+    int dirtyReads = VoxelTerrain.Reads - startReads;
+    if (dirtyReads <= 0 || dirtyReads > 4 * 64 * 9 ||
+        !coast.TryGetNearestShore(new Vector3(0, 17, 1408), 10, out _))
+        throw new Exception("Missed local terrain edit or invalidated the whole shoreline");
+    coast.Sample(-4f, 1406f, out _, out float west, out _);
+    coast.Sample(4f, 1410f, out _, out float east, out _);
+    if (west >= 0 || east >= 0) throw new Exception("Edit did not invalidate both sides of patch border");
+    Console.WriteLine($"PASS edited shoreline detected on next tide step, {dirtyReads} local voxel probes");
+}
 namespace MillersTide { internal static class TideSchedule { public const float SeaLevel = 18; } }
 namespace TerrainSystem
 {
@@ -76,10 +124,14 @@ namespace TerrainSystem
     internal sealed class VoxelTerrain
     {
         internal static bool Wall;
+        internal static int Reads;
         internal static readonly VoxelTerrain Instance = new();
         internal static readonly object Octree = new(), ReadOnlyOctree = new();
         public static implicit operator bool(VoxelTerrain terrain) => terrain != null;
-        internal static float GetDensityWorldSpace(Vector3Int p) =>
-            p.y <= (Wall && Math.Abs(p.x) < 8 ? 19 : 13) ? 1f : 0f;
+        internal static float GetDensityWorldSpace(Vector3Int p)
+        {
+            Reads++;
+            return p.y <= (Wall && Math.Abs(p.x) < 8 ? 19 : 13) ? 1f : 0f;
+        }
     }
 }

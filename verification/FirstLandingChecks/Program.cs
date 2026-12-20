@@ -35,7 +35,7 @@ Check(parts.Count == 1 && SpaceMapNode.AllSpaceMapNodes.Count == 1 && TideFirstL
     "No surface mount, node, starter ID or support frames");
 var moon = parts.OfType<LaunchMount>().Single();
 Check(moon.IsOrbital && moon.Position == moonSites[0] && moon.CustomName == "Moon • First landing", "Moon starter");
-Check(TideFirstLanding.Advice(beach) == null && TideFirstLanding.Advice(moon.Position).Contains("2 m east"), "Instructions");
+Check(TideFirstLanding.Advice(beach) == null && TideFirstLanding.Advice(moon.Position, out var ghost).Contains("amber fitting") && ghost == moon, "Instructions");
 Check(TideFirstLanding.Advice(new Vector3(501, 21, 501)) == null, "Distant advice");
 Console.WriteLine("PASS fresh save creates only the Moon starter and leaves the beach empty");
 
@@ -48,7 +48,7 @@ controller.Tick();
 Check(parts.Count == 2 && TideFirstLanding.PlanetId == 0 && !TideFirstLanding.IsGhost(planet) &&
     TideFirstLanding.Advice(beach) == null && Allowed(rocket, moon.SpaceMapNode), "Native player mount after reload");
 NetworkManager.IsClient = true;
-Check(TideFirstLanding.Advice(beach) == null && TideFirstLanding.Advice(moon.Position).Contains("2 m east"),
+Check(TideFirstLanding.Advice(beach) == null && TideFirstLanding.Advice(moon.Position).Contains("amber fitting"),
     "Joining client only infers the lunar fitting");
 NetworkManager.IsClient = false;
 Console.WriteLine("PASS player-built mount at the old beach site has no starter restrictions on host or client");
@@ -78,7 +78,20 @@ Check(!Allowed(rocket, planet.SpaceMapNode) && Allowed(rocket, null) && Allowed(
 WorldManager.CurrentWorldId = "Mars";
 Check(Allowed(rocket, planet.SpaceMapNode) && TideFirstLanding.Advice(moon.Position) == null, "Other map");
 WorldManager.CurrentWorldId = TidePlugin.WorldId;
-moon.CurrentBuildStateIndex = 1;
+WorldManager.Creative = true;
+Check(Allowed(rocket, planet.SpaceMapNode) && TideFirstLanding.Advice(moon.Position) == null, "Creative lock bypass");
+var complete = type.GetMethod("CheckDeparture", Flags);
+NetworkManager.IsClient = true;
+complete.Invoke(null, [rocket]);
+NetworkManager.IsClient = false;
+Check(moon.CurrentBuildStateIndex == 0, "Client completed the mount");
+rocket.RocketState = RocketState.Landing;
+complete.Invoke(null, [rocket]);
+Check(moon.CurrentBuildStateIndex == 0, "Midflight completion");
+rocket.RocketState = RocketState.OnLaunchMount;
+complete.Invoke(null, [rocket]);
+WorldManager.Creative = false;
+Check(moon.CurrentBuildStateIndex == 1 && parts.Count == 2, "Creative should finish the same fitting on touchdown");
 Check(Allowed(rocket, planet.SpaceMapNode) && TideFirstLanding.Advice(moon.Position) == null, "Lunar release");
 Console.WriteLine("PASS stage locks, rename, cancellation, landing, restored route, completion and other maps");
 

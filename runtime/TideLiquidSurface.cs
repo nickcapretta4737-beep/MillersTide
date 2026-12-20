@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Assets.Scripts;
 using Assets.Scripts.GridSystem;
 using Assets.Scripts.Objects.Structures;
@@ -16,8 +17,18 @@ internal sealed partial class TideLiquidSurface
     private const float Inset = 0.1f;
     private const float Tolerance = 0.002f;
     private readonly Matrix4x4[] draw = new Matrix4x4[Capacity];
-    private readonly Dictionary<Grid3, int> visible = new(Capacity);
-    private readonly Dictionary<Grid3, (float bottom, float height)> previous = new(Capacity);
+    // The game reuses its input buffer and can reorder cells. Keep an exact
+    // snapshot only for settled batches. The native flow and colour buffers
+    // still pass through each frame, including changes at constant height.
+    private readonly Matrix4x4[] settled = new Matrix4x4[Capacity];
+    private readonly List<(Grid3 a, Grid3 b, bool open)> seams = new();
+    private int settledCount;
+    // Preserve the native order for heights. A second grid index is needed only
+    // when a cell moves, appears or disappears while we still need its old data.
+    private Dictionary<Grid3, int> visible = new(Capacity);
+    private Dictionary<Grid3, int> spare = new(Capacity);
+    private Dictionary<Grid3, int> priorCells;
+    private readonly (float bottom, float height)[] priorWater = new (float, float)[Capacity];
     private Dictionary<Grid3, (Grid3 feeder, float age)> fronts = new(Capacity);
     private Dictionary<Grid3, (Grid3 feeder, float age)> advancing = new(Capacity);
     private GridController lastWorld;
@@ -84,10 +95,13 @@ internal sealed partial class TideLiquidSurface
 
     internal void Reset()
     {
+        settledCount = 0;
+        seams.Clear();
         ResetSurges();
         lastWorld = null;
         visible.Clear();
-        previous.Clear();
+        spare.Clear();
+        priorCells = null;
         fronts.Clear();
         advancing.Clear();
     }
@@ -104,11 +118,135 @@ internal sealed partial class TideLiquidSurface
         // No render call is made for an empty batch. Never interpolate from a
         // cell that disappeared, a prior world, or a frame before a long stall.
         bool continuous = ReferenceEquals(lastWorld, world) && frame == lastFrame + 1 && seconds > 0 && seconds < 0.25f;
+        if (continuous && !HasSurges && settledCount == count &&
+            MemoryMarshal.AsBytes(native.AsSpan(0, count)).SequenceEqual(MemoryMarshal.AsBytes(settled.AsSpan(0, count))) &&
+            SeamsUnchanged(world))
+        {
+            lastFrame = frame;
+            return draw;
+        }
+        settledCount = 0;
+        seams.Clear();
         float retention = continuous ? Mathf.Exp(-14f * TideFlowTiming.Multiplier * seconds) : 0f;
         lastWorld = world;
         lastFrame = frame;
-        visible.Clear();
+        bool sameLayout = continuous && SameCells(native, count);
+        if (!sameLayout && !IndexCells(native, count)) return native;
         Array.Copy(native, draw, count);
+
+        if (TideSchedule.OceanFrame is { } ocean)
+            RecoverDoorSurge(world, native, flows, ocean, now, continuous);
+        if (surges.Count > 0) BeginSurges(world, native, now, continuous, seconds);
+        foreach (var pair in visible)
+        {
+            Grid3 key = pair.Key;
+            ref Matrix4x4 m = ref draw[pair.Value];
+            float bottom = m.m13 - m.m11 * 0.5f;
+            if (continuous && !Surging(key) && TryPrevious(key, pair.Value, out var old) && Mathf.Abs(old.bottom - bottom) < Tolerance &&
+                Mathf.Abs(old.height - m.m11) > 0.001f && !visible.ContainsKey(key + Grid3.Up))
+            {
+                // Keep the floor anchored. Stacked cells must still touch.
+                m.m11 += (old.height - m.m11) * retention;
+                m.m13 = bottom + 0.5f * m.m11;
+            }
+            // Use unmodified dimensions to test each seam, including cells
+            // with a different open doorway on the opposite face.
+            ref readonly Matrix4x4 source = ref native[pair.Value];
+            if (source.m00 >= 2f && source.m22 >= 2f) continue;
+            Vector3 center = key.ToVector3();
+            if (source.m00 < 2f && HasInset(center.x - source.m03, source.m00) &&
+                visible.TryGetValue(key + Grid3.East, out int east) &&
+                HasInset(native[east].m03 - (center.x + 2f), native[east].m00) &&
+                CheckSeam(world, key, key + Grid3.East))
+            {
+                m.m00 += Inset;
+                m.m03 += Inset * 0.5f;
+                draw[east].m00 += Inset;
+                draw[east].m03 -= Inset * 0.5f;
+                EaseArrival(native, key, key + Grid3.East, pair.Value, east, retention);
+            }
+            if (source.m22 < 2f && HasInset(center.z - source.m23, source.m22) &&
+                visible.TryGetValue(key + Grid3.North, out int north) &&
+                HasInset(native[north].m23 - (center.z + 2f), native[north].m22) &&
+                CheckSeam(world, key, key + Grid3.North))
+            {
+                m.m22 += Inset;
+                m.m23 += Inset * 0.5f;
+                draw[north].m22 += Inset;
+                draw[north].m23 -= Inset * 0.5f;
+                EaseArrival(native, key, key + Grid3.North, pair.Value, north, retention);
+            }
+        }
+
+        // Resolve open seams first. Never shorten a cell that already has
+        // another wet cell beyond it or alongside the moving front.
+        advancing.Clear();
+        if (continuous && (!sameLayout || fronts.Count != 0))
+            foreach (var pair in visible)
+                if (!Surging(pair.Key) && (fronts.ContainsKey(pair.Key) || !priorCells.ContainsKey(pair.Key)))
+                    Advance(world, native, pair.Key, pair.Value, seconds, flows);
+        (fronts, advancing) = (advancing, fronts);
+
+        // Either end of a doorway can be the receiving cell. Save heights
+        // only once all doorway pairs have been processed.
+        priorCells = visible;
+        bool stable = !HasSurges && fronts.Count == 0;
+        foreach (var pair in visible)
+        {
+            ref readonly Matrix4x4 m = ref draw[pair.Value];
+            if (m.m11 != native[pair.Value].m11) stable = false;
+            priorWater[pair.Value] = (m.m13 - m.m11 * 0.5f, m.m11);
+        }
+        if (stable)
+        {
+            Array.Copy(native, settled, count);
+            settledCount = count;
+        }
+        // Keep the full wet footprint for history. Clips only affect this draw.
+        if (surges.Count > 0) ClipSurges();
+        return draw;
+    }
+
+    // Paired indices stay valid when heights alone change.
+    private bool TryPrevious(Grid3 key, int index, out (float bottom, float height) value)
+    {
+        if (!ReferenceEquals(visible, priorCells)) return TryPrevious(key, out value);
+        value = priorWater[index];
+        return true;
+    }
+
+    private bool TryPrevious(Grid3 key, out (float bottom, float height) value)
+    {
+        if (priorCells != null && priorCells.TryGetValue(key, out int index))
+        {
+            value = priorWater[index];
+            return true;
+        }
+        value = default;
+        return false;
+    }
+
+    // Both faces must still match the same 2 m cell to within inset tolerance.
+    // This also catches native buffer reorders and in-place wall edits. Live
+    // seams, waves and interpolation are processed even on a match.
+    private bool SameCells(Matrix4x4[] native, int count)
+    {
+        if (count != visible.Count) return false;
+        foreach (var pair in visible)
+        {
+            if (pair.Value >= count) return false;
+            ref readonly var m = ref native[pair.Value];
+            Vector3 center = pair.Key.ToVector3();
+            if (!IsCell(in m) || !MatchesInset((m.m13 - m.m11 * .5f) - (center.y - 1f)) ||
+                !MatchesAxis(m.m03 - center.x, m.m00) || !MatchesAxis(m.m23 - center.z, m.m22)) return false;
+        }
+        return true;
+    }
+
+    private bool IndexCells(Matrix4x4[] native, int count)
+    {
+        (visible, spare) = (spare, visible);
+        visible.Clear();
         for (int i = 0; i < count; i++)
         {
             ref readonly Matrix4x4 m = ref native[i];
@@ -124,73 +262,27 @@ internal sealed partial class TideLiquidSurface
             {
                 // Ambiguous cell identity. Keep the original batch intact.
                 Reset();
-                return native;
+                return false;
             }
         }
 
-        if (TideSchedule.OceanFrame is { } ocean)
-            RecoverDoorSurge(world, native, flows, ocean, now, continuous);
-        if (surges.Count > 0) BeginSurges(world, native, now, continuous, seconds);
-        foreach (var pair in visible)
-        {
-            Grid3 key = pair.Key;
-            ref Matrix4x4 m = ref draw[pair.Value];
-            float bottom = m.m13 - m.m11 * 0.5f;
-            if (continuous && !Surging(key) && previous.TryGetValue(key, out var old) && Mathf.Abs(old.bottom - bottom) < Tolerance &&
-                Mathf.Abs(old.height - m.m11) > 0.001f && !visible.ContainsKey(key + Grid3.Up))
-            {
-                // Keep the floor anchored. Stacked cells must still touch.
-                m.m11 += (old.height - m.m11) * retention;
-                m.m13 = bottom + 0.5f * m.m11;
-            }
-            // Use unmodified dimensions to test each seam, including cells
-            // with a different open doorway on the opposite face.
-            ref readonly Matrix4x4 source = ref native[pair.Value];
-            Vector3 center = key.ToVector3();
-            if (source.m00 < 2f && HasInset(center.x - source.m03, source.m00) &&
-                visible.TryGetValue(key + Grid3.East, out int east) &&
-                HasInset(native[east].m03 - (center.x + 2f), native[east].m00) &&
-                IsOpenDoor(world, key, key + Grid3.East))
-            {
-                m.m00 += Inset;
-                m.m03 += Inset * 0.5f;
-                draw[east].m00 += Inset;
-                draw[east].m03 -= Inset * 0.5f;
-                EaseArrival(native, key, key + Grid3.East, pair.Value, east, retention);
-            }
-            if (source.m22 < 2f && HasInset(center.z - source.m23, source.m22) &&
-                visible.TryGetValue(key + Grid3.North, out int north) &&
-                HasInset(native[north].m23 - (center.z + 2f), native[north].m22) &&
-                IsOpenDoor(world, key, key + Grid3.North))
-            {
-                m.m22 += Inset;
-                m.m23 += Inset * 0.5f;
-                draw[north].m22 += Inset;
-                draw[north].m23 -= Inset * 0.5f;
-                EaseArrival(native, key, key + Grid3.North, pair.Value, north, retention);
-            }
-        }
+        return true;
+    }
 
-        // Resolve open seams first. Never shorten a cell that already has
-        // another wet cell beyond it or alongside the moving front.
-        advancing.Clear();
-        if (continuous)
-            foreach (var pair in visible)
-                if (!Surging(pair.Key) && (fronts.ContainsKey(pair.Key) || !previous.ContainsKey(pair.Key)))
-                    Advance(world, native, pair.Key, pair.Value, seconds, flows);
-        (fronts, advancing) = (advancing, fronts);
+    // The open state, door, crew module, or terrain can change even when all
+    // water levels are identical. Recheck both open and closed candidates.
+    private bool CheckSeam(GridController world, Grid3 a, Grid3 b)
+    {
+        bool open = IsOpenDoor(world, a, b);
+        seams.Add((a, b, open));
+        return open;
+    }
 
-        // Either end of a doorway can be the receiving cell. Save heights
-        // only once all doorway pairs have been processed.
-        previous.Clear();
-        foreach (var pair in visible)
-        {
-            ref readonly Matrix4x4 m = ref draw[pair.Value];
-            previous.Add(pair.Key, (m.m13 - m.m11 * 0.5f, m.m11));
-        }
-        // Keep the full wet footprint for history. Clips only affect this draw.
-        if (surges.Count > 0) ClipSurges();
-        return draw;
+    private bool SeamsUnchanged(GridController world)
+    {
+        foreach (var seam in seams)
+            if (seam.open != IsOpenDoor(world, seam.a, seam.b)) return false;
+        return true;
     }
 
     private void Advance(GridController world, Matrix4x4[] native, Grid3 key, int index, float seconds, Vector4[] flows)
@@ -203,7 +295,7 @@ internal sealed partial class TideLiquidSurface
         if (visible.ContainsKey(key + Grid3.East)) { feeder = key + Grid3.East; neighbors++; }
         if (visible.ContainsKey(key - Grid3.North)) { feeder = key - Grid3.North; neighbors++; }
         if (visible.ContainsKey(key + Grid3.North)) { feeder = key + Grid3.North; neighbors++; }
-        if (neighbors != 1 || Surging(feeder) || !previous.TryGetValue(feeder, out var prior))
+        if (neighbors != 1 || Surging(feeder) || !TryPrevious(feeder, out var prior))
             return;
 
         Grid3 delta = key - feeder;
@@ -247,10 +339,10 @@ internal sealed partial class TideLiquidSurface
 
     private void EaseArrival(Matrix4x4[] native, Grid3 a, Grid3 b, int i, int j, float retention)
     {
-        if (retention <= 0 || Surging(a) || Surging(b))
+        if (retention <= 0 || ReferenceEquals(visible, priorCells) || Surging(a) || Surging(b))
             return;
-        bool hadA = previous.TryGetValue(a, out var priorA);
-        bool hadB = previous.TryGetValue(b, out var priorB);
+        bool hadA = TryPrevious(a, out var priorA);
+        bool hadB = TryPrevious(b, out var priorB);
         if (hadA == hadB)
             return;
 

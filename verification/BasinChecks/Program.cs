@@ -67,6 +67,10 @@ foreach (int side in new[] { 1, -1 })
     var bottom = liquid[new WorldGrid(basin.At(2, 0, 3))];
     Check(liquid.Values.All(cell => Math.Abs(cell.GasMixture.PollutedWater.Quantity.Value -
         9d * cell.GasMixture.Water.Quantity.Value) < 1e-8), "floodwater collects at 10% clean and 90% polluted");
+    TerrainSystem.VoxelTerrain.Reads = 0;
+    Basin.Mix();
+    Check(TerrainSystem.VoxelTerrain.Reads == 35 * 8 && liquid.Values.All(c => c.CacheUpdates == 1),
+        "a full outdoor basin checks its exposed upper layer once and skips redundant refills");
     PlanetaryAtmosphereSimulation.AggregateTemperature = new(refillKelvin);
     bottom.GasMixture.Water = bottom.GasMixture.PollutedWater = default;
     Basin.Mix();

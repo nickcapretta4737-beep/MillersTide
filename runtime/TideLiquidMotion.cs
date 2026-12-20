@@ -74,11 +74,13 @@ internal sealed class TideLiquidMotion : IDisposable
                 if (WorldManager.CurrentWorldId == TidePlugin.WorldId && GameManager.GameState == GameState.Running &&
                     !GameManager.IsBatchMode && GridController.World is { IsWorld: true } world)
                 {
+                    long stamp = TidePerformance.Stamp();
                     motion.BeforeDraw?.Invoke();
                     matrices = motion.surface.Prepare(world, matrices, count, Time.frameCount, Time.unscaledDeltaTime,
                         flows, Time.unscaledTimeAsDouble);
                     motion.spill.Draw(motion.surface, world, flows);
                     motion.surge.Draw(motion.surface);
+                    TidePerformance.Mark(TidePerformance.Part.Liquids, stamp);
                 }
             }
             catch (Exception error)

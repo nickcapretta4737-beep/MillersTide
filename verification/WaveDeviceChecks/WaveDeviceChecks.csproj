@@ -12,6 +12,7 @@
     <Compile Include="../../runtime/TideTerrainShelter.cs" />
     <Compile Include="../../runtime/TideSchedule.cs" />
     <Compile Include="../../runtime/WaveImpact.cs" />
+    <Compile Include="../../runtime/TideSoil.cs" />
     <Compile Include="../../runtime/TideFrameProtection.cs" />
     <Compile Include="../../runtime/PlayerWaveImpact.cs" />
     <Compile Include="../../runtime/RocketWaveImpact.cs" />

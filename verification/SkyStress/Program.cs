@@ -54,8 +54,8 @@ using (var sky = new TideSkyClouds())
             }
         }
         Console.WriteLine($"{mode}: {frames} frames, {vertices} position uploads, {colors} color uploads, {Mesh.UvUploads} cloud UV uploads, {clock.Elapsed.TotalMilliseconds:F1} ms");
-        if (Mesh.UvUploads == 0 || Mesh.UvUploads >= frames)
-            throw new Exception("Clouds should drift without a full UV upload every frame");
+        if (Mesh.UvUploads == 0 || Mesh.UvUploads > frames * .4)
+            throw new Exception("Cloud UV uploads exceeded the drift budget");
         if (vertices != (mode == "turning" ? frames : 1))
             throw new Exception("Positions should track rotation only");
         if (mode is "walking" or "turning" && colors != 1)

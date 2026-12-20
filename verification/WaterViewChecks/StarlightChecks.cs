@@ -39,6 +39,12 @@ internal static class StarlightChecks
             !stars.Build(mirror, sea, new Vector3(0, 46, 0), 0), "Submerged or elevated mirror");
         Check(stars.Build(mirror, sea, eye, 0), "No reflection in still pool");
         var previous = mirror.Vertices;
+        var poolPoints = surface.Vertices;
+        var poolColors = surface.Colors;
+        sea.Animate(surface, null, pattern, coast, eye, new Vector2(.2f, .3f), 1f,
+            new TideOceanReflection(1), 1.2f, false);
+        Check(ReferenceEquals(poolPoints, surface.Vertices) && ReferenceEquals(poolColors, surface.Colors),
+            "Unchanged pool uploaded after the water clock advanced");
         Check(stars.Build(mirror, sea, eye, 0) && ReferenceEquals(previous, mirror.Vertices),
             "Unchanged still reflection uploaded again");
         Check(stars.Build(mirror, sea, eye + new Vector3(0.1f, 0, 0.1f), 0.05f) &&
@@ -46,6 +52,10 @@ internal static class StarlightChecks
         Check(stars.Build(mirror, sea, eye + new Vector3(3, 0, 1), 0.05f) &&
             !ReferenceEquals(previous, mirror.Vertices), "Camera jump retained old reflection");
         Check(stars.Build(mirror, sea, eye, 0), "Mirror lost after camera jump");
+        sea.Animate(surface, null, pattern, coast, eye + Vector3.right, default, 1f,
+            new TideOceanReflection(0), 1.4f, false);
+        Check(ReferenceEquals(poolPoints, surface.Vertices) && !poolColors.SequenceEqual(surface.Colors),
+            "Walking past a still pool should change opacity alone");
         int north = Array.IndexOf(mirror.Vertices, new Vector3(0, 0, 10));
         int east = Array.IndexOf(mirror.Vertices, new Vector3(10, 0, 0));
         Check(TideOceanNearMesh.ReflectionFade(14 * 14) == 1 &&
@@ -117,6 +127,11 @@ internal static class StarlightChecks
             if (!ReferenceEquals(previous, mirror.Vertices)) uploads++;
         }
         Check(uploads is >= 24 and <= 30, "Reflected star updates must follow water cadence at 120 FPS");
+        coast.Disconnected = true;
+        coast.Revision++;
+        sea.Animate(surface, null, pattern, coast, eye, default, 1f, new TideOceanReflection(0), 4f, false);
+        Check(surface.Vertices.All(point => point.y == 0f) && Wet(out calm) && calm,
+            "Disconnecting the inlet should flatten the previous swell without moving the grid");
         Console.WriteLine($"PASS mirrored bearings, moving swells, panorama seams, still pools, rain masks, reflection range and {uploads} star updates per 120 walking frames");
     }
 

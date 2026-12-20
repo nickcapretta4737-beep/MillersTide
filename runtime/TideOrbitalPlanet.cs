@@ -37,6 +37,11 @@ internal sealed class TideOrbitalPlanet : IDisposable
     private Camera globeCamera;
     private Mesh sphere;
     private Texture2D ocean;
+    private readonly Dictionary<string, Texture2D> destinations = new();
+    private string appearance;
+    private GameObject rings;
+    private Mesh ringMesh;
+    private Material ringMaterial;
     private Texture2D lighting;
     private Material surfaceMaterial;
     private Material shadowMaterial;
@@ -74,6 +79,8 @@ internal sealed class TideOrbitalPlanet : IDisposable
                 prefix: new HarmonyMethod(typeof(TideOrbitalPlanet), nameof(ProjectFromMoon)),
                 postfix: new HarmonyMethod(typeof(TideOrbitalPlanet), nameof(UpdateGlobe)));
             patches.Patch(update, postfix: new HarmonyMethod(typeof(TideOrbitalPlanet), nameof(HideOutsideOrbit)));
+            try { TideFlightView.Register(patches); }
+            catch (Exception error) { Debug.LogWarning($"Miller's Tide could not select the orbital flight sky. {error.Message}"); }
             patches.Patch(setMesh, postfix: new HarmonyMethod(typeof(TideOrbitalPlanet), nameof(UpdateTerrainRenderer)));
             if (setShouldRender != null)
                 patches.Patch(setShouldRender, postfix: new HarmonyMethod(typeof(TideOrbitalPlanet), nameof(UpdateTerrainRenderer)));
@@ -91,8 +98,8 @@ internal sealed class TideOrbitalPlanet : IDisposable
         GameManager.GameState == GameState.Running && WorldSetting.Current?.Id == TidePlugin.WorldId &&
         camera && camera.isActiveAndEnabled && TideVisuals.WorldLayer(camera.cullingMask) >= 0;
 
-    private static bool InOrbit(Camera camera, float blend) => float.IsFinite(blend) && blend > 0f && CanDraw(camera) &&
-        camera.transform.position.y >= PlanetaryAtmosphereSimulation.SpaceHeight;
+    private static bool InOrbit(Camera camera, float blend) => float.IsFinite(blend) && CanDraw(camera) &&
+        (TideDestinationView.Flying || blend > 0f && camera.transform.position.y >= PlanetaryAtmosphereSimulation.SpaceHeight);
 
     internal static bool IsReplacingSurface(Camera camera) => instance is { visible: true } planet &&
         camera && planet.globeCamera == camera && planet.globe && planet.globe.activeInHierarchy &&
@@ -124,18 +131,34 @@ internal sealed class TideOrbitalPlanet : IDisposable
 
     // Move the native rim and the ocean together. Only the local traveller's
     // transfer changes the view, never a chase camera or a distant player.
-    private static void ProjectFromMoon(Camera __0, float __1, ref Vector3 __2, ref float __3)
+    private static void ProjectFromMoon(Camera __0, ref float __1, ref Vector3 __2, ref float __3, ref float __4)
     {
         var planet = instance;
-        if (planet == null || planet.failed || !planet.transit.OnMap || !InOrbit(__0, __1) || !planet.EnsureGlobe())
+        if (planet == null || planet.failed || !InOrbit(__0, __1) || !planet.EnsureGlobe())
             return;
-        TideCelestialView.ProjectMiller(__0.transform.position, __0.farClipPlane, ref __2, ref __3);
+        // The stock renderer resets its far plane before this call on every
+        // orbital frame. Keep Miller's asteroid belt and other sites offstage.
+        if (TideDestinationView.Distant)
+        {
+            __0.farClipPlane = Mathf.Min(__0.farClipPlane, 680f);
+            if (TideDestinationView.Flying)
+                TideDestinationView.Passage.Project(__0.transform.position, __0.farClipPlane, out __2, out __3);
+            else TideDestinationSky.Project(TideDestinationView.ActiveId, __0.transform.position, __0.farClipPlane, ref __2, ref __3);
+            if (TideDestinationView.Kind == "Gargantua") __3 = .005f;
+            __4 = Mathf.Max(.001f, __3 * .033f);
+            __1 = TideDestinationView.Kind is "Gargantua" or "Wormhole" ? 0f :
+                TideDestinationView.Flying ? Mathf.Clamp01(TideDestinationView.Passage.Rim) : 1f;
+        }
+        else if (planet.transit.OnMap)
+            TideCelestialView.ProjectMiller(__0.transform.position, __0.farClipPlane, ref __2, ref __3);
+        else if (TideDestinationView.Kind != null)
+            TideDestinationSky.Project(TideDestinationView.ActiveId, __0.transform.position, __0.farClipPlane, ref __2, ref __3);
     }
 
     private static void UpdateGlobe(Camera __0, float __1, Vector3 __2, float __3)
     {
         var planet = instance;
-        if (planet == null || planet.failed || !InOrbit(__0, __1))
+        if (planet == null || planet.failed || !InOrbit(__0, TideDestinationView.Distant ? 1f : __1))
             return;
         if (!(__3 > 0f) || !float.IsFinite(__3) || !float.IsFinite(__2.sqrMagnitude) || !planet.EnsureGlobe())
         {
@@ -148,16 +171,30 @@ internal sealed class TideOrbitalPlanet : IDisposable
             Vector3 observer = __0.transform.position;
             // The native atmosphere has already received this center and radius.
             // Keep both ocean layers on that sphere, including near the Moon.
+            if (TideDestinationView.Distant && __3 <= .005f)
+            {
+                planet.EmptySky(__0);
+                return;
+            }
+            planet.SetAppearance(planet.transit.OnMap ? null : TideDestinationView.Kind);
+            string texture = TideDestinationSky.Texture(planet.appearance);
+            if (texture != null && !planet.destinations[texture])
+            {
+                planet.EmptySky(__0);
+                return;
+            }
             planet.SetGlobeGeometry(observer, __2, __3);
-            planet.UpdateLighting(observer);
+            if (planet.appearance != "Wormhole") planet.DrawLighting(observer);
             int layer = TideVisuals.WorldLayer(__0.cullingMask);
             if (planet.globe.layer != layer)
             {
                 planet.globe.layer = layer;
                 planet.shadowLayer.layer = layer;
+                if (planet.rings) planet.rings.layer = layer;
             }
             planet.globeCamera = __0;
             planet.SetVisible(true);
+            if (!planet.globe.activeSelf) planet.globe.SetActive(true);
         }
         catch (Exception error)
         {
@@ -189,10 +226,43 @@ internal sealed class TideOrbitalPlanet : IDisposable
         Debug.LogWarning($"Miller's Tide kept the native orbital view after the ocean globe could not be drawn: {error.Message}");
     }
 
+    private void SetAppearance(string kind)
+    {
+        if (appearance == kind) return;
+        string key = TideDestinationSky.Texture(kind);
+        if (key != null && !destinations.ContainsKey(key))
+        {
+            try { destinations[key] = TideDestinationSurface.Create(key); }
+            catch (Exception error)
+            {
+                Debug.LogWarning($"Miller's Tide could not load {key}. {error.Message}");
+                destinations[key] = null;
+            }
+        }
+        surfaceMaterial.mainTexture = key != null && destinations[key] ? destinations[key] : ocean;
+        shadowLayer.SetActive(kind != "Wormhole");
+        if (key == "Saturn" && !rings)
+        {
+            ringMesh = TideSaturnRings.Create();
+            rings = new GameObject("Saturn's rings") { layer = globe.layer };
+            rings.transform.SetParent(globeTransform, false);
+            ringMaterial = new Material(shadowMaterial.shader)
+            {
+                mainTexture = Texture2D.whiteTexture, renderQueue = (int)RenderQueue.GeometryLast - 25
+            };
+            AddRenderer(rings, ringMaterial);
+            rings.GetComponent<MeshFilter>().sharedMesh = ringMesh;
+        }
+        if (rings) rings.SetActive(key == "Saturn");
+        appearance = kind;
+        globeRadius = 0f;
+        lightingReady = false;
+    }
+
     private void SetGlobeGeometry(Vector3 observer, Vector3 center, float radius)
     {
         // The plateau is in a separate region. Walking there must not roll the sea map.
-        var anchor = transit.OnMap ? Vector2.zero : new Vector2(observer.x, observer.z);
+        var anchor = transit.OnMap || appearance != null ? Vector2.zero : new Vector2(observer.x, observer.z);
         bool scaleChanged = radius != globeRadius;
         bool rotationChanged = scaleChanged || !anchor.Equals(parallaxAnchor);
         if (rotationChanged)
@@ -200,7 +270,12 @@ internal sealed class TideOrbitalPlanet : IDisposable
             // Native orbital geometry stays beneath the viewer. The water map rolls with horizontal
             // travel so its geography still moves across the disc with parallax.
             float parallax = Mathf.Rad2Deg / radius;
-            globeRotation = Quaternion.Euler(-anchor.y * parallax, 23f, anchor.x * parallax - 12f);
+            globeRotation = appearance switch
+            {
+                "Wormhole" => Quaternion.LookRotation(observer - center),
+                "Saturn" or "Cooper" => Quaternion.LookRotation(observer - center) * Quaternion.Euler(19f, 0f, -21f),
+                _ => Quaternion.Euler(-anchor.y * parallax, 23f, anchor.x * parallax - 12f)
+            };
             parallaxAnchor = anchor;
         }
 
@@ -211,7 +286,7 @@ internal sealed class TideOrbitalPlanet : IDisposable
         }
         if (scaleChanged)
         {
-            nextLightingCheck = 0f;
+            if (!TideDestinationView.Flying) nextLightingCheck = 0f;
             globeTransform.localScale = Vector3.one * radius;
             globeRadius = radius;
         }
@@ -338,6 +413,39 @@ internal sealed class TideOrbitalPlanet : IDisposable
         };
     }
 
+    private Vector4[] orbitArgs;
+    private bool enhancedLighting;
+
+    private void DrawLighting(Vector3 observer)
+    {
+        int quality = TideGpu.Level(11);
+        if (quality > 0 && (appearance == null || appearance == "Miller"))
+        {
+            orbitArgs ??= new Vector4[3];
+            Quaternion inverseRotation = Quaternion.Inverse(globeRotation);
+            Vector3 sun = inverseRotation * NormalizeLightDirection(OrbitalSimulation.WorldSunVector, Vector3.zero);
+            Vector3 view = inverseRotation * NormalizeLightDirection(observer - globeCenter, Vector3.up);
+            orbitArgs[0] = new Vector4(sun.x, sun.y, sun.z, sun.sqrMagnitude > .5f ? 1f - .87f * Mathf.Clamp01(OrbitalSimulation.EclipseRatio) : 0f);
+            orbitArgs[1] = new Vector4(view.x, view.y, view.z, Time.time);
+            orbitArgs[2] = new Vector4(TideGpu.Level(7), TideGpu.Level(6), TideGpu.Level(3), 0f);
+            int width = 128 << quality;
+            var detail = TideGpu.Texture(11, 40, width, width / 2, 2 + 2 * quality, true, true, false, orbitArgs);
+            if (detail)
+            {
+                if (shadowMaterial.mainTexture != detail) shadowMaterial.mainTexture = detail;
+                enhancedLighting = true;
+                return;
+            }
+        }
+        if (enhancedLighting)
+        {
+            shadowMaterial.mainTexture = lighting;
+            lightingReady = enhancedLighting = false;
+            nextLightingCheck = 0f;
+        }
+        UpdateLighting(observer);
+    }
+
     private void UpdateLighting(Vector3 observer)
     {
         float now = Time.unscaledTime;
@@ -436,6 +544,15 @@ internal sealed class TideOrbitalPlanet : IDisposable
             TideTerrainMask.Surface.Hide(renderer);
     }
 
+    // Keep the surface mask across a leg without a visible body. Releasing
+    // it here would briefly re-enable terrain and rescan every LOD on return.
+    private void EmptySky(Camera camera)
+    {
+        globeCamera = camera;
+        SetVisible(true);
+        if (globe.activeSelf) globe.SetActive(false);
+    }
+
     private void SetVisible(bool value)
     {
         if (!value)
@@ -464,6 +581,14 @@ internal sealed class TideOrbitalPlanet : IDisposable
     {
         SetVisible(false);
         Object.Destroy(globe);
+        Object.Destroy(ringMesh);
+        Object.Destroy(ringMaterial);
+        rings = null;
+        ringMesh = null;
+        ringMaterial = null;
+        appearance = null;
+        foreach (Texture2D t in destinations.Values) if (t) Object.Destroy(t);
+        destinations.Clear();
         Object.Destroy(sphere);
         Object.Destroy(ocean);
         Object.Destroy(lighting);

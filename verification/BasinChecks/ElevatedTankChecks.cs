@@ -326,7 +326,9 @@ internal static partial class ElevatedTankChecks
     private static void SustainedFall(Action<bool, string> check, bool bareGround)
     {
         var basin = SavedGeometry(bareGround);
-        string surface = bareGround ? "Bare ground" : "Wide deck";
+        // The solid plane blocks links without providing density samples.
+        // Use that as the non-absorbing control for the live soil test.
+        string surface = bareGround ? "Solid plane (control)" : "Wide deck";
         // Extend the steel support in all directions. Even a fast stream
         // has plenty of floor to spread over without reaching the edge.
         if (!bareGround)
@@ -417,7 +419,11 @@ internal static partial class ElevatedTankChecks
         var flow = new TideFloodFlow();
         double initial = Total();
         basin.World.VoxelProbes = 0;
+        AtmosphericsController.World.LocalLookups = 0;
+        foreach (var cell in Cells.Values) cell.VolumeReads = 0;
         var streams = flow.Step(AtmosphericsController.World, basin.World, null);
+        check(AtmosphericsController.World.LocalLookups == Cells.Count && Cells.Values.All(c => c.VolumeReads == 1),
+            $"a settled {depth}-layer room uses one lookup and weighted liquid calculation per cell");
         check(streams.Length == 0 && basin.World.VoxelProbes == 0 && Near(Inside(basin), initial),
             $"a settled {depth}-layer room of 768 cells needs no outlet voxel probes");
 
@@ -430,6 +436,7 @@ internal static partial class ElevatedTankChecks
 
     internal static void Run(Action<bool, string> check)
     {
+        SoilLanding(check);
         SettledRoom(check, 1);
         SettledRoom(check, 2);
         WallBreak(check, false);
@@ -443,6 +450,7 @@ internal static partial class ElevatedTankChecks
         CheckSaved(SavedGeometry(), check);
         SustainedFall(check, bareGround: false);
         SustainedFall(check, bareGround: true);
+        FlatSoil(check);
         BusyWorld(check);
         StreamContinuity(check);
     }

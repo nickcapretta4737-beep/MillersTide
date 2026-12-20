@@ -29,6 +29,7 @@
     </LowOrbitHub>
     <Node Id="MillerTideEndurance" Code="1" IsCharted="true">
       <Name Key="MillerTideEnduranceName" Value="Endurance Rendezvous" />
+      <Deploy Type="DeliveryPayload" />
       <Connection Id="MillerTideMannOrbit" Difficulty="150" />
       <Connection Id="MillerTideGargantuaWormhole" Difficulty="180" />
       <MapDisplay X="-145" Y="15">
@@ -38,6 +39,7 @@
     </Node>
     <Node Id="MillerTideMannOrbit" Code="2" IsCharted="true">
       <Name Key="MillerTideMannOrbitName" Value="Mann's Planet Orbit" />
+      <Deploy Type="DeliveryPayload" />
       <Connection Id="MillerTideGargantuaTransfer" Difficulty="180" />
       <MapDisplay X="-345" Y="155">
         <Icon Id="StatMisc05" Size="3" Tint="159,199,235,255" />
@@ -63,6 +65,7 @@
     </Node>
     <Node Id="MillerTideGargantuaTransfer" Code="3" IsCharted="true">
       <Name Key="MillerTideGargantuaTransferName" Value="Gargantua Slingshot" />
+      <Deploy Type="DeliveryPayload" />
       <Connection Id="MillerTideEdmundsOrbit" Difficulty="200" />
       <Connection Id="MillerTideAccretionDebris" Difficulty="160" />
       <MapDisplay X="-555" Y="5">
@@ -72,6 +75,7 @@
     </Node>
     <Node Id="MillerTideEdmundsOrbit" Code="4" IsCharted="true">
       <Name Key="MillerTideEdmundsOrbitName" Value="Edmunds' Planet Orbit" />
+      <Deploy Type="DeliveryPayload" />
       <MapDisplay X="-755" Y="-160">
         <Icon Id="StatMisc03" Size="3" Tint="234,190,135,255" />
         <DynamicPanel Orientation="1" Offset="32" Grow="true" />
@@ -96,6 +100,7 @@
     </Node>
     <Node Id="MillerTideAccretionDebris" Code="5" IsCharted="true">
       <Name Key="MillerTideAccretionDebrisName" Value="Gargantua's Outer Debris" />
+      <Deploy Type="DeliveryPayload" />
       <MapDisplay X="-630" Y="245">
         <Icon Id="DenseAsteroid05" Size="3" Tint="211,135,112,255" />
         <DynamicPanel Orientation="0" Offset="30" Grow="true" />
@@ -120,6 +125,7 @@
     </Node>
     <Node Id="MillerTideGargantuaWormhole" Code="6" IsCharted="true">
       <Name Key="MillerTideGargantuaWormholeName" Value="Wormhole - Gargantua Side" />
+      <Deploy Type="DeliveryPayload" />
       <Connection Id="MillerTideSaturnWormhole" Difficulty="140" DistanceMultiplier="0.25" />
       <MapDisplay X="120" Y="-165">
         <Icon Id="EccentricOrbitNode" Size="3" Tint="154,191,236,255" />
@@ -128,6 +134,7 @@
     </Node>
     <Node Id="MillerTideSaturnWormhole" Code="7" IsCharted="true">
       <Name Key="MillerTideSaturnWormholeName" Value="Wormhole - Saturn Side" />
+      <Deploy Type="DeliveryPayload" />
       <Connection Id="MillerTideSaturnRings" Difficulty="160" />
       <Connection Id="MillerTideCooperApproach" Difficulty="175" />
       <MapDisplay X="440" Y="-165">
@@ -137,6 +144,7 @@
     </Node>
     <Node Id="MillerTideSaturnRings" Code="8" IsCharted="true">
       <Name Key="MillerTideSaturnRingsName" Value="Saturn Ring Survey" />
+      <Deploy Type="DeliveryPayload" />
       <MapDisplay X="635" Y="30">
         <Icon Id="StatSaturn" Size="4" />
         <DynamicPanel Orientation="0" Offset="35" Grow="true" />
@@ -161,6 +169,7 @@
     </Node>
     <Node Id="MillerTideCooperApproach" Code="9" IsCharted="true">
       <Name Key="MillerTideCooperApproachName" Value="Cooper Station Approach" />
+      <Deploy Type="DeliveryPayload" />
       <MapDisplay X="645" Y="-300">
         <Icon Id="Satellite" Size="3" />
         <DynamicPanel Orientation="1" Offset="30" Grow="true" />

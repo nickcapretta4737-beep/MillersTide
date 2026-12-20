@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using TerrainSystem;
 using UnityEngine;
 
@@ -21,6 +22,21 @@ internal sealed class TideOceanCoast
     private const float SolidDensity = 127f / 255f;
     private const int MaximumSurfaceSearch = 8;
 
+    // Mark only 16 m patches touched by a dig or soil replacement. Multiple
+    // patches can share a slot safely: an alias only causes extra probes.
+    // Terrain callbacks can arrive on another thread. Let the next shoreline
+    // survey consume the new stamps instead of restarting a scan per voxel.
+    private static readonly int[] edits = new int[128 * 128];
+    private static int Patch(int x, int z) => ((x >> 4) & 127) + (((z >> 4) & 127) << 7);
+
+    internal static void NoteTerrainEdit(Vector3 point)
+    {
+        int x = (int)Math.Floor(point.x), z = (int)Math.Floor(point.z);
+        for (int a = (x - 1) >> 4; a <= (x + 1) >> 4; ++a)
+        for (int b = (z - 1) >> 4; b <= (z + 1) >> 4; ++b)
+            Interlocked.Increment(ref edits[Patch(a << 4, b << 4)]);
+    }
+
     private Field ready = new();
     private Field pending = new();
     private readonly Vector2[] nearestShore = new Vector2[Count];
@@ -29,7 +45,7 @@ internal sealed class TideOceanCoast
     private int nextColumn = Count;
     private int reuseOffsetX;
     private int reuseOffsetZ;
-    private float fullRefreshAt;
+    private float lastFullRefresh;
     private float fallbackSeaLevel = TideSchedule.SeaLevel;
     private bool reuseColumns;
     private bool published;
@@ -45,12 +61,15 @@ internal sealed class TideOceanCoast
         bool nativeReady = terrain && VoxelTerrain.Octree != null && VoxelTerrain.ReadOnlyOctree != null;
         Vector3 offset = VoxelConstants.TerrainMeshOffset;
 
-        if (nextColumn == Count || pending.SeaLevel != seaLevel ||
+        if (nextColumn == Count || pending.SeaLevel != seaLevel || pending.NativeTerrain != nativeReady ||
+            !pending.MeshOffset.Equals(offset) ||
             Math.Abs(pending.Center.x - center.x) > AnchorSpacing || Math.Abs(pending.Center.y - center.y) > AnchorSpacing)
         {
-            bool matchingTerrain = published && ready.SeaLevel == seaLevel && ready.NativeTerrain == nativeReady && now < fullRefreshAt;
-            if (nextColumn == Count && published && ready.Center.Equals(center) && ready.SeaLevel == seaLevel &&
-                ready.NativeTerrain == nativeReady && now < fullRefreshAt)
+            // Changing the tide changes depth and ocean connectivity, but not the
+            // voxel surface. Keep the edit deadline independent of tide changes.
+            bool matchingTerrain = published && ready.NativeTerrain == nativeReady && ready.MeshOffset.Equals(offset) &&
+                now >= lastFullRefresh && now - lastFullRefresh < RefreshInterval;
+            if (nextColumn == Count && matchingTerrain && ready.Center.Equals(center) && ready.SeaLevel == seaLevel)
                 return;
             reuseOffsetX = (center.x - ready.Center.x) / GridSpacing;
             reuseOffsetZ = (center.y - ready.Center.y) / GridSpacing;
@@ -58,6 +77,7 @@ internal sealed class TideOceanCoast
             pending.Center = center;
             pending.SeaLevel = seaLevel;
             pending.NativeTerrain = nativeReady;
+            pending.MeshOffset = offset;
             pending.Origin = new Vector2(center.x - HalfWidth + offset.x, center.y - HalfWidth + offset.z);
             nextColumn = 0;
         }
@@ -72,15 +92,6 @@ internal sealed class TideOceanCoast
             int cachedRow = row + reuseOffsetZ;
             bool known = published && (uint)cachedColumn < Side && (uint)cachedRow < Side;
             int cachedIndex = cachedRow * Side + cachedColumn;
-            if (reuseColumns && known)
-            {
-                pending.AuthoredHeight[nextColumn] = ready.AuthoredHeight[cachedIndex];
-                pending.Depth[nextColumn] = ready.Depth[cachedIndex];
-                pending.AuthoredWater[nextColumn] = ready.AuthoredWater[cachedIndex];
-                continue;
-            }
-
-            remainingProbes--;
             int x = pending.Center.x - HalfWidth + column * GridSpacing;
             int z = pending.Center.y - HalfWidth + row * GridSpacing;
             // The authored island formula depends only on x and z. Reuse it
@@ -89,8 +100,17 @@ internal sealed class TideOceanCoast
             pending.AuthoredHeight[nextColumn] = authored;
             float height = authored + offset.y - 0.5f;
             pending.AuthoredWater[nextColumn] = height < pending.SeaLevel;
-            if (pending.NativeTerrain && nativeReady)
-                height = GetTerrainHeight(x, z, height, offset.y);
+            int version = Volatile.Read(ref edits[Patch(x, z)]);
+            pending.EditVersion[nextColumn] = version;
+            if (reuseColumns && known && ready.EditVersion[cachedIndex] == version)
+                height = ready.SurfaceHeight[cachedIndex];
+            else
+            {
+                remainingProbes--;
+                if (pending.NativeTerrain)
+                    height = GetTerrainHeight(x, z, height, offset.y);
+            }
+            pending.SurfaceHeight[nextColumn] = height;
             pending.Depth[nextColumn] = pending.SeaLevel - height;
         }
 
@@ -98,14 +118,16 @@ internal sealed class TideOceanCoast
         {
             // Advancing the camera must not postpone a full refresh of edited terrain.
             if (!reuseColumns)
-                fullRefreshAt = now + RefreshInterval;
+                lastFullRefresh = now;
             // Identical water columns also have identical shore distances.
             // Preserve the revision so the near mesh and breakers stay cached.
-            if (published && ready.Center.Equals(pending.Center) && ready.Origin.Equals(pending.Origin) &&
+            if (published && ready.Center.Equals(pending.Center) && ready.MeshOffset.Equals(pending.MeshOffset) &&
                 ready.SeaLevel == pending.SeaLevel && ready.NativeTerrain == pending.NativeTerrain &&
-                pending.Depth.AsSpan().SequenceEqual(ready.Depth) &&
-                pending.AuthoredWater.AsSpan().SequenceEqual(ready.AuthoredWater))
+                pending.SurfaceHeight.AsSpan().SequenceEqual(ready.SurfaceHeight))
+            {
+                pending.EditVersion.AsSpan().CopyTo(ready.EditVersion);
                 return;
+            }
 
             int connected = FindConnectedOcean();
             BuildShoreDistances(connected);
@@ -391,12 +413,15 @@ internal sealed class TideOceanCoast
 
     private sealed class Field
     {
+        internal readonly int[] EditVersion = new int[Count];
         internal readonly float[] AuthoredHeight = new float[Count];
+        internal readonly float[] SurfaceHeight = new float[Count];
         internal readonly float[] Depth = new float[Count];
         internal readonly float[] ShoreDistance = new float[Count];
         internal readonly bool[] AuthoredWater = new bool[Count];
         internal readonly bool[] ConnectedWater = new bool[Count];
         internal Vector2Int Center;
+        internal Vector3 MeshOffset;
         internal Vector2 Origin;
         internal float SeaLevel;
         internal bool NativeTerrain;

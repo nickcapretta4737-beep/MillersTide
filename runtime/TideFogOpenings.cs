@@ -19,12 +19,17 @@ internal sealed class TideFogOpenings : IDisposable
     private const int Layers = 12;
     private const float Range = 96f;
     private const int MaxSteps = 6;
+    private readonly record struct Opening(Vector3 Center, Vector3 Outward, int Steps);
     private readonly HashSet<Grid3> faces = new();
     private readonly Plane[] frustum = new Plane[6];
+    private readonly List<Opening> visible = new();
     private readonly List<Vector3> vertices = new();
     private readonly List<int> triangles = new();
     private readonly List<Color> colors = new();
-    private readonly (Vector3 Point, Vector3 Ray)[] samples = new (Vector3, Vector3)[(MaxSteps + 1) * (MaxSteps + 1)];
+    private readonly List<(Vector3 Point, Vector3 Ray)> samples = new();
+    private Vector3 projectedEye;
+    private Color lastTint;
+    private float lastDensity, lastStart, lastEnd;
     private GridController lastWorld;
     private Vector3 lastEye;
     private float refreshAt;
@@ -41,9 +46,9 @@ internal sealed class TideFogOpenings : IDisposable
         if (faces.Count == 0) return;
 
         GeometryUtility.CalculateFrustumPlanes(camera, frustum);
-        vertices.Clear();
-        triangles.Clear();
-        colors.Clear();
+        int count = 0;
+        bool layoutChanged = !mesh;
+        bool raysChanged = !eye.Equals(projectedEye);
         foreach (Grid3 face in faces)
         {
             Vector3 center = face.ToVector3();
@@ -61,15 +66,51 @@ internal sealed class TideFogOpenings : IDisposable
                 continue;
 
             int steps = distanceSquared < 4f ? MaxSteps : distanceSquared < 36f ? 2 : 1;
-            Project(eye, center, outward, steps, tint, density, startDistance, endDistance);
+            var opening = new Opening(center, outward, steps);
+            if (count == visible.Count)
+            {
+                visible.Add(opening);
+                layoutChanged = true;
+            }
+            else if (!opening.Equals(visible[count]))
+            {
+                layoutChanged |= steps != visible[count].Steps;
+                raysChanged = true;
+                visible[count] = opening;
+            }
+            count++;
         }
 
-        if (triangles.Count == 0) return;
+        if (count == 0) return;
+        if (count < visible.Count)
+        {
+            visible.RemoveRange(count, visible.Count - count);
+            layoutChanged = true;
+        }
         if (!mesh) Prepare();
-        mesh.Clear();
-        mesh.SetVertices(vertices);
-        mesh.SetColors(colors);
-        mesh.SetTriangles(triangles, 0);
+        // Door, room and visibility checks still run on every frame. A moving
+        // fog bank only changes distances along the same rays. Changing the
+        // number or subdivision of panes also changes the index buffer.
+        if (layoutChanged || raysChanged)
+        {
+            samples.Clear();
+            foreach (var opening in visible) AddRays(eye, opening);
+            projectedEye = eye;
+        }
+        if (layoutChanged) mesh.Clear();
+        if (layoutChanged || raysChanged || startDistance != lastStart || endDistance != lastEnd)
+        {
+            UpdatePositions(startDistance, endDistance);
+            lastStart = startDistance;
+            lastEnd = endDistance;
+        }
+        if (layoutChanged || density != lastDensity || !tint.Equals(lastTint))
+        {
+            UpdateColors(tint, density);
+            lastTint = tint;
+            lastDensity = density;
+        }
+        if (layoutChanged) UpdateTriangles();
         Graphics.DrawMesh(mesh, Matrix4x4.identity, material, layer, camera, 0, null,
             ShadowCastingMode.Off, receiveShadows: false, probeAnchor: null, lightProbeUsage: LightProbeUsage.Off);
     }
@@ -108,39 +149,64 @@ internal sealed class TideFogOpenings : IDisposable
         return opening;
     }
 
-    private void Project(Vector3 eye, Vector3 center, Vector3 outward, int steps, Color tint,
-        float density, float startDistance, float endDistance)
+    private void AddRays(Vector3 eye, Opening opening)
     {
+        var (center, outward, steps) = opening;
         bool horizontal = outward.y != 0f;
         Vector3 across = horizontal ? Vector3.right : Vector3.Cross(Vector3.up, outward);
         Vector3 along = horizontal ? Vector3.forward : Vector3.up;
-        int stride = steps + 1;
-        int count = 0;
         for (int y = 0; y <= steps; y++)
         for (int x = 0; x <= steps; x++)
         {
             Vector3 point = center + across * (2f * x / steps - 1f) + along * (2f * y / steps - 1f);
-            samples[count++] = (point, (point - eye).normalized);
+            samples.Add((point, (point - eye).normalized));
         }
+    }
 
+    private void UpdatePositions(float startDistance, float endDistance)
+    {
+        vertices.Clear();
         // Moving vertices along the eye rays keeps each layer inside the same
-        // opening on screen, including at oblique angles. After n visible layers
-        // the combined opacity is n * density / Layers, even during fade-in.
+        // opening on screen, including at oblique angles.
         for (int slice = Layers - 1; slice >= 0; slice--)
         {
             float distance = Mathf.Lerp(startDistance, endDistance, (slice + 0.5f) / Layers);
-            tint.a = density / (Layers - slice * density);
-            for (int i = 0; i < count; i++)
-            {
-                var sample = samples[i];
+            foreach (var sample in samples)
                 vertices.Add(sample.Point + sample.Ray * distance);
-                colors.Add(tint);
-                if (i < stride || i % stride == 0) continue;
-                int d = vertices.Count - 1, a = d - stride - 1;
+        }
+        mesh.SetVertices(vertices);
+    }
+
+    private void UpdateColors(Color tint, float density)
+    {
+        colors.Clear();
+        // After n visible layers the combined opacity is n * density / Layers.
+        for (int slice = Layers - 1; slice >= 0; slice--)
+        {
+            tint.a = density / (Layers - slice * density);
+            for (int i = 0; i < samples.Count; i++) colors.Add(tint);
+        }
+        mesh.SetColors(colors);
+    }
+
+    private void UpdateTriangles()
+    {
+        triangles.Clear();
+        int first = 0;
+        for (int layer = 0; layer < Layers; layer++)
+        foreach (var opening in visible)
+        {
+            int stride = opening.Steps + 1;
+            for (int y = 0; y < opening.Steps; y++)
+            for (int x = 0; x < opening.Steps; x++)
+            {
+                int a = first + y * stride + x, d = a + stride + 1;
                 triangles.Add(a); triangles.Add(a + 1); triangles.Add(d);
                 triangles.Add(a); triangles.Add(d); triangles.Add(d - 1);
             }
+            first += stride * stride;
         }
+        mesh.SetTriangles(triangles, 0);
     }
 
     private void Prepare()

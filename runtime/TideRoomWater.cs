@@ -17,6 +17,7 @@ internal sealed partial class TideRoomWater : IDisposable
     private const double PrinterFloodFraction = 0.65d;
     private const double MinimumCellLitres = 100d;
     private const double MinimumRefillLitres = 1d;
+    private const double MinimumFillIncrement = .01d;
     private readonly Harmony patches = new(TidePlugin.ModId + ".roomwater");
     private FloodSelection selection;
     private LeakBatch pendingLeaks;
@@ -312,7 +313,6 @@ internal sealed partial class TideRoomWater : IDisposable
                 continue;
 
             var grid = new WorldGrid(entry.Key);
-            bool underwater = BelowSea(entry.Key);
             if (entry.Key.y <= (TideSchedule.SeaLevel - 1f) * 10f)
                 submerged.Add(grid);
             if (!evaluated || previouslySealed.Contains(entry.Key))
@@ -326,8 +326,12 @@ internal sealed partial class TideRoomWater : IDisposable
                 if (atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false)?.LiquidVolumeRatio >= .97f)
                     TryFill(atmospheres, world, grid, ref displacedGas, full: true);
             }
-            else if (underwater && !existingRooms.Contains(entry.Value))
-                TryFill(atmospheres, world, grid, ref displacedGas, full: true, fraction: SeaFraction(entry.Key));
+            else if (!existingRooms.Contains(entry.Value))
+            {
+                double fraction = SeaFraction(entry.Key);
+                if (fraction > 0d)
+                    TryFill(atmospheres, world, grid, ref displacedGas, full: true, fraction: fraction);
+            }
         }
         existingRooms.Clear();
         Volatile.Write(ref indexedRooms, rooms);
@@ -347,9 +351,18 @@ internal sealed partial class TideRoomWater : IDisposable
         }
     }
 
+    private static double Capacity(double cellVolume, double minimumGas) =>
+        cellVolume - minimumGas - HeadspaceRoundingMargin;
+
+    private static double FillTarget(double cellVolume, double minimumGas, bool full, double fraction) =>
+        Math.Min(Capacity(cellVolume, minimumGas), cellVolume * (full ? fraction : Math.Min(FillFraction, fraction)));
+
     private static void FillCell(AtmosphericsController atmospheres, GridController world, WorldGrid grid,
         ref GasMixture displacedGas, bool full, double fraction, double limitLitres)
     {
+        // Don't allocate air or expel room gas to replace water that
+        // would be absorbed at the next mix.
+        if (TideSoil.Touches(world, grid)) return;
         Atmosphere atmosphere = atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false);
         bool needsCellCheck = atmosphere != null;
         if (!needsCellCheck)
@@ -364,26 +377,27 @@ internal sealed partial class TideRoomWater : IDisposable
 
         double cellVolume = atmosphere.Volume.ToDouble();
         double minimumGas = Atmosphere.GetMinimumGasVolume(atmosphere.Mode).ToDouble();
-        double capacity = cellVolume - minimumGas - HeadspaceRoundingMargin;
-        double existingLiquids = atmosphere.TotalVolumeLiquids.ToDouble();
-        double targetLiquids = Math.Min(capacity, Math.Min(cellVolume * (full ? fraction : Math.Min(FillFraction, fraction)),
-            existingLiquids + limitLitres));
+        double liquidVolume = atmosphere.GasMixture.VolumeLiquids.ToDouble();
+        double scale = atmosphere.LiquidWorldVolumeScale;
+        double existingLiquids = liquidVolume * scale;
+        double targetLiquids = Math.Min(FillTarget(cellVolume, minimumGas, full, fraction), existingLiquids + limitLitres);
         // A partial step can leave a fraction of a litre to fill. Finish
         // that last increment while still ignoring floating-point noise.
-        if (!double.IsFinite(cellVolume) || cellVolume < MinimumCellLitres || targetLiquids - existingLiquids < .01d)
+        if (!double.IsFinite(cellVolume) || cellVolume < MinimumCellLitres ||
+            targetLiquids - existingLiquids < MinimumFillIncrement)
             return;
         if (needsCellCheck && !CanFillCell(world, grid))
             return;
 
         GasMixture mix = atmosphere.GasMixture;
-        double waterMoles = WaterMolesToFill(targetLiquids, mix.VolumeLiquids.ToDouble(), mix.GetTotalMolesLiquids.ToDouble(),
-            atmosphere.LiquidWorldVolumeScale, TideSeawater.MolarVolume, TideSeawater.WorldScale);
+        double waterMoles = WaterMolesToFill(targetLiquids, liquidVolume, mix.GetTotalMolesLiquids.ToDouble(),
+            scale, TideSeawater.MolarVolume, TideSeawater.WorldScale);
         if (waterMoles <= 0d)
             return;
 
         var waterTemperature = TideOceanTemperature.Current;
         double originalTemperature = mix.Temperature.ToDouble();
-        double oldHeadspace = atmosphere.GetGasVolume().ToDouble();
+        double oldHeadspace = Math.Max(minimumGas, cellVolume - existingLiquids);
         TideSeawater.Add(ref mix, waterMoles, waterTemperature);
 
         double filledLitres = mix.VolumeLiquids.ToDouble() * mix.InWorldLiquidVolumeMultiplier();
@@ -431,6 +445,7 @@ internal sealed partial class TideRoomWater : IDisposable
         internal readonly GridController World;
         internal readonly HashSet<WorldGrid> Cells;
         internal readonly Dictionary<Grid3, double> Inlets;
+        internal readonly HashSet<Grid3> InletCells;
         internal readonly double FirstInlet;
 
         internal readonly SurgeState Surge;
@@ -442,8 +457,23 @@ internal sealed partial class TideRoomWater : IDisposable
             Inlets = inlets == null ? null : new Dictionary<Grid3, double>(inlets);
             FirstInlet = double.PositiveInfinity;
             if (Inlets != null)
-                foreach (double time in Inlets.Values)
-                    if (double.IsFinite(time)) FirstInlet = Math.Min(time, FirstInlet);
+            {
+                // Sparse openings often feed hundreds of interior cells.
+                // Index the possible first cells once per published crest.
+                // The worker still validates live doors and air links.
+                if (Inlets.Count * 2 < Cells.Count) InletCells = new HashSet<Grid3>();
+                foreach (var inlet in Inlets)
+                {
+                    if (double.IsFinite(inlet.Value)) FirstInlet = Math.Min(inlet.Value, FirstInlet);
+                    if (InletCells == null) continue;
+                    if (TideFloodEntrances.TryGetSides(inlet.Key, out var a, out var b))
+                    {
+                        InletCells.Add(a);
+                        InletCells.Add(b);
+                    }
+                    else InletCells = null;
+                }
+            }
             Surge = surge;
         }
     }

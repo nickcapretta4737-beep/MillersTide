@@ -57,11 +57,15 @@ internal sealed class TideRoomClip
             // Clipping only shrinks the original quad. Reject distant rooms
             // once for both triangles and all their fragments, in source order.
             candidates.Clear();
-            for (int j = 0; j < boxes.Count; j++)
+            if (boxes.Count > 0)
             {
-                var box = boxes[j];
-                if (!QuadOutside(vertices[a], vertices[b], vertices[c], vertices[d], box.min, box.max))
-                    candidates.Add(j);
+                CollectRooms(vertices[a], vertices[b], vertices[c], vertices[d]);
+                if (candidates.Count == 0)
+                {
+                    AddTriangle(a, b, c);
+                    AddTriangle(twoSidedIndices[i + 3], twoSidedIndices[i + 4], d);
+                    continue;
+                }
             }
             ClipTriangle(a, b, c, minimum, maximum);
             ClipTriangle(twoSidedIndices[i + 3], twoSidedIndices[i + 4], d, minimum, maximum);
@@ -84,6 +88,32 @@ internal sealed class TideRoomClip
         mesh.SetTriangles(indices, 0);
     }
 
+    private void CollectRooms(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+    {
+        float left = Least(a.x, b.x, c.x, d.x), right = Greatest(a.x, b.x, c.x, d.x);
+        float front = Least(a.z, b.z, c.z, d.z), back = Greatest(a.z, b.z, c.z, d.z);
+        float bottom = Least(a.y, b.y, c.y, d.y), top = Greatest(a.y, b.y, c.y, d.y);
+        for (int j = 0; j < boxes.Count; j++)
+        {
+            var box = boxes[j];
+            if (right >= box.min.x && left <= box.max.x && back >= box.min.z && front <= box.max.z &&
+                top >= box.min.y && bottom <= box.max.y)
+                candidates.Add(j);
+        }
+    }
+
+    private static float Least(float a, float b, float c, float d)
+    {
+        float ab = a < b ? a : b, cd = c < d ? c : d;
+        return ab < cd ? ab : cd;
+    }
+
+    private static float Greatest(float a, float b, float c, float d)
+    {
+        float ab = a > b ? a : b, cd = c > d ? c : d;
+        return ab > cd ? ab : cd;
+    }
+
     private void ClipTriangle(int a, int b, int c, Vector3 minimum, Vector3 maximum)
     {
         if (boxes.Count == 0)
@@ -101,12 +131,18 @@ internal sealed class TideRoomClip
         while (pending.Count > 0)
         {
             var (i, j, k, next) = pending.Pop();
+            if (next >= candidates.Count)
+            {
+                AddTriangle(i, j, k);
+                continue;
+            }
+            Vector3 p = positions[i], q = positions[j], r = positions[k];
             bool cut = false;
             while (next < candidates.Count)
             {
                 int index = candidates[next++];
                 var box = boxes[index];
-                if (QuadOutside(positions[i], positions[j], positions[k], positions[k], box.min, box.max))
+                if (QuadOutside(p, q, r, r, box.min, box.max))
                     continue;
                 // Preserve stack order for transparent triangles when only
                 // rejected boxes remain at the end of the original list.
@@ -122,19 +158,30 @@ internal sealed class TideRoomClip
     {
         Vertex[] current = firstPolygon;
         Vertex[] next = secondPolygon;
-        current[0] = new Vertex(positions[a], textureCoordinates[a]);
-        current[1] = new Vertex(positions[b], textureCoordinates[b]);
-        current[2] = new Vertex(positions[c], textureCoordinates[c]);
+        Vector3 p = positions[a], q = positions[b], r = positions[c];
+        current[0] = new Vertex(p, textureCoordinates[a]);
+        current[1] = new Vertex(q, textureCoordinates[b]);
+        current[2] = new Vertex(r, textureCoordinates[c]);
         int count = 3;
         // Release each outside piece once. Only the portion inside all six planes is discarded.
         for (int axis = 0; axis < 3 && count >= 3; axis++)
         {
-            count = SplitPolygon(current, count, next, axis, minimum[axis], 1f, nextVolume);
-            (current, next) = (next, current);
+            // A plane enclosing the entire triangle also encloses all of
+            // its clipped pieces. Avoid copying those polygons between buffers.
+            float lo = minimum[axis], hi = maximum[axis];
+            float pa = p[axis], pb = q[axis], pc = r[axis];
+            if (pa < lo || pb < lo || pc < lo)
+            {
+                count = SplitPolygon(current, count, next, axis, lo, 1f, nextVolume);
+                (current, next) = (next, current);
+            }
             if (count < 3)
                 break;
-            count = SplitPolygon(current, count, next, axis, maximum[axis], -1f, nextVolume);
-            (current, next) = (next, current);
+            if (pa > hi || pb > hi || pc > hi)
+            {
+                count = SplitPolygon(current, count, next, axis, hi, -1f, nextVolume);
+                (current, next) = (next, current);
+            }
         }
     }
 
