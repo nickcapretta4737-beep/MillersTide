@@ -11,6 +11,7 @@ const string v1 = "AQAEdGVzdBUDAAAAAAAAAAAAAADAkkAAAAAAAABFQAAAAAAAvpJAGwAAAAAAA
 const string v2 = "AgAEdGVzdBUDAAAAAAAAAAAAAADAkkAAAAAAAABFQAAAAAAAvpJAGwAAAAAAAAAAAAAAAABJQAAAAAAAIIxAGwAAAAAAAAACAAAACwAAAAAAAAAWAAAAAAAAAAEAAAAWAAAAAAAAAAEAAAABAAAAAgAAAAMAAAABAAAABAAAAPv///8GAAAAAQAAAPn///8IAAAACQAAAAQAAAABAAAACgAAAAsAAAAMAAAAAACqQQEAAAA1HNzfAgAAAA==";
 const string marker = "<?MillerTideState ";
 const string arrivalMarker = "<?MillerTideArrivals ";
+const string noSeepage = "<?MillerTideSeepage 0?>";
 const int maxDrops = 8192;
 var serializer = new XmlSerializer(typeof(World));
 var state = new TidePersistedSweepState
@@ -27,6 +28,8 @@ var state = new TidePersistedSweepState
 var wave = state.Wave;
 RoundTrip(1, v1);
 RoundTrip(1, v1, corrosion: true);
+RoundTrip(1, v1, seasons: false);
+RoundTrip(1, v1, seepage: false);
 wave.LockerDropIds = [long.MaxValue, 123, 4294967297];
 byte[] dropsOnly = RoundTrip(3);
 CheckLayout(dropsOnly, v1, emptyFlood: true);
@@ -48,11 +51,14 @@ wave.PendingBreaches = Enumerable.Repeat(wave.PendingBreaches[0], 64).ToArray();
 wave.FloodedCells = Enumerable.Range(0, 2048).Select(i => new TidePersistedFloodCell(new(i, 10, 100), i)).ToArray();
 wave.FloodDamagedPrinterIds = Ids(2048, 10000);
 wave.LockerDropIds = Ids(maxDrops, 30000);
-RoundTrip(3, corrosion: true, openBerth: true);
+RoundTrip(3, corrosion: true, openBerth: true, seasons: false, seepage: false);
 wave.LockerDropIds = Ids(maxDrops + 1, 30000);
 RoundTrip(3);
 CheckArrivalArchives();
 CheckExpeditionArchives();
+CheckAtmosphereArchives();
+CheckWinterArchives();
+CheckSeepageArchives();
 Console.WriteLine("All locker persistence checks passed.");
 
 static void Require(bool ok, string field)
@@ -78,17 +84,24 @@ World ReadArchive(byte[] xml, Action<World> change = null)
     return loadedWorld;
 }
 
-byte[] RoundTrip(int schema, string fixture = null, bool corrosion = false, bool openBerth = false)
+byte[] RoundTrip(int schema, string fixture = null, bool corrosion = false, bool openBerth = false,
+    bool seasons = true, bool seepage = true)
 {
     var world = new World { Padding = new string('x', 300000) };
     string strikes = new string('A', TideRodStormBudget.MaximumSnapshotLength);
     string arrivals = wave.LockerDropIds.Length == maxDrops ? new string('B', TideArrivalProtection.MaximumSnapshotLength) : null;
     string seaweed = schema == 3 ? new string('C', 32) : null;
+    string ice = schema == 3 ? new string('F', 64) : null;
     using var stream = new MemoryStream();
     using (var saves = new TidePersistence(() => state, (_, _) => true, () => true, () => strikes, () => openBerth))
     {
         saves.DiveProgress = 0x55;
         saves.SeaweedProgress = seaweed;
+        saves.WinterIceProgress = ice;
+        Require(TidePersistence.SeasonsEnabled, "new worlds must default to seasons");
+        TidePersistence.SeasonsEnabled = seasons;
+        Require(TidePersistence.SeepageEnabled, "new worlds must default to seepage");
+        TidePersistence.SetSeepage(seepage);
         saves.CaptureDeposits = () => schema == 3 ? new string('C', 1024) : null;
         TidePersistence.CorrosionEnabled = corrosion;
         TideArrivalProtection.Snapshot = arrivals;
@@ -107,6 +120,9 @@ byte[] RoundTrip(int schema, string fixture = null, bool corrosion = false, bool
         TideFirstLanding.PlanetId = TideFirstLanding.MoonId = 77;
         TidePersistence.CorrosionEnabled = !corrosion;
         saves.SeaweedProgress = new string('D', 32);
+        saves.WinterIceProgress = "changed";
+        TidePersistence.SeasonsEnabled = !seasons;
+        TidePersistence.SetSeepage(!seepage);
         TideArrivalProtection.Snapshot = "changed";
         Invoke("SerializeWithTideState", serializer, stream, world);
     }
@@ -115,6 +131,8 @@ byte[] RoundTrip(int schema, string fixture = null, bool corrosion = false, bool
     Require(tail.Contains("<?MillerTideOrbitalOutpost 4?>") &&
         tail.Contains("<?MillerTideOrbitalOutpost 5?>") == openBerth, "dock migration receipt and legacy marker");
     Require(tail.Contains("<?MillerTideCorrosion 1?>") == corrosion, "corrosion snapshot");
+    Require(tail.Contains("<?MillerTideSeasons 0?>") == !seasons, "seasons snapshot");
+    Require(tail.Contains(noSeepage) == !seepage, "seepage snapshot changed after capture");
     Require(tail.Contains("<?MillerTideExpeditions 85?>") == (schema == 3), "expedition snapshot changed after capture");
     int arrivalIndex = tail.IndexOf(arrivalMarker, StringComparison.Ordinal);
     Require(arrivals == null ? arrivalIndex == -1 : arrivalIndex >= 0 &&
@@ -129,11 +147,16 @@ byte[] RoundTrip(int schema, string fixture = null, bool corrosion = false, bool
     using var loads = new TidePersistence(() => null, (_, _) => true);
     var loadedWorld = ReadArchive(xml);
     TidePersistence.CorrosionEnabled = !corrosion;
+    TidePersistence.SeasonsEnabled = !seasons;
+    TidePersistence.SetSeepage(!seepage);
     Invoke("MarkLoadedState", loadedWorld);
     Require(TideFirstLanding.MoonId == (schema == 3 ? 123456789012345 : 0) &&
             TideFirstLanding.PlanetId == (schema == 3 ? 345678901234567 : 0), "first landing receipts or legacy save");
     Require(TideArrivalProtection.Snapshot == arrivals, "arrival record at maximum archive size or legacy save");
     Require(loads.SeaweedProgress == seaweed, "seaweed harvest snapshot or legacy save");
+    Require(loads.WinterIceProgress == ice, "ice harvest snapshot or legacy save");
+    Require(TidePersistence.SeasonsEnabled == seasons, "seasons setting or legacy save");
+    Require(TidePersistence.SeepageEnabled == seepage, "seepage setting or legacy save");
     Require(loads.LoadedDeposits == (schema == 3 ? new string('C', 1024) : null), "ore snapshot or legacy save");
     Require(loads.ExpeditionMask == (schema == 3 ? 0x85 : 0), "expedition snapshot or legacy save");
     loads.RecordExpeditions(0x02);
@@ -141,6 +164,7 @@ byte[] RoundTrip(int schema, string fixture = null, bool corrosion = false, bool
     OrbitalSimulation.System.PlayerBody = new();
     Require(loads.ExpeditionMask == 0, "expeditions cannot cross planets");
     Require(loads.SeaweedProgress == null, "harvest cannot cross saves");
+    Require(loads.WinterIceProgress == null, "winter ice cannot cross planets");
     Require(loads.LoadedDeposits == null, "ore cannot cross saves");
     Require(TidePersistence.CorrosionEnabled == corrosion, "saved corrosion setting");
     Require(loads.DiveProgress == 0x55 && loads.OrbitalOutpostVersion == (openBerth ? 5 : 4), "dive/outpost records");
@@ -161,8 +185,86 @@ byte[] RoundTrip(int schema, string fixture = null, bool corrosion = false, bool
     OrbitalSimulation.System = new() { PlayerBody = OrbitalSimulation.System.PlayerBody };
     Require(loads.ExpeditionMask == 0, "expeditions cannot cross systems");
     Require(!TidePersistence.CorrosionEnabled, "corrosion carried into the next session");
+    Require(TidePersistence.SeasonsEnabled, "seasons opt-out carried into the next session");
+    Require(TidePersistence.SeepageEnabled, "seepage opt-out carried into the next session");
     Console.WriteLine($"v{schema} passed, {wave.LockerDropIds.Length} drops saved as {restored.LockerDropIds.Length}, {restored.FloodedCells.Length} floods, {encoded.Length} encoded bytes.");
     return payload;
+}
+
+void CheckSeepageArchives()
+{
+    using var saves = new TidePersistence(() => null, (_, _) => true);
+    byte[] Write(World snapshot)
+    {
+        using var stream = new MemoryStream();
+        Invoke("SerializeWithTideState", serializer, stream, snapshot);
+        return stream.ToArray();
+    }
+
+    var legacy = Write(new World());
+    var snapshot = new World();
+    TidePersistence.SetSeepage(false);
+    Invoke("CaptureWorld", snapshot);
+    OrbitalSimulation.System = new();
+    Require(TidePersistence.SeepageEnabled, "seepage opt-out crossed worlds");
+    var disabled = Write(snapshot);
+    var loaded = ReadArchive(disabled);
+    Require(TidePersistence.SeepageEnabled, "reading a save changed live seepage before loading");
+    Invoke("MarkLoadedState", loaded);
+    Require(!TidePersistence.SeepageEnabled, "seepage opt-out lost before first wave");
+    Invoke("MarkLoadedState", ReadArchive(legacy));
+    Require(TidePersistence.SeepageEnabled, "unmarked save inherited disabled seepage");
+    Invoke("MarkLoadedState", ReadArchive(disabled));
+    Require(!TidePersistence.SeepageEnabled, "reopening the disabled world lost its choice");
+
+    TidePersistence.SetSeepage(true);
+    Invoke("CaptureWorld", snapshot);
+    var enabled = Write(snapshot);
+    Require(!Encoding.UTF8.GetString(enabled).Contains(noSeepage), "stale opt-out on reused snapshot");
+    TidePersistence.SetSeepage(false);
+    Invoke("MarkLoadedState", ReadArchive(enabled));
+    Require(TidePersistence.SeepageEnabled, "re-enabled seepage did not survive a save");
+    Invoke("MarkLoadedState", ReadArchive(disabled, w => w.WorldSetting.Id = "Mars"));
+    Require(TidePersistence.SeepageEnabled, "foreign world imported seepage option");
+    GameManager.RunSimulation = false;
+    try
+    {
+        Invoke("MarkLoadedState", ReadArchive(disabled));
+        Require(TidePersistence.SeepageEnabled, "client imported seepage option");
+    }
+    finally { GameManager.RunSimulation = true; }
+    Console.WriteLine("Water seepage passed for deferred writes, world changes, re-enabling, legacy, foreign and client saves.");
+}
+
+void CheckWinterArchives()
+{
+    using var saves = new TidePersistence(() => null, (_, _) => true);
+    foreach (string invalid in new[] { "", "?>", "é", new string('a', 65) })
+    {
+        saves.WinterIceProgress = invalid;
+        Require(saves.WinterIceProgress == null, "invalid ice snapshot");
+    }
+    TidePersistence.SeasonsEnabled = false;
+    saves.WinterIceProgress = "2026:1A3E";
+    var world = new World();
+    Invoke("CaptureWorld", world);
+    using var stream = new MemoryStream();
+    Invoke("SerializeWithTideState", serializer, stream, world);
+    var xml = stream.ToArray();
+    Invoke("MarkLoadedState", ReadArchive(xml, w => w.DateTime++));
+    Require(saves.WinterIceProgress == null, "ice snapshot from a mismatched save");
+    Invoke("MarkLoadedState", ReadArchive(xml));
+    Require(saves.WinterIceProgress == "2026:1A3E" && !TidePersistence.SeasonsEnabled, "ice save without a wave");
+    Invoke("MarkLoadedState", ReadArchive(xml, w => w.WorldSetting.Id = "Mars"));
+    Require(saves.WinterIceProgress == null && TidePersistence.SeasonsEnabled, "foreign world imported winter data");
+    GameManager.RunSimulation = false;
+    try
+    {
+        Invoke("MarkLoadedState", ReadArchive(xml));
+        Require(saves.WinterIceProgress == null && TidePersistence.SeasonsEnabled, "client imported winter data");
+    }
+    finally { GameManager.RunSimulation = true; }
+    Console.WriteLine("Seasons and winter harvests passed for host, foreign, client, mismatched and legacy saves.");
 }
 
 void CheckArrivalArchives()
@@ -261,6 +363,65 @@ void CheckExpeditionArchives()
     finally { GameManager.RunSimulation = true; }
     Require(saves.ExpeditionMask == 0, "client imported host expeditions");
     Console.WriteLine("Expedition checks passed for legacy and malformed saves, host authority and world changes.");
+}
+
+void CheckAtmosphereArchives()
+{
+    const string flag = "-MillerTideLowOxygen";
+    static string Stamp(int revision) => $"<?MillerTideAtmosphere {revision}?>";
+    string Save()
+    {
+        var world = new World();
+        Invoke("CaptureWorld", world);
+        using var stream = new MemoryStream();
+        Invoke("SerializeWithTideState", serializer, stream, world);
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    string Reload(string xml, string[] args, int from, int to, bool succeed = true)
+    {
+        int calls = 0;
+        using var saves = new TidePersistence(() => null, (_, upgrade) =>
+        {
+            calls++;
+            Require(upgrade.Source.Version == from && upgrade.Target.Version == to, "Unexpected atmosphere migration");
+            return succeed;
+        }, launchArguments: args);
+        Invoke("MarkLoadedState", ReadArchive(Encoding.UTF8.GetBytes(xml)));
+        Require(calls == (from < to ? 1 : 0), "Atmosphere conversion repeated or skipped");
+        string result = Save();
+        int expected = succeed ? Math.Max(from, to) : from;
+        for (int v = 1; v <= 6; v++)
+            Require(result.Contains(Stamp(v)) == (v <= expected), $"Unexpected atmosphere stamp {v} after v{from}");
+        OrbitalSimulation.System = new();
+        Require(Save().Contains(Stamp(6)), "Loaded atmosphere carried into a new world");
+        return result;
+    }
+
+    string fresh;
+    using (var saves = new TidePersistence(() => null, (_, _) => false, launchArguments: []))
+        fresh = Save();
+    Require(Enumerable.Range(1, 6).All(v => fresh.Contains(Stamp(v))), "Missing fresh atmosphere stamps");
+    string legacy = fresh.Replace(Stamp(6), "");
+    string preserved = Reload(legacy, [], 5, 5);
+    Reload(preserved, [flag + "Off"], 5, 5);
+    string failed = Reload(preserved, [flag], 5, 6, succeed: false);
+    string converted = Reload(failed, ["-batchmode", flag.ToLowerInvariant()], 5, 6);
+    Reload(converted, [flag], 6, 6);
+    Reload(converted, [], 6, 5);
+    for (int v = 4; v >= 0; v--)
+    {
+        legacy = legacy.Replace(Stamp(v + 1), "");
+        Reload(legacy, [], v, 5);
+        Reload(legacy, [flag], v, 6);
+    }
+    using var host = new TidePersistence(() => null, (_, _) => throw new Exception("Unexpected atmosphere conversion"),
+        launchArguments: [flag]);
+    ReadArchive(Encoding.UTF8.GetBytes(legacy), world => world.WorldSetting.Id = "Mars");
+    GameManager.RunSimulation = false;
+    try { ReadArchive(Encoding.UTF8.GetBytes(legacy)); }
+    finally { GameManager.RunSimulation = true; }
+    Console.WriteLine("Atmosphere archives passed for fresh, legacy, opted-in, failed, foreign and client loads.");
 }
 
 void CheckLayout(byte[] binary, string legacy, bool emptyFlood)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Assets.Scripts.Objects.Pipes;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static MillersTide.TideLightningRodVisuals;
@@ -111,6 +112,7 @@ internal static class TideLunarDefenseVisuals
                 proxy.Tube(tip - Vector3.right * .60f, tip, .06f, .05f, 12, Finish.Steel);
                 proxy.Box(new(0, -.84f, .59f), new(.34f, .32f, .18f), Finish.Carbon);
                 proxy.Box(TideLunarDefense.Switch, new(.20f, .10f, .06f), Finish.Amber);
+                proxy.Box(new(0, -.873f, .684f), new(.105f, .065f, .008f), Finish.Ceramic);
                 var plug = TideLunarDefense.CableContact(.50f);
                 proxy.Tube(plug + Vector3.back * .10f, plug, .035f, .035f, 12, Finish.Copper);
             }
@@ -130,6 +132,21 @@ internal static class TideLunarDefenseVisuals
         mesh.RecalculateTangents();
         mesh.RecalculateBounds();
         return AddRenderer(parent, name, new Model(mesh, finishes.ToArray()), true);
+    }
+
+    internal static void AddIndicator(Device laser, Renderer panel)
+    {
+        // Only the bolt label uses ceramic on the wired model. Locate the
+        // actual slot since the fallback mesh omits unused finishes.
+        var finishes = panel.sharedMaterials;
+        int slot = Array.IndexOf(finishes, Palette()[(int)Finish.Ceramic]);
+        if (slot < 0) return;
+        var shader = FindShader("Unlit/Color") ?? finishes[slot].shader;
+        var lamp = Material(shader, "Laser ready indicator", new Color32(38, 63, 62, 255), 0f, .2f);
+        if (lamp.HasProperty("_EmissionColor")) lamp.EnableKeyword("_EMISSION");
+        finishes[slot] = lamp;
+        panel.sharedMaterials = finishes;
+        panel.gameObject.AddComponent<TideLunarDefenseIndicator>().Bind(laser, panel, slot);
     }
 
     internal static void Kit(Transform parent)

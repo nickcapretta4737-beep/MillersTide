@@ -66,7 +66,8 @@ namespace Assets.Scripts
         public static readonly GridController AllStructuresPool = World;
         public readonly RoomController RoomController = new();
         public Cell GetCell(WorldGrid cell) => null;
-        public IEnumerable<Structure> Active() => Array.Empty<Structure>();
+        public Structure[] Decks = [];
+        public IEnumerable<Structure> Active() => Decks;
     }
 }
 
@@ -98,9 +99,9 @@ namespace Assets.Scripts.Objects
 {
     internal class Structure
     {
-        public long ReferenceId => 1;
+        public long ReferenceId { get; init; }
         public GridController GridController => GridController.World;
-        public Vector3 CenterPosition => default;
+        public Vector3 CenterPosition { get; init; }
         public static implicit operator bool(Structure support) => support != null;
     }
     internal static class Prefab
@@ -143,8 +144,12 @@ namespace MillersTide
     }
     internal static class TideForageDeck
     {
-        public static bool IsCandidate(Structure support) => false;
+        public static bool IsCandidate(Structure support) => support.ReferenceId > 0;
         public static bool TryGetSurface(GridController world, Structure support, Vector3 center,
-            float sea, float crest, out Vector3 surface) => throw new NotSupportedException();
+            float sea, float crest, out Vector3 surface)
+        {
+            surface = center;
+            return center.y > sea && center.y < crest;
+        }
     }
 }

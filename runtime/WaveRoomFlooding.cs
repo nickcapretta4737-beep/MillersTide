@@ -23,6 +23,7 @@ internal sealed partial class WaveImpact
     private const int ApertureVisitBudgetPerSweep = 4096;
 
     private readonly TideRoomWater _roomWater;
+    private float _activeTailReach = TideSchedule.WaveTailReach;
     private readonly TideFloodEntrances _floodEntrances = new();
     private readonly TideFloodApertures _floodApertures = new();
     private readonly Func<Structure, Vector3, Vector3, bool> _isFloodEntranceShielded;
@@ -62,7 +63,7 @@ internal sealed partial class WaveImpact
     {
         if (height <= crestTop + FloodShellSearchMargin &&
             currentFront >= distance - FloodShellSearchMargin &&
-            currentFront < distance + TideSchedule.WaveTailReach + FloodShellSearchMargin &&
+            currentFront < distance + _activeTailReach + FloodShellSearchMargin &&
             support.GridController == GridController.World && IsFloodShellPart(support))
             _floodSupports.Add(support);
     }
@@ -76,11 +77,11 @@ internal sealed partial class WaveImpact
             distance < -TideSchedule.HalfReach - FloodDoorSearchMargin ||
             distance > TideSchedule.HalfReach + FloodDoorSearchMargin ||
             currentFront < distance - FloodDoorSearchMargin ||
-            currentFront >= distance + TideSchedule.WaveTailReach + FloodDoorSearchMargin)
+            currentFront >= distance + _activeTailReach + FloodDoorSearchMargin)
             return;
 
         long id = door.ReferenceId;
-        if (!door.CanAirPass)
+        if (!door.IsOpen || !door.CanAirPass)
         {
             _floodDoorProbes.Remove(id);
             return;
@@ -106,10 +107,20 @@ internal sealed partial class WaveImpact
 
         if (_releasedFloodCells.Count == 0)
             return;
-        foreach (WorldGrid grid in _releasedFloodCells)
+        // Most bases clear the wake as one compartment. Clear the two
+        // indexes together without six removal probes per released cell.
+        if (_releasedFloodCells.Count == _floodedCells.Count)
         {
-            _floodedCells.Remove(grid);
-            RemoveFloodInlets(grid.Value);
+            _floodedCells.Clear();
+            _floodInlets.Clear();
+        }
+        else
+        {
+            foreach (WorldGrid grid in _releasedFloodCells)
+            {
+                _floodedCells.Remove(grid);
+                if (_floodInlets.Count != 0) RemoveFloodInlets(grid.Value);
+            }
         }
         _releasedFloodCells.Clear();
         PublishFloodedCells(GridController.World);
@@ -117,7 +128,7 @@ internal sealed partial class WaveImpact
 
     private void ApplyRoomFlooding(Vector3 normal, float currentFront, float crestTop, bool refreshApertures)
     {
-        if (_roomWater == null)
+        if (_roomWater == null || (!refreshApertures && _floodDoors.Count == 0 && _floodApertures.ProbeOrder.Count == 0))
             return;
 
         var world = GridController.World;
@@ -133,7 +144,7 @@ internal sealed partial class WaveImpact
             _floodApertures.FindOpenings(world);
         }
 
-        _floodEntrances.BeginSweep();
+        _floodEntrances.BeginSweep(_activeTailReach);
         bool membershipChanged;
         try
         {
@@ -163,7 +174,7 @@ internal sealed partial class WaveImpact
         bool membershipChanged = false;
         foreach (Door door in _floodDoors)
         {
-            if (!door || door.IsBeingDestroyed || door.GridController != world || !door.CanAirPass)
+            if (!door || door.IsBeingDestroyed || door.GridController != world || !door.IsOpen || !door.CanAirPass)
                 continue;
 
             long id = door.ReferenceId;
@@ -204,7 +215,7 @@ internal sealed partial class WaveImpact
             float entranceFront = Vector3.Dot(entrance, normal);
             float sinceFront = currentFront - entranceFront;
             if (Mathf.Abs(entranceFront) > TideSchedule.HalfReach || sinceFront < 0f ||
-                sinceFront >= TideSchedule.WaveTailReach || entrance.y >= crestTop ||
+                sinceFront >= _activeTailReach || entrance.y >= crestTop ||
                 _floodApertureProbes.TryGetValue(face, out float nextProbe) && currentFront < nextProbe)
                 continue;
             apertureProbes++;
@@ -265,7 +276,7 @@ internal sealed partial class WaveImpact
             return false;
 
         // Hold the whole connected space until the wake clears its downstream edge.
-        float releaseFront = Mathf.Min(farthest, TideSchedule.HalfReach) + TideSchedule.WaveTailReach;
+        float releaseFront = Mathf.Min(farthest, TideSchedule.HalfReach) + _activeTailReach;
         for (int i = 0; i < cells.Count; i++)
         {
             WorldGrid grid = cells[i];

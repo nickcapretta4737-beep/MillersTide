@@ -9,6 +9,7 @@
     <Managed Condition="!Exists('$(Managed)\Assembly-CSharp.dll')">$(GamePath)\rocketstation_DedicatedServer_Data\Managed</Managed>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="$(Managed)\..\StreamingAssets\Worlds\Lunar\Lunar.xml" Link="StockLunar.xml" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../runtime/TideAsteroidGravity.cs;../../runtime/TideAsteroidTerrain.cs;../../runtime/TideAsteroidLayout.Generated.cs" />
     <Compile Include="../../runtime/TideLunarSite.cs;../../runtime/TideLunarLayout.Generated.cs" />
     <Reference Include="$(Managed)\Assembly-CSharp.dll" />

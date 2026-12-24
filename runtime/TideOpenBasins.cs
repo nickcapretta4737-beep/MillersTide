@@ -45,7 +45,7 @@ internal sealed partial class WaveImpact
     {
         Vector3 entry = seed.ToVector3();
         float passed = front - Vector3.Dot(entry, normal);
-        if (passed < 0f || passed >= TideSchedule.WaveTailReach || entry.y + 1f > top ||
+        if (passed < 0f || passed >= _activeTailReach || entry.y + 1f > top ||
             _floodApertures.FrameCenters.Contains(seed) || _basinExamined.Contains(seed) ||
             _floodedCells.ContainsKey(new WorldGrid(seed)) || RoomController.IsRoomValid(world.RoomController.GetRoom(seed)))
             return;
@@ -73,7 +73,7 @@ internal sealed partial class WaveImpact
                 {
                     Vector3 point = tile.Value.ToVector3();
                     float age = front - Vector3.Dot(point, normal);
-                    if (age < 0f || age >= TideSchedule.WaveTailReach) continue;
+                    if (age < 0f || age >= _activeTailReach) continue;
                     if (--remaining < 0) return;
                     if (IsSheltered(null, point, Vector3.up) || !_floodEntrances.HasOpenSky(world, tile.Value))
                         continue;

@@ -50,6 +50,8 @@ foreach (int side in new[] { 1, -1 })
     NetworkManager.IsClient = false;
     var liquid = AtmosphericsController.World.Atmospheres;
     Check(liquid.Count == 0, "joining clients do not create water");
+    Check(!basin.Volume.Any(grid => TideRoomWater.WaveWaterAt(basin.World, grid)),
+        "the pressure guard ignores dry cells selected for flooding");
     double initialKelvin = side == 1 ? 423.15d : 283.15d;
     double refillKelvin = side == 1 ? 283.15d : 423.15d;
     PlanetaryAtmosphereSimulation.AggregateTemperature = new(initialKelvin);
@@ -57,6 +59,14 @@ foreach (int side in new[] { 1, -1 })
     Check(basin.Volume.SetEquals(liquid.Keys) && liquid.All(pair =>
         Math.Abs(pair.Value.LiquidVolumeRatio - .98f) < 0.00001f && TideRoomWater.IsFlooded(basin.World, pair.Key)),
         "host mixing fills the entire 70-cell basin with real water and leaves gas headroom");
+    Check(basin.Volume.All(grid => TideRoomWater.WaveWaterAt(basin.World, grid)),
+        "the pressure guard recognizes newly flooded cells");
+    var sample = liquid.First();
+    var originalPolluted = sample.Value.GasMixture.PollutedWater;
+    sample.Value.GasMixture.PollutedWater = default;
+    Check(TideRoomWater.WaveWaterAt(basin.World, sample.Key) && !TideRoomWater.IsFlooded(basin.World, sample.Key),
+        "a partial surge activates pressure protection before reaching printer flood depth");
+    sample.Value.GasMixture.PollutedWater = originalPolluted;
     var cues = TideRoomWater.TakeSurges(basin.World);
     Check(cues is { Length: 70 } && cues.All(c =>
         Math.Abs(c.Delay - (Vector3.Dot(c.Grid.ToVector3(), normal) - first - 1d + (290 - c.Grid.y) * .1d) / 138d) < 1e-6),
@@ -66,7 +76,7 @@ foreach (int side in new[] { 1, -1 })
         $"all 70 cells receive {initialKelvin} K water without exceeding initial gas pressure");
     var bottom = liquid[new WorldGrid(basin.At(2, 0, 3))];
     Check(liquid.Values.All(cell => Math.Abs(cell.GasMixture.PollutedWater.Quantity.Value -
-        9d * cell.GasMixture.Water.Quantity.Value) < 1e-8), "floodwater collects at 10% clean and 90% polluted");
+        99d * cell.GasMixture.Water.Quantity.Value) < 1e-8), "floodwater collects at 1% clean and 99% polluted");
     TerrainSystem.VoxelTerrain.Reads = 0;
     Basin.Mix();
     Check(TerrainSystem.VoxelTerrain.Reads == 35 * 8 && liquid.Values.All(c => c.CacheUpdates == 1),
@@ -75,6 +85,7 @@ foreach (int side in new[] { 1, -1 })
     bottom.GasMixture.Water = bottom.GasMixture.PollutedWater = default;
     Basin.Mix();
     Check(bottom.LiquidVolumeRatio > .97f, "active water replaces liquid pumped out during the wave");
+    Check(basin.Volume.All(basin.Water.Winter.Supplied), "active wave water cannot freeze and refill");
     Check(liquid.Values.All(cell => Math.Abs(WaterKelvin(cell) -
         (ReferenceEquals(cell, bottom) ? refillKelvin : initialKelvin)) < 1e-8),
         $"refill follows {refillKelvin} K without reheating or cooling untouched water");
@@ -95,6 +106,9 @@ foreach (int side in new[] { 1, -1 })
     Basin.Mix();
     Check(basin.Dry && liquid.Values.All(cell => cell.LiquidVolumeRatio > .97f),
         "the wake stops refilling and leaves the collected water behind");
+    Check(!basin.Volume.Any(grid => TideRoomWater.WaveWaterAt(basin.World, grid)),
+        "water left behind by a crest does not block normal pressure damage");
+    Check(!basin.Volume.Any(basin.Water.Winter.Supplied), "a released basin can freeze once the water settles");
     bottom.GasMixture.Water = bottom.GasMixture.PollutedWater = default;
     Basin.Mix();
     Check(bottom.LiquidVolumeRatio == 0f, "a drained cell stays empty after the wake");
@@ -109,16 +123,18 @@ Check(pool.Dry, "a flat deck has no retaining walls");
 pool = new Basin(roof: true);
 pool.Sweep();
 Check(pool.Dry, "a complete roof keeps the interior dry even without room metadata");
+foreach (string body in new[] { "StructureFrame", "StructureAAFSteel26", "StructureAAFLit26", "StructureAAFUnlit26" })
 foreach (int stage in new[] { 0, 1, 2 })
 {
     pool = new Basin(roof: true);
     var frame = pool.World.Get<Frame>(new WorldGrid(pool.At(-1, 0, 2)));
-    frame.PrefabName = "StructureFrame";
+    frame.PrefabName = body;
     frame.BuildStage = stage;
     pool.Sweep();
     for (int i = 0; i < 12; i++) Basin.Mix();
-    Check(stage < 2 ? pool.Volume.All(grid => TideRoomWater.IsFlooded(pool.World, grid)) : pool.Dry,
-        $"a steel wall frame admits wave water until the airtight weld, stage {stage}");
+    Check(!WaveImpact.CanTakeWaveHit(frame) &&
+        (stage < 2 ? pool.Volume.All(grid => TideRoomWater.IsFlooded(pool.World, grid)) : pool.Dry),
+        $"{body} resists wave damage and admits water until the airtight weld, stage {stage}");
 }
 
 // A compact shelter needs no extra blocks along the edges or corners.
@@ -199,6 +215,8 @@ Check(pool.Wave.Held.SetEquals(pool.Volume), "an open collector built from face 
 
 FloodFlowChecks.Run(Check);
 SealedRoomChecks.Run(Check);
+GroundwaterRoomChecks.Run(Check);
+RoomClearChecks.Run(Check);
 BreachChecks.Run(Check);
 ExposureChecks.Run(Check);
 ElevatedTankChecks.Run(Check);

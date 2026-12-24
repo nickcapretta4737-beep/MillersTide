@@ -193,7 +193,7 @@ internal sealed class TidePlayerWaveNetwork : IDisposable
     private static bool IsMillerSession() => WorldManager.CurrentWorldId == TidePlugin.WorldId &&
         (GameManager.GameState is GameState.Running or GameState.Paused);
 
-    private static bool ValidPressure(float value) => value > 0f && value <= TideSchedule.PressurePsi;
+    private static bool ValidPressure(float value) => value > 0f && value <= TideSchedule.MaximumPressurePsi;
 
     private static Vector3 DirectionForPass(long pass) => (pass & 1) == 0 ? Vector3.right : Vector3.left;
 }

@@ -33,17 +33,35 @@ internal static class Program
         OrbitalSimulation.System = new OrbitalSimulation(1);
         var testWorld = new WorldSetting { Id = TidePlugin.WorldId };
         create(testWorld);
-        Require(!TidePersistence.CorrosionEnabled, "Corrosion must default to off.");
-        typeof(TideCorrosionChoice).GetField("selected", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, true);
+        static (bool Corrosion, bool Seasons, bool Seepage) Options() =>
+            (TidePersistence.CorrosionEnabled, TidePersistence.SeasonsEnabled, TidePersistence.SeepageEnabled);
+        Require(Options() == (false, true, true), "World option defaults.");
+        static void Select(string name, bool value) => typeof(TideCorrosionChoice)
+            .GetField(name, BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, value);
+        Select("corrosion", true);
         create(testWorld);
-        Require(TidePersistence.CorrosionEnabled, "New world ignored the corrosion checkbox.");
+        Require(Options() == (true, true, true), "Corrosion checkbox changed another setting.");
+        Select("seasons", false);
         create(testWorld);
-        Require(!TidePersistence.CorrosionEnabled, "The checkbox carried over to a different world.");
+        Require(Options() == (false, false, true), "Seasons checkbox changed another setting.");
+        Select("seepage", false);
+        create(testWorld);
+        Require(Options() == (false, true, false), "Seepage checkbox changed another setting.");
+        create(testWorld);
+        Require(Options() == (false, true, true), "World options carried over.");
+        Select("seepage", false);
+        TideCorrosionChoice.Clear();
+        create(testWorld);
+        Require(Options() == (false, true, true), "Cancelled menu choices carried over.");
         GameManager.IsBatchMode = true;
+        Select("seasons", false);
+        Select("seepage", false);
         create(testWorld);
+        Require(TidePersistence.SeasonsEnabled && TidePersistence.SeepageEnabled, "Dedicated host inherited a menu choice.");
         Require(TidePersistence.CorrosionEnabled == Environment.GetCommandLineArgs().Contains("-MillerTideCorrosion"),
             "Dedicated new world ignored its switch.");
         GameManager.IsBatchMode = false;
+        Console.WriteLine("PASS corrosion, seasons and water seepage choices, reset and dedicated defaults");
         foreach (var sign in new[] { -1, 1 })
         foreach (var period in new[] { 300, 600, 1200, 2400, 86400 })
         {

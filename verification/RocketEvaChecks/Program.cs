@@ -16,6 +16,17 @@ void Check(bool condition, string error)
     if (!condition) throw new InvalidOperationException(error);
 }
 
+Check(TideRocketEva.EvaKey == KeyCode.K, "Default rocket EVA binding");
+foreach (var key in new[] { KeyCode.K, KeyCode.F11, KeyCode.Keypad6, KeyCode.K })
+{
+    TideRocketEva.EvaKey = key;
+    Check(TideRocketEva.EvaKey == key &&
+        TideRocketEva.BoardHint.StartsWith(key + "    Board rocket") &&
+        TideRocketEva.LeaveHint.StartsWith(key + "    Leave rocket") &&
+        TideRocketEva.ReturnHint.EndsWith("press " + key), "Rocket EVA prompt out of sync");
+}
+Console.WriteLine("PASS default, rebound and restored rocket EVA prompts");
+
 int cases = 0;
 foreach (var state in Enum.GetValues<RocketState>())
 foreach (bool target in new[] { true, false })
@@ -125,6 +136,7 @@ var adjusted = TideFlightView.HeightSample(original).ToList();
 Check(adjusted.Count == original.Count + 1 && adjusted.Count(i => i.operand is MethodInfo {Name: "Height"}) == 1,
     "Unexpected rack flight rendering edit");
 Console.WriteLine("PASS installed game flight sky hook");
+VerticalChecks.Run();
 int samples = 0;
 foreach (string source in nodes)
 foreach (string target in nodes)
@@ -174,6 +186,8 @@ bool Calls(MethodDefinition method, string name) => method.Body.Instructions.Any
 Check(Method("PhysicsUpdate").Parameters.Count == 0 &&
     Method("ChangeTarget").Parameters.Single().ParameterType.Name == "SpaceMapNode", "Departure hooks");
 Check(Calls(Method("PhysicsUpdate"), "TargetReached") && Calls(Method("PhysicsUpdate"), "Reset"), "Stop hook");
+Check(Calls(Method("GetAltitude"), "get_TargetPosition") && Calls(Method("GetAltitude"), "get_RocketTransformPosition"),
+    "Vertical view needs pad-relative, unclamped altitude");
 foreach (string field in new[] { "TargetNode", "CurrentTransit", "Progress", "Velocity" })
     Check(Calls(Method("Reset"), "set_" + field), "Arrival no longer clears " + field);
 var server = game.MainModule.GetType("OnServer");

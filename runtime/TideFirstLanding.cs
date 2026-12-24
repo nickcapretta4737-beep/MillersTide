@@ -45,6 +45,10 @@ internal sealed class TideFirstLanding : IDisposable
                 prefix: new HarmonyMethod(typeof(TideFirstLanding), nameof(AllowTarget)));
             patches.Patch(AccessTools.DeclaredMethod(typeof(Rocket), nameof(Rocket.PhysicsUpdate), Type.EmptyTypes),
                 prefix: new HarmonyMethod(typeof(TideFirstLanding), nameof(CheckDeparture)));
+            // The native game calls OnLanded after restoring the grid both on
+            // touchdown and when loading a parked rocket from a save.
+            patches.Patch(AccessTools.DeclaredMethod(typeof(Rocket), "OnLanded", new[] { typeof(bool) }),
+                postfix: new HarmonyMethod(typeof(TideFirstLanding), nameof(FinishMoonLanding)));
         }
         catch
         {
@@ -71,24 +75,75 @@ internal sealed class TideFirstLanding : IDisposable
     private static bool Held(Rocket rocket) =>
         GameManager.RunSimulation && !NetworkManager.IsClient && !rocket.BeingDestroyed &&
         rocket.RocketState is RocketState.OnLaunchMount or RocketState.None && rocket.Progress == 0f &&
-        rocket.CurrentNode?.Owner is LaunchMount mount && IsGhost(mount) &&
-        !(mount.IsOrbital && WorldManager.IsCreative());
+        rocket.CurrentNode?.Owner is LaunchMount mount && !mount.IsOrbital && IsGhost(mount);
 
     private static bool AllowTarget(Rocket __instance, SpaceMapNode __0) =>
         __0 == null || __0 == __instance.CurrentNode || !Held(__instance);
 
+    private static void FinishMoonLanding(Rocket __instance, bool __0)
+    {
+        if (!GameManager.RunSimulation || NetworkManager.IsClient || GameManager.GameState != GameState.Running ||
+            WorldManager.CurrentWorldId != TidePlugin.WorldId || SpaceMap.Current == null ||
+            __instance is not { BeingDestroyed: false, RocketState: RocketState.OnLaunchMount }) return;
+
+        try
+        {
+            // An immediate snap can run OnLanded before PhysicsUpdate commits
+            // the final leg. Only use that destination on a real touchdown,
+            // never a future target restored by OnLanded(immediate: true).
+            bool loading = __0;
+            SpaceMapNode node;
+            if (__instance.Progress == 0f)
+                node = __instance.CurrentNode ?? FindUnlinkedFitting(__instance);
+            else if (!loading && __instance.Progress >= 1f && __instance.CurrentTransit?.Destination == __instance.TargetNode)
+                node = __instance.TargetNode;
+            else return;
+            if (node == null || node.BeingDestroyed || node.Owner is not LaunchMount pad || !pad ||
+                pad.IsBeingDestroyed || pad.IsBroken || pad.IsCursor || pad.SpaceMapNode != node ||
+                pad.ReferenceId <= 0 || !TideLunarRoute.Inside(pad.Position) ||
+                pad.BuildStates is not { Count: > 1 } || pad.CurrentBuildStateIndex < 0 ||
+                pad.CurrentBuildStateIndex >= pad.BuildStates.Count - 1) return;
+
+            // Destroying a mount can explode its rocket. Complete the same
+            // structure and let the native build update replicate the change.
+            int final = pad.BuildStates.Count - 1;
+            pad.UpdateBuildStateAndVisualizer(final, 0);
+            if (pad.CurrentBuildStateIndex != final || !pad.IsStructureCompleted)
+                throw new InvalidOperationException("Lunar mount did not reach its final construction stage.");
+            if (__instance.CurrentNode == null && __instance.Progress == 0f)
+            {
+                __instance.SetCurrentNode(node);
+                __instance.SetRocketSizeToLaunchMount(pad);
+            }
+            Debug.Log($"Miller's Tide completed occupied Moon launch mount {pad.ReferenceId}.");
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning($"Miller's Tide could not finish a lunar landing mount. {error}");
+        }
+    }
+
+    // Older saves can lose the rocket's node link. A nearby pad is not
+    // sufficient. Require one exact, unoccupied engine socket on the Moon.
+    private static SpaceMapNode FindUnlinkedFitting(Rocket ship)
+    {
+        var engine = ship.RocketNetwork?.Anchor;
+        if (!engine || engine.IsBeingDestroyed || ship.TargetNode != null || ship.Velocity != 0f ||
+            !TideLunarRoute.Inside(engine.ThingTransformPosition)) return null;
+        SpaceMapNode match = null;
+        foreach (var node in SpaceMapNode.AllSpaceMapNodes)
+        {
+            if (node == null || node.BeingDestroyed || node.Owner is not LaunchMount pad || !pad ||
+                pad.IsBeingDestroyed || pad.SpaceMapNode != node ||
+                (pad.RocketTransformPosition - engine.ThingTransformPosition).sqrMagnitude > .01f) continue;
+            if (match != null || node.RocketsHere.Count != 0) return null;
+            match = node;
+        }
+        return match;
+    }
+
     private static void CheckDeparture(Rocket __instance)
     {
-        // The first stage of the orbital prefab is just an offset fitting.
-        // Finish that same registered mount after touchdown in Creative.
-        // Never create a second node, complete a player's build or modify
-        // the incoming ship before the native landing sequence finishes.
-        if (__instance.RocketState == RocketState.OnLaunchMount && __instance.Progress == 0f &&
-            !__instance.BeingDestroyed && GameManager.RunSimulation && !NetworkManager.IsClient &&
-            __instance.CurrentNode?.Owner is LaunchMount pad && pad && pad.IsOrbital &&
-            pad.CurrentBuildStateIndex == 0 && IsGhost(pad) && WorldManager.IsCreative())
-            pad.UpdateBuildStateAndVisualizer(pad.BuildStates.Count - 1, 0);
-
         // An existing route may have been serialized or queued before landing.
         // At zero progress the current node tells ChangeTarget to drop the
         // transit and path. Keep the native physics tick to reset acceleration.
@@ -105,6 +160,9 @@ internal sealed class TideFirstLanding : IDisposable
             SpaceMap.Current?.LowOrbitHubNode == null || SpaceMap.Current.EntryNode == null)
             return;
         checkedSites = true;
+        // The load callback can run before GameState.Running. Reconcile once
+        // when the map is ready, including renamed and player-built mounts.
+        foreach (var ship in Rocket.AllRockets) FinishMoonLanding(ship, true);
         if (MoonId == 0) MoonId = PrepareMoon();
     }
 
@@ -122,7 +180,8 @@ internal sealed class TideFirstLanding : IDisposable
             {
                 if (node.Owner is not LaunchMount existing || !existing || existing.IsBeingDestroyed) continue;
                 mounts++;
-                if (existing.PrefabName == MoonPrefab && existing.CustomName == MoonName && AtSite(existing, candidates))
+                if (existing.PrefabName == MoonPrefab && AtSite(existing, candidates) &&
+                    (existing.CustomName == MoonName || node.RocketsHere.Count > 0))
                     return existing.ReferenceId;
             }
             if (mounts >= MountLimit || map.EntryNode.DynamicNodeCount() >= MountLimit ||
@@ -216,9 +275,8 @@ internal sealed class TideFirstLanding : IDisposable
                 continue;
             if (pad.IsOrbital)
             {
-                if (WorldManager.IsCreative()) return null;
                 preview = pad;
-                return "Launch locked  •  Weld the amber fitting 2 m from the engine with 1 steel sheet";
+                return "Moon landing site  •  The launch mount completes automatically on touchdown";
             }
             return pad.CurrentBuildStateIndex == 0
                     ? "Launch locked  •  Use a screwdriver and 4 steel sheets on a mount upright"

@@ -12,6 +12,8 @@ internal static class TideOceanTemperature
     {
         get
         {
+            var climate = TideClimate.Current;
+            if (climate.Enabled) return new TemperatureKelvin(climate.SeaC + 273.15d);
             var temperature = PlanetaryAtmosphereSimulation.AggregateTemperature;
             double kelvin = temperature.ToDouble();
             return double.IsFinite(kelvin) && kelvin > 0d ? temperature : new TemperatureKelvin(283.15d);

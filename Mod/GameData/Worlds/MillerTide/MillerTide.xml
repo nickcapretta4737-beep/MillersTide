@@ -85,9 +85,9 @@
           <Key Time="180" Value="283.15" InTangent="0" OutTangent="0" />
         </Temperature>
         <Gas>
-          <Gas Type="Nitrogen" Quantity="246.5288" />
-          <Gas Type="Oxygen" Quantity="29.792" />
-          <Gas Type="Steam" Quantity="5.9584" />
+          <Gas Type="Nitrogen" Quantity="275.72496" />
+          <Gas Type="Oxygen" Quantity="5.9584" />
+          <Gas Type="Steam" Quantity="0.59584" />
           <Gas Type="CarbonDioxide" Quantity="8.9376" />
           <Gas Type="HydrochloricAcid" Quantity="1.4896" />
           <Gas Type="Ozone" Quantity="2.2344" />

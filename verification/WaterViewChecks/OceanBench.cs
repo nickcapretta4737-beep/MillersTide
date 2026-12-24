@@ -10,7 +10,7 @@ internal static class OceanBench
     internal static void Run()
     {
         var pattern = new TideOceanPattern(out _);
-        foreach (string scenario in new[] { "ocean", "shore", "breakers", "stationary pool", "walking pool" })
+        foreach (string scenario in new[] { "ocean", "shore", "breakers", "stationary pool", "walking pool", "bloom" })
         {
             var sea = new TideOceanNearMesh();
             var mesh = new Mesh();
@@ -27,7 +27,9 @@ internal static class OceanBench
                 var eye = new Vector3(3.8f * MathF.Sin(i * .1f), 1.64f, 3.7f * MathF.Cos(i * .14f));
                 var phase = new Vector2((i % 333) * .003f, (i % 177) * .005f);
                 if (scenario == "stationary pool") eye = new Vector3(1, 1.64f, 1);
-                sea.Animate(mesh, foam, pattern, coast, eye, phase, .95f, new TideOceanReflection(.8f), i / 30f, true, crests);
+                bool bloom = scenario == "bloom";
+                if (bloom) TideSchedule.SetOceanFrame(new TideSchedule.Frame(5360d + i / 30d, 4, 560 + i / 30d, 1200d));
+                sea.Animate(mesh, foam, pattern, coast, eye, phase, .95f, new TideOceanReflection(.8f), i / 30f, true, crests, bloom ? 1f : 0f);
             }
 
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -66,6 +68,7 @@ internal static class OceanBench
             }
             long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
             Array.Sort(samples);
+            TideSchedule.SetOceanFrame(null);
             Console.WriteLine($"{scenario} {samples[4]:F2} us/update, {bytes} B total, {positions} position / {colors} color uploads, {Convert.ToHexString(hash.GetHashAndReset())}");
         }
     }

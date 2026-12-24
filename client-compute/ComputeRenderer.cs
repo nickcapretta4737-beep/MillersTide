@@ -8,7 +8,7 @@ namespace ComputeShaders;
 // worker, and only when a globe actually asks for a lighting texture.
 internal sealed class ComputeRenderer
 {
-    internal const string Standby = "Ready. Optional GPU graphics available on both maps.";
+    internal const string Standby = "Ready. Join a world to start.";
     private const int Width = 512, Height = 256;
     private readonly Action<string> report;
     private OrbitalLighting worker;
@@ -31,6 +31,7 @@ internal sealed class ComputeRenderer
     }
 
     internal bool IsPending() => pending;
+    internal bool Showing => showing;
 
     internal Texture2D Poll(Vector3 sun, Vector3 view, float eclipse, float now)
     {

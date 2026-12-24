@@ -7,6 +7,7 @@ namespace MillersTide;
 internal sealed class TideRoomClip
 {
     private const int QuadIndexCount = 12;
+    private const int GroupSize = 8;
     private static readonly Color32 White = new(255, 255, 255, 255);
 
     private readonly List<Vector3> positions = new();
@@ -15,6 +16,7 @@ internal sealed class TideRoomClip
     private readonly List<int> indices = new();
     private readonly Stack<(int a, int b, int c, int next)> pending = new();
     private readonly List<(Vector3 min, Vector3 max)> boxes = new();
+    private readonly List<(float left, float right, float front, float back)> groups = new();
     private readonly List<int> candidates = new();
     private readonly Vertex[] firstPolygon = new Vertex[12];
     private readonly Vertex[] secondPolygon = new Vertex[12];
@@ -30,6 +32,7 @@ internal sealed class TideRoomClip
         indices.Clear();
         pending.Clear();
         boxes.Clear();
+        groups.Clear();
         if (volumes != null && volumes.Count > 1)
         {
             for (int i = 0; i < volumes.Count; i++)
@@ -37,6 +40,7 @@ internal sealed class TideRoomClip
                 Bounds box = volumes[i];
                 boxes.Add((box.min, box.max));
             }
+            if (boxes.Count >= 4 * GroupSize) GroupRooms();
         }
 
         Vector3 minimum = roomLocal.min;
@@ -88,17 +92,50 @@ internal sealed class TideRoomClip
         mesh.SetTriangles(indices, 0);
     }
 
+    // Room boxes arrive in grid order. Bound short runs in the horizontal
+    // plane to skip entire stretches, without reordering any translucent cut.
+    private void GroupRooms()
+    {
+        for (int i = 0; i + GroupSize <= boxes.Count; i += GroupSize)
+        {
+            var first = boxes[i];
+            float left = first.min.x, right = first.max.x, front = first.min.z, back = first.max.z;
+            for (int j = i + 1; j < i + GroupSize; j++)
+            {
+                var box = boxes[j];
+                if (box.min.x < left) left = box.min.x;
+                if (box.max.x > right) right = box.max.x;
+                if (box.min.z < front) front = box.min.z;
+                if (box.max.z > back) back = box.max.z;
+            }
+            groups.Add((left, right, front, back));
+        }
+    }
+
     private void CollectRooms(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
     {
         float left = Least(a.x, b.x, c.x, d.x), right = Greatest(a.x, b.x, c.x, d.x);
         float front = Least(a.z, b.z, c.z, d.z), back = Greatest(a.z, b.z, c.z, d.z);
         float bottom = Least(a.y, b.y, c.y, d.y), top = Greatest(a.y, b.y, c.y, d.y);
-        for (int j = 0; j < boxes.Count; j++)
+        int j = 0;
+        foreach (var group in groups)
         {
-            var box = boxes[j];
-            if (right >= box.min.x && left <= box.max.x && back >= box.min.z && front <= box.max.z &&
-                top >= box.min.y && bottom <= box.max.y)
-                candidates.Add(j);
+            int end = j + GroupSize;
+            if (right >= group.left && left <= group.right && back >= group.front && front <= group.back)
+                CollectUntil(end);
+            j = end;
+        }
+        CollectUntil(boxes.Count);
+
+        void CollectUntil(int end)
+        {
+            for (; j < end; j++)
+            {
+                var box = boxes[j];
+                if (right >= box.min.x && left <= box.max.x && back >= box.min.z && front <= box.max.z &&
+                    top >= box.min.y && bottom <= box.max.y)
+                    candidates.Add(j);
+            }
         }
     }
 

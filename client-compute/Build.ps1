@@ -32,7 +32,7 @@ $checks = Join-Path $PSScriptRoot 'checks'
 & dotnet build (Join-Path $checks 'ComputeChecks.csproj') -c Release "-p:Managed=$managed" --nologo
 if ($LASTEXITCODE -ne 0) { throw 'The offline checks failed to build.' }
 $tool = Join-Path $checks 'bin\Release\net10.0\ComputeChecks.dll'
-$kernels = 'OrbitalLighting','Orbit','Water','Sky','Particles'
+$kernels = 'OrbitalLighting','Orbit','Water','Sky','Particles','WorldColor','Visibility'
 foreach ($kernel in $kernels) {
     & dotnet $tool compile (Join-Path $PSScriptRoot "$kernel.hlsl") (Join-Path $obj "$kernel.cso")
     if ($LASTEXITCODE -ne 0) { throw "HLSL compilation failed for $kernel." }
@@ -57,6 +57,7 @@ $response = Join-Path $obj 'compile.rsp'
     Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File | Sort-Object Name |
         ForEach-Object { '"' + $_.FullName + '"' }
     '"' + $shared + '"'
+    '"' + (Join-Path (Split-Path $PSScriptRoot -Parent) 'shared\ClientHotkeys.cs') + '"'
 ) | Set-Content -LiteralPath $response -Encoding utf8
 & dotnet $compiler "@$response"
 if ($LASTEXITCODE -ne 0) { throw 'The client DLL failed to build.' }

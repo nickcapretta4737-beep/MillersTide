@@ -8,7 +8,8 @@ namespace MillersTide
     internal static class TideSchedule
     {
         internal const float SeaLevel = 18f;
-        internal static float SeaLevelAt(float x) => SeaLevel;
+        internal static bool Drawdown;
+        internal static float SeaLevelAt(float x) => Drawdown && x < 1f ? 15f : SeaLevel;
         internal static bool IsFinite(double value) => double.IsFinite(value);
     }
 }
@@ -30,7 +31,7 @@ namespace UnityEngine
         public static Vector3 operator -(Vector3 a) => a * -1f;
         public static Vector3 operator *(Vector3 a, float b) => new(a.x * b, a.y * b, a.z * b);
     }
-    internal readonly record struct Vector3Int(int X, int Y, int Z)
+    internal record struct Vector3Int(int x, int y, int z)
     {
         public static Vector3Int FloorToInt(Vector3 p) => new((int)MathF.Floor(p.x), (int)MathF.Floor(p.y), (int)MathF.Floor(p.z));
     }
@@ -68,21 +69,26 @@ namespace UnityEngine
 
 namespace Assets.Scripts.GridSystem
 {
-    internal readonly record struct Grid3(int X, int Y, int Z)
+    // Match native Grid3 coordinates in decimetres. Use metres for fixtures.
+    internal readonly record struct Grid3(int x, int y, int z)
     {
-        internal static Grid3 East => new(2, 0, 0);
-        internal static Grid3 West => new(-2, 0, 0);
-        internal static Grid3 North => new(0, 0, 2);
-        internal static Grid3 South => new(0, 0, -2);
-        internal static Grid3 Up => new(0, 2, 0);
-        internal static Grid3 Down => new(0, -2, 0);
-        public static Grid3 operator +(Grid3 a, Grid3 b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
-        public static Grid3 operator -(Grid3 a, Grid3 b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
-        public Vector3 ToVector3() => new(X, Y, Z);
+        internal int X => x / 10;
+        internal int Y => y / 10;
+        internal int Z => z / 10;
+        internal static Grid3 Metres(int x, int y, int z) => new(10*x, 10*y, 10*z);
+        internal static Grid3 East => new(20, 0, 0);
+        internal static Grid3 West => new(-20, 0, 0);
+        internal static Grid3 North => new(0, 0, 20);
+        internal static Grid3 South => new(0, 0, -20);
+        internal static Grid3 Up => new(0, 20, 0);
+        internal static Grid3 Down => new(0, -20, 0);
+        public static Grid3 operator +(Grid3 a, Grid3 b) => new(a.x + b.x, a.y + b.y, a.z + b.z);
+        public static Grid3 operator -(Grid3 a, Grid3 b) => new(a.x - b.x, a.y - b.y, a.z - b.z);
+        public Vector3 ToVector3() => new(x*.1f, y*.1f, z*.1f);
     }
     internal readonly struct WorldGrid(Vector3 position)
     {
-        public Grid3 Value => new(Snap(position.x), Snap(position.y), Snap(position.z));
+        public Grid3 Value => Grid3.Metres(Snap(position.x), Snap(position.y), Snap(position.z));
         private static int Snap(float axis) => 1 + 2 * (int)MathF.Floor(axis * 0.5f);
     }
     internal sealed class Cell
@@ -161,7 +167,12 @@ namespace Assets.Scripts.Atmospherics
         public static Grid3? ChangingCell;
         public static bool CanContainAtmos(Grid3 grid) => ChangingCell == grid
             ? throw new InvalidOperationException("Atmosphere cell is being rebuilt") : true;
-        public static bool IsSubmerged(Vector3 point) => Water.TryGetValue(new WorldGrid(point).Value, out float y) && point.y < y;
+        public static int WaterQueries;
+        public static bool IsSubmerged(Vector3 point)
+        {
+            WaterQueries++;
+            return Water.TryGetValue(new WorldGrid(point).Value, out float y) && point.y < y;
+        }
     }
 }
 
@@ -171,8 +182,10 @@ namespace Assets.Scripts.Objects
     {
         public bool IsCursor { get; set; }
         public bool IsBeingDestroyed { get; set; }
-        public long ReferenceId { get; init; }
-        public Vector3 CenterPosition { get; init; }
+        private long referenceId;
+        internal static int IdReads;
+        public long ReferenceId { get { IdReads++; return referenceId; } set => referenceId = value; }
+        public Vector3 CenterPosition { get; set; }
         public GridController GridController => GridController.World;
         public static bool TryFind(Collider collider, out Thing thing) { thing = new Structure(); return true; }
         public static implicit operator bool(Thing thing) => thing != null;
@@ -185,24 +198,46 @@ namespace Assets.Scripts.Util
 {
     internal static class GridExtensions
     {
-        internal static Grid3 Middle(this Grid3 a, Grid3 b) => new((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2);
+        internal static Grid3 Middle(this Grid3 a, Grid3 b) => new((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
     }
 }
 
 namespace TerrainSystem
 {
+    internal static class VoxelConstants
+    {
+        public static readonly Vector3Int OriginOffsetInt = new(4096, 4096, 4096);
+    }
+    internal sealed class VoxelOctree
+    {
+        public int MaxDepth => 13;
+        public bool OutsideBounds(Vector3Int cell) => (uint)cell.y >= 8192;
+    }
     internal sealed class VoxelTerrain
     {
         public static readonly HashSet<Vector3Int> Solid = new();
         public static VoxelTerrain Instance { get; } = new();
-        public static object Octree => Instance;
+        public static VoxelOctree Octree { get; } = new();
         public static implicit operator bool(VoxelTerrain terrain) => terrain != null;
-        public static float? RoofDistance;
-        public bool OctreeRaycast(Vector3 start, Vector3 dir, out Vector3? hit)
+        public static int? RoofY;
+        public static int ColumnReads, HighestRead;
+        public static Vector3Int WorldToOctreeSpace(Vector3 p, Vector3Int offset) =>
+            Vector3Int.FloorToInt(p + new Vector3(offset.x, offset.y, offset.z));
+        public static (byte Density, sbyte Depth) Get(int x, int y, int z, sbyte depth)
         {
-            hit = RoofDistance is float distance ? start + dir * distance : null;
-            return hit.HasValue;
+            ColumnReads++;
+            y -= VoxelConstants.OriginOffsetInt.y;
+            HighestRead = Math.Max(HighestRead, y);
+            // One solid voxel layer. Empty leaves are up to 64 m high.
+            int shift = 6;
+            while (shift > 0 && RoofY.HasValue && (y >> shift) == (RoofY.Value >> shift)) shift--;
+            return ((byte)(y == RoofY ? 255 : 0), (sbyte)(depth - shift));
         }
-        public static float GetDensityAtSize(Vector3Int point, int size) => Solid.Contains(point) ? 1f : 0f;
+        public static int DensityQueries;
+        public static float GetDensityAtSize(Vector3Int point, int size)
+        {
+            DensityQueries++;
+            return Solid.Contains(point) ? 1f : 0f;
+        }
     }
 }

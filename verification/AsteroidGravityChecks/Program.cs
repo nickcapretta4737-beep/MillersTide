@@ -1,5 +1,6 @@
 // dotnet run --project verification/AsteroidGravityChecks
 using System.Reflection;
+using System.Xml.Linq;
 using System.Reflection.Emit;
 using Assets.Scripts.Util;
 using HarmonyLib;
@@ -34,6 +35,10 @@ using (var game = ModuleDefinition.ReadModule(typeof(RocketMath).Assembly.Locati
         Count(movement, "GetDesiredGroundVelocity", "get_NearGround") == 1 &&
         Count(movement, "GetDesiredGroundVelocity", "get_IsGround") == 1 &&
         Count(movement, "PhysicsUpdate", "MovementHandler") == 1 &&
+        Count(movement, "get_IsInZeroG", "HasGravityAtHeight") == 1 &&
+        Count(movement, "HandleJetpack", "get_gravity") == 2 &&
+        movement.Methods.Single(m => m.Name == "HandleJetpack").Parameters.Select(p => p.ParameterType.FullName)
+            .SequenceEqual(new[] { "System.Single", "System.Boolean" }) &&
         Count(movement, "HandleJetpack", "StabilizeJetpack") == 1, "Changed native movement logic");
     Console.WriteLine("PASS installed dynamic physics, movement, g-force and stabilizer call sites");
 }
@@ -88,7 +93,17 @@ var stabilize = Hook<Action<MovementController>>("Stabilize");
 var display = Hook<ReadGravity>("ReadGravity");
 var jump = Hook<Func<float, MovementController, float>>("JumpMultiplier");
 var offset = Hook<Func<Vector3, MovementController, Vector3>>("GroundOffset");
-const float lunarG = 9.81f * 0.165f;
+var stock = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "StockLunar.xml"));
+float lunarG = -(float)stock.Descendants("World").Single(w => (string)w.Attribute("Id") == "Lunar").Element("Gravity");
+Check(Near(lunarG, TideLunarSite.SurfaceGravity), "Gravity differs from the installed Lunar map");
+var thrust = Hook<Thrust>("LunarThrust");
+var thrustGravity = Hook<Func<Vector3, MovementController, Vector3>>("ThrustGravity");
+var zeroG = Hook<ZeroG>("LunarGrounded");
+var adaptPack = Hook<Func<IEnumerable<CodeInstruction>, IEnumerable<CodeInstruction>>>("JetpackForces");
+var readG = new CodeInstruction(OpCodes.Call, typeof(Physics).GetProperty("gravity").GetMethod);
+var packOps = adaptPack([readG, readG]).ToArray();
+Check(packOps.Length == 6 && packOps[1].opcode == OpCodes.Ldarg_0 && packOps[4].opcode == OpCodes.Ldarg_0 &&
+    packOps[2].operand is MethodInfo f && f.Name == "ThrustGravity" && f.Equals(packOps[5].operand), "Vertical jetpack adjustment");
 var moon = TideLunarSite.Spawn;
 foreach (float dz in new[] { -4f, 4f })
 for (int x = -36; x <= 36; x += 3)
@@ -105,20 +120,63 @@ var astronaut = new Human { Position = moon + Vector3.up };
 var boots = new MovementController(astronaut);
 float meter = 0;
 display(astronaut, ref meter);
-Check(Near(meter, 0.165f) && offset(World.EarthGravityOffset, boots) == default,
+Check(Near(meter, lunarG / 9.8f) && Near(offset(World.EarthGravityOffset, boots).y, lunarG - 9.8f),
     "Incorrect lunar gravity reading or ground offset.");
-float takeoff = jump(1f, boots) * boots.jumpForce / boots.controllingBody.mass;
-Check(Near(takeoff * takeoff / (2f * lunarG), 2.5f), "Lunar jump height.");
+foreach (float mass in new[] { 1f, 2f, 75f })
+{
+    boots.controllingBody.mass = mass;
+    Check(Near(jump(1f, boots), .6f + .4f * lunarG / 9.8f), "Lunar jump multiplier");
+}
+bool floating = true, hasGravity = false;
+float force = 10f;
+zeroG(boots, ref floating);
+thrust(boots, ref force, ref hasGravity);
+var planet = Vector3.up * World.WorldGravity;
+Check(!floating && hasGravity && Near(force, 6f) && Near(thrustGravity(planet, boots).y, -lunarG),
+    "Lunar animation or jetpack thrust");
 pull(astronaut);
 stabilize(boots);
 Check(astronaut.ActiveRigidbody.acceleration == default && astronaut.Gear.CurrentEmission == 1,
     "Lunar hover failed to balance gravity.");
-Check(Near(At(moon + Vector3.up * 28f).magnitude, lunarG) &&
-    Near(At(moon + Vector3.up * 45f).magnitude, lunarG / 2f) && !InGravity(moon + Vector3.up * 62f),
-    "Unexpected lunar gravity range.");
+var resident = new Human { Room = new(), Position = moon + Vector3.up, ActiveRigidbody = { useGravity = true } };
+var baseMotor = new MovementController(resident) { ControlMode = MovementController.Mode.Animation };
+meter = 1f;
+pull(resident);
+display(resident, ref meter);
+Check(resident.ActiveRigidbody.acceleration == default && meter == 1f && jump(1f, baseMotor) == 1f &&
+    offset(World.EarthGravityOffset, baseMotor) == World.EarthGravityOffset, "Indoor walking changed");
+resident.AddExtraGravity = false;
+baseMotor.ControlMode = MovementController.Mode.JetpackGravity;
+resident.ActiveRigidbody.acceleration = planet;
+pull(resident);
+Check(Near(resident.ActiveRigidbody.acceleration.y, -lunarG), "Indoor pilot inherited planetary gravity");
+stabilize(baseMotor);
+Check(Near(resident.ActiveRigidbody.acceleration.y, 0f), "Indoor stabilizer");
+foreach (bool legacy in new[] { true, false })
+{
+    TideLunarSite.SelectLayout(legacy);
+    var site = TideLunarSite.Spawn;
+    foreach (float lift in new[] { 0f, 28f, 62f, 76f, 100f })
+    foreach (float dx in new[] { -40f, 0f, 40f, 999f })
+        Check(Near(At(site + new Vector3(dx, lift, 0f)).y, -lunarG), "Missing field on lunar approach");
+    Check(Near(At(site + Vector3.up * 104f).magnitude, lunarG / 2f) &&
+        !InGravity(site + Vector3.up * 108f) && !InGravity(site + Vector3.up * 109f) &&
+        !InGravity(site + Vector3.right * 1036f), $"Unexpected lunar field in space (legacy {legacy}, " +
+        $"104 m {At(site + Vector3.up * 104f).magnitude}, rim {At(site + Vector3.right * 1036f).magnitude})");
+}
+foreach (var location in new[] { Vector3.zero, moon + Vector3.up * 108f, moon + Vector3.right * 1100f })
+{
+    var other = new MovementController(new Human { Position = location });
+    force = 10f;
+    hasGravity = false;
+    floating = true;
+    thrust(other, ref force, ref hasGravity);
+    zeroG(other, ref floating);
+    Check(floating && !hasGravity && force == 10f && thrustGravity(planet, other) == planet, "Jetpack outside lunar field");
+}
 Check(Near(At(TideLunarSite.Center + Vector3.right * TideLunarSite.Radius).x, -lunarG) &&
     Near(At(TideLunarSite.Center + Vector3.down * 136f).y, lunarG), "Lunar rim or underside pull.");
-Console.WriteLine("PASS lunar landing positions, 0.165 g, jump, hover, limb, underside and transition to free flight");
+Console.WriteLine("PASS stock Lunar.xml, both layouts, landing, ground contact, jump, room walking, jetpack, hover, rim, underside and departure");
 var ground = new Vector3(-1168f, 1921.9f, 1692f);
 foreach (int dz in new[] { -4, 4 })
 for (int x = -12; x <= 12; x += 3)
@@ -185,4 +243,6 @@ pull(player);
 Check(Down(player.ActiveRigidbody.acceleration), "Headless physics disabled");
 Console.WriteLine("PASS jump, ground contact, G reading, jetpack, authority, headless simulation, room, vehicle and map isolation");
 
+delegate void Thrust(MovementController movement, ref float force, ref bool apply);
+delegate void ZeroG(MovementController movement, ref bool floating);
 delegate void ReadGravity(Human human, ref float value);

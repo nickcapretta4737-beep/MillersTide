@@ -26,7 +26,7 @@ internal static class TidePuddleEvaporation
         if (original == null || replacement == null || result.FindAll(i => i.Calls(original)).Count != 1)
             throw new InvalidOperationException("Stationeers changed its atmosphere phase calculation.");
 
-        // Keep the original checks, latent energy accounting, condensation effects and freezing pass.
+        // Keep the original checks, latent energy accounting and condensation effects.
         int index = result.FindIndex(i => i.Calls(original));
         var call = result[index];
         var cell = new CodeInstruction(OpCodes.Ldarg_0);
@@ -35,6 +35,8 @@ internal static class TidePuddleEvaporation
         result.Insert(index, cell);
         call.opcode = OpCodes.Call;
         call.operand = replacement;
+        if (!TideStillWater.PatchIceChecks(result))
+            UnityEngine.Debug.LogWarning("Miller's Tide could not identify the world ice checks. Keeping native freezing.");
         return result;
     }
 
@@ -48,7 +50,7 @@ internal static class TidePuddleEvaporation
             cell.ParentGridController != GridController.World ||
             (mix.Steam.Quantity <= MoleQuantity.Zero && mix.Water.Quantity <= MoleQuantity.Zero &&
              mix.PollutedWater.Quantity <= MoleQuantity.Zero) ||
-            !IsShallow(cell.TotalVolumeLiquids.ToDouble(), cell.Volume.ToDouble()) ||
+            !IsShallowCell(cell, gasVolume) ||
             PlanetaryAtmosphereSimulation.IsInSpaceAtmosphere(cell.WorldGrid) || Cell.IsInCrewModule(cell.WorldGrid, out _))
             return mix.StateChange(state, pressure, gasVolume);
 
@@ -59,6 +61,26 @@ internal static class TidePuddleEvaporation
     // through air without immediately condensing on reaching the next cell.
     internal static bool IsShallow(double litres, double capacity) =>
         litres >= 0 && litres <= 25 && capacity > 0 && litres <= capacity * 0.005;
+
+    private static bool IsShallowCell(Atmosphere cell, VolumeLitres gasVolume)
+    {
+        double capacity = cell.Volume.ToDouble();
+        return ShallowFromGasSpace(capacity, gasVolume.ToDouble(), Atmosphere.GetMinimumGasVolume(cell.Mode).ToDouble())
+            ?? IsShallow(cell.TotalVolumeLiquids.ToDouble(), capacity);
+    }
+
+    // StateChange just computed max(capacity - liquid, minimum gas). Avoid a second
+    // pass over every liquid species in humid cells. Read the exact mixture at the
+    // clamp or near a cutoff, where subtracting the free volume can lose precision.
+    internal static bool? ShallowFromGasSpace(double capacity, double gas, double minimumGas)
+    {
+        if (!(capacity > 0 && capacity < double.PositiveInfinity && gas > minimumGas && gas <= capacity))
+            return null;
+        double limit = Math.Min(25d, capacity * .005d);
+        double liquid = capacity - gas;
+        if (Math.Abs(liquid - limit) <= capacity * 1e-6d) return null;
+        return liquid < limit;
+    }
 
     internal static GasMixture ChangeWater(ref GasMixture mix, PressurekPa pressure, VolumeLitres gasVolume)
     {

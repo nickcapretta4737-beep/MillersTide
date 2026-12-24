@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using Assets.Scripts;
+using Assets.Scripts.Atmospherics;
 using Assets.Scripts.GridSystem;
 using Assets.Scripts.Networking;
 using Assets.Scripts.Objects;
+using Assets.Scripts.Objects.Items;
 using Assets.Scripts.Objects.Structures;
 using Assets.Scripts.Util;
 using Objects.Structures;
@@ -38,9 +40,14 @@ internal sealed partial class WaveImpact
         _leaks.Clear();
         _corrosionTargets.Clear();
         _seaAccess.BeginSample();
+        var winter = TideClimate.WinterActive ? _roomWater?.Winter : null;
+        int looseIce = 0;
         float maxHeight = TideSchedule.SeaLevel + (frame.Active ? TideSchedule.HeightForPass(frame.Pass) : 0f) + 2f;
         foreach (Thing thing in OcclusionManager.AllThings.Active())
         {
+            if (winter != null && thing is PureIce ice && ice.ParentSlot == null && !ice.IsBeingDestroyed &&
+                ice.GasType is Chemistry.GasType.Water or Chemistry.GasType.PollutedWater or Chemistry.GasType.Steam)
+                looseIce++;
             if (thing is not Structure panel || panel is not (Wall or Frame or Door))
                 continue;
             try
@@ -55,24 +62,33 @@ internal sealed partial class WaveImpact
                     damage.Total >= damage.MaxDamage || panel.IsBroken || panel.CurrentBuildStateIndex < 0)
                     continue;
 
+                bool porous = panel.CanAirPass;
+                if (porous && (!corrosionEnabled || panel is not (Frame or Wall))) continue;
+                if (!porous && (_roomWater == null || rate <= 0d || _leaks.Count >= MaximumFloodedCells)) continue;
                 Vector3 center = panel.CenterPosition;
                 if (center.y > maxHeight) continue;
-                if (panel.CanAirPass)
+                if (porous)
                 {
                     // Rust samples the panel center. Leak samples below use
                     // individual faces and can reach past that center.
-                    if (corrosionEnabled && panel is Frame or Wall &&
-                        (center.y < TideSchedule.SeaLevel || InWake(center, frame, out _)) && CanAffectStructure(panel) &&
+                    // The fixed hit already accounts for wave contact. Ordinary
+                    // seawater can still corrode a thin piece between waves.
+                    bool inWake = InWake(center, frame, out _);
+                    if ((center.y < TideSchedule.SeaLevel || inWake) && CanAffectStructure(panel) &&
+                        !(inWake && IsThinSteel(panel)) &&
                         panel.RepairTools?.ToolEntry2?.PrefabName is "ItemIronSheets" or "ItemSteelSheets" &&
                         panel.RepairTools.IsValid() && ExposedMetal(world, panel, center, frame))
                         _corrosionTargets.Add(panel);
                 }
-                else if (_roomWater != null && rate > 0d && _leaks.Count < MaximumFloodedCells &&
-                    !TideTerrainShelter.IsTerrainLocked(center))
-                    FindLeak(world, panel, frame, rate * elapsed);
+                else
+                {
+                    FindLeak(world, panel, center, frame, rate * elapsed);
+                    if (!corrosionEnabled && winter == null && _leaks.Count >= MaximumFloodedCells) break;
+                }
             }
             catch (Exception error) { LogImpactTargetFailure(error); }
         }
+        winter?.Survey(looseIce);
         _roomWater?.PublishLeaks(world, _leaks);
 
         // Damage can remove a structure from AllThings. Apply after enumeration.
@@ -96,9 +112,8 @@ internal sealed partial class WaveImpact
     internal static double LeakRate(IndestructableDamageState damage)
     {
         if (damage == null || !(damage.MaxDamage > 0f)) return 0d;
-        float fraction = damage.Total / damage.MaxDamage;
         // Litres per second. Fully broken parts use the normal open-breach path.
-        return fraction >= 0.5f && fraction < 1f ? 6d + 48d * (fraction - 0.5f) : 0d;
+        return TideLeakSource.Rate(damage.Total / damage.MaxDamage);
     }
 
     private bool ExposedMetal(GridController world, Structure panel, Vector3 center, TideSchedule.Frame frame)
@@ -137,17 +152,23 @@ internal sealed partial class WaveImpact
         return false;
     }
 
-    private void FindLeak(GridController world, Structure panel, TideSchedule.Frame frame, double litres)
+    private void FindLeak(GridController world, Structure panel, Vector3 center, TideSchedule.Frame frame, double litres)
     {
         Span<Vector3> samples = stackalloc Vector3[4];
         if (panel is Frame)
         {
-            var core = new WorldGrid(panel.CenterPosition);
-            if (world.Get<Structure>(core) != panel) return;
+            var core = new WorldGrid(center);
+            Vector3 origin = core.Value.ToVector3();
+            // A 2 m frame has only three face coordinates along the direction
+            // of travel. Drawdown can lower the still water line, never raise it.
+            if (origin.y - 1f >= TideSchedule.SeaLevel && (!frame.Active ||
+                !InWake(origin, frame, out _) && !InWake(origin + Vector3.right, frame, out _) &&
+                !InWake(origin - Vector3.right, frame, out _))) return;
+            if (world.Get<Structure>(core) != panel || TideTerrainShelter.IsTerrainLocked(center)) return;
             WorldGrid? inside = null, outside = null;
             foreach (var direction in FrameFaces)
             {
-                var side = new WorldGrid(core.Value.ToVector3() + direction * 2f);
+                var side = new WorldGrid(origin + direction * 2f);
                 Grid3 face = core.Value.Middle(side.Value);
                 if (HasOtherSeal(world, face, panel) || !world.IsVoxelFaceOpen(core.Value, side.Value, face, samples))
                     continue;
@@ -156,22 +177,32 @@ internal sealed partial class WaveImpact
                     outside = side;
             }
             if (inside.HasValue && outside.HasValue)
-                _leaks.Add(new TideRoomWater.Leak(inside.Value, outside.Value, panel.DamageState, litres));
+                _leaks.Add(new TideRoomWater.Leak(inside.Value, outside.Value, panel, litres,
+                    core.Value.Middle(inside.Value.Value).ToVector3()));
             return;
         }
 
         if (panel.BlockingGrids == null) return;
+        bool checkedTerrain = false;
         foreach (var face in panel.BlockingGrids)
         {
+            // A tall door can have a dry center and a submerged lower face.
+            Vector3 point = face.ToVector3();
+            if (point.y >= TideSchedule.SeaLevel && !InWake(point, frame, out _)) continue;
+            if (!checkedTerrain)
+            {
+                if (TideTerrainShelter.IsTerrainLocked(center)) return;
+                checkedTerrain = true;
+            }
             if (!TideFloodEntrances.TryGetSides(face, out var a, out var b) ||
                 !world.GetFaceStructures(face).Contains(panel) || HasOtherSeal(world, face, panel) ||
                 !world.IsVoxelFaceOpen(a, b, face, samples)) continue;
             bool roomA = RoomController.IsRoomValid(world.RoomController.GetRoom(a));
             bool roomB = RoomController.IsRoomValid(world.RoomController.GetRoom(b));
             var outside = new WorldGrid(roomA ? b : a);
-            if (roomA == roomB || !IsExterior(world, outside) || !InSeawater(panel, outside, face.ToVector3(), frame))
+            if (roomA == roomB || !IsExterior(world, outside) || !InSeawater(panel, outside, point, frame))
                 continue;
-            _leaks.Add(new TideRoomWater.Leak(new WorldGrid(roomA ? a : b), outside, panel.DamageState, litres));
+            _leaks.Add(new TideRoomWater.Leak(new WorldGrid(roomA ? a : b), outside, panel, litres, point));
             return; // A multi-cell door has one damage state and one flow allowance.
         }
     }
@@ -179,7 +210,7 @@ internal sealed partial class WaveImpact
     private static bool InWake(Vector3 point, TideSchedule.Frame frame, out float behind)
     {
         behind = frame.Front - frame.Direction * point.x;
-        return frame.Active && behind >= 0f && behind < TideSchedule.WaveTailReach &&
+        return frame.Active && behind >= 0f && behind < TideSchedule.TailReachForPass(frame.Pass) &&
             Math.Abs(point.x) <= TideSchedule.HalfReach;
     }
 
@@ -193,10 +224,12 @@ internal sealed partial class WaveImpact
         // Sample the falling side of the same wave profile used for rendering.
         // The tall front cannot feed a crack after only the low wake remains.
         var column = TideWaveLook.GetColumn(-frame.Direction * point.z);
+        float tailScale = TideSchedule.TailReachForPass(frame.Pass) / TideSchedule.WaveTailReach;
         column.GetPoint(TideWaveLook.HighestRow, out float height, out float depth);
         for (int i = TideWaveLook.HighestRow + 1; i < TideWaveLook.RowCount; i++)
         {
             column.GetPoint(i, out float nextHeight, out float nextDepth);
+            nextDepth *= tailScale;
             if (behind <= -nextDepth)
             {
                 float t = (behind + depth) / (depth - nextDepth);

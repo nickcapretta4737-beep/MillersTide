@@ -41,6 +41,7 @@ $lines += '/reference:"' + $booster + '"'
 $lines += $references | ForEach-Object { '/reference:"' + $_.FullName + '"' }
 $lines += Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'runtime') -Filter '*.cs' -File |
     Sort-Object Name | ForEach-Object { '"' + $_.FullName + '"' }
+$lines += '"' + (Join-Path $PSScriptRoot 'shared\ClientHotkeys.cs') + '"'
 $responseFile = Join-Path $obj 'compile.rsp'
 $lines | Set-Content -LiteralPath $responseFile -Encoding UTF8
 & dotnet $compiler "@$responseFile"

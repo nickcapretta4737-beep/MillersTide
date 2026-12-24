@@ -67,7 +67,9 @@ internal static class SurgeChecks
         Grid3[] axes = [new(20, 0, 0), new(-20, 0, 0), new(0, 20, 0), new(0, -20, 0), new(0, 0, 20), new(0, 0, -20)];
         var room = Enumerable.Range(0, WaveImpact.MaximumFloodedCells).Select(i => new TideSurgeCell(
             new(10 + (i % 64 - 32) * 20, -10, 10 + (i / 64 - 16) * 20), axes[i % 6], i / 2047f)).ToArray();
+        Human.Scans = 0;
         surge.Send(room);
+        check(Human.Scans == 1, "A surge batch rescanned humans per connection");
         var packets = sent.Select(p => Encode(p.Packet)).ToArray();
         check(packets.Length == 11 && packets.Max(p => p.Length) == 981 && sent.All(p => p.Target == near) &&
             Debug.Warnings == 1, "Unbounded packet or disconnect disrupted delivery");
@@ -121,7 +123,7 @@ internal static class SurgeChecks
         check(surge.TakeReceived() == null, "Reset retained surge");
         surge.Dispose();
         using var next = new TideSurgeNetwork();
-        check(Relay.Registered.SequenceEqual([typeof(TideSpillMessage), typeof(TideDrainMessage), typeof(TideSurgeMessage)]) &&
+        check(Relay.Registered.SequenceEqual([typeof(TideSpillMessage), typeof(TideDrainMessage), typeof(TideLeakMessage), typeof(TideSurgeMessage)]) &&
             next.TakeReceived() == null, "Registration collision or session leak");
         Console.WriteLine("PASS nearby recipients, host-only delivery, invalid payloads, ordering, reset and registration");
     }

@@ -12,7 +12,7 @@ internal sealed class EffectRuntime : IDisposable
 {
     private sealed class Slot
     {
-        internal int Pass, Quality, Width, Height, Flags, Mask;
+        internal int Pass, Quality, Width, Height, Flags, UploadedMask;
         internal float Next, Started, Uploaded = -100f, LastUse;
         internal Vector4[] Inputs;
         internal byte[] Pixels;
@@ -100,6 +100,11 @@ internal sealed class EffectRuntime : IDisposable
             {
                 try { slot.Upload(); }
                 catch (Exception e) { return Disable(slot,e.Message); }
+                // The next job can be queued below while this result is still
+                // displayed. Count the effect flags from the completed job.
+                slot.UploadedMask = pass == 12 && slot.Inputs.Length >= 6
+                    ? (slot.Inputs[5].x > 0 ? 1 << 3 : 0) | (slot.Inputs[5].y > 0 ? 1 << 4 : 0)
+                    : 1 << effect;
                 slot.Uploaded = now;
                 completed++;
                 transfers += slot.Pixels.Length;
@@ -109,9 +114,6 @@ internal sealed class EffectRuntime : IDisposable
         if (!slot.Busy && now >= slot.Next)
         {
             Array.Copy(args,slot.Inputs,args.Length);
-            slot.Mask = 1 << effect;
-            if (pass == 12 && args.Length >= 6)
-                slot.Mask = (args[5].x > 0 ? 1 << 3 : 0) | (args[5].y > 0 ? 1 << 4 : 0);
             slot.Started = now;
             slot.Next = now + 1f / hz;
             slot.Busy = true;
@@ -171,22 +173,33 @@ internal sealed class EffectRuntime : IDisposable
         kernelTotal = 0;
     }
 
-    internal string Summary(float now, float elapsed, string[] names)
+    internal string Summary(float now, float elapsed, string[] names, out int count, out bool fallback)
     {
         int mask = 0, failed = 0;
         foreach (Slot slot in slots)
         {
             if (slot == null) continue;
             if (slot.Disabled) { failed++; continue; }
-            if (now - slot.LastUse <= .35f && now - slot.Uploaded <= .55f) mask |= slot.Mask;
+            if (now - slot.LastUse <= .35f && now - slot.Uploaded <= .55f) mask |= slot.UploadedMask;
         }
-        string timing = timed > 0 ? $"{kernelTotal/timed:F3} ms GPU/dispatch" : "GPU time unavailable";
-        string rate = $"{completed / elapsed:F0} uploads/s  {transfers / elapsed / 1048576f:F1} MiB/s";
-        ResetMetrics();
-        if (fatal != null) return "Standard graphics • " + fatal;
-        if (mask == 0) return failed > 0 ? $"Standard graphics • {failed} failed passes" : "Waiting for a visible effect";
-        var text = new StringBuilder(timing).Append(" • ").AppendLine(rate);
-        int count = 0;
+        count = 0;
+        string failure = fatal;
+        fallback = failure != null || (mask == 0 && failed > 0);
+        if (mask == 0 || failure != null)
+        {
+            if (elapsed > 0f) ResetMetrics();
+            if (failure != null) return "Standard graphics • " + failure;
+            return failed > 0 ? $"Standard graphics • {failed} failed passes" : "Waiting for a visible effect";
+        }
+        var text = new StringBuilder();
+        // A settings panel opened between samples can show live effects
+        // immediately without consuming the monitor's timing counters.
+        if (elapsed > 0f)
+        {
+            text.Append(timed > 0 ? $"{kernelTotal/timed:F3} ms GPU/dispatch" : "GPU time unavailable");
+            text.Append(" • ").AppendLine($"{completed / elapsed:F0} uploads/s  {transfers / elapsed / 1048576f:F1} MiB/s");
+            ResetMetrics();
+        }
         for (int i = 1; i < names.Length; ++i)
             if ((mask & (1 << i)) != 0)
             {

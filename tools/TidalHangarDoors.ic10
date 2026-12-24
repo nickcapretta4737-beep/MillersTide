@@ -1,0 +1,102 @@
+# One Tidal Weather Station and any Small Hangar Doors.
+# Name them Tide Sensor and Tide Gate. No pin assignments.
+# Setting 0 clear, 1 warning, 2 wave, -1 fault, -2 no gate, -3 checking
+define Sensor HASH("StructureTidalWeatherStation")
+define SensorName HASH("Tide Sensor")
+define Small HASH("StructureAirlockGate")
+define Gate HASH("Tide Gate")
+alias status r2
+alias seconds r3
+alias request r5
+alias lastTime r8
+alias repeats r9
+alias armed r10
+alias settled r11
+move lastTime -1
+move settled 0
+
+poll:
+lbn r0 Small Gate PrefabHash Sum
+beqz r0 missing
+# Require exactly one named sensor. Count ignores the name.
+lbn r0 Sensor SensorName PrefabHash Sum
+bne r0 Sensor fault
+lbn r0 Sensor SensorName Power Average
+bne r0 1 fault
+lbn r0 Sensor SensorName On Average
+bne r0 1 fault
+lbn r0 Sensor SensorName Error Average
+bne r0 0 fault
+lbn status Sensor SensorName Mode Average
+lbn seconds Sensor SensorName Time Average
+# Reject negative, NaN and infinite times.
+sub r0 seconds seconds
+bnan r0 fault
+bltz seconds fault
+beq status 2 close
+beq status 1 close
+bne status 0 fault
+bgt seconds 30 clear
+move status 1
+j close
+
+clear:
+# Require a decreasing countdown on startup and after any reset.
+blt seconds lastTime progress
+bgt seconds lastTime prime
+add repeats repeats 1
+bge repeats 3 stale
+bnez armed ready
+j checking
+prime:
+move lastTime seconds
+move repeats 0
+move armed 0
+checking:
+move status -3
+move request 0
+j drive
+stale:
+move repeats 3
+move armed 0
+move status -1
+move request 0
+j drive
+progress:
+move lastTime seconds
+move repeats 0
+move armed 1
+ready:
+move request 1
+# Open changes before the motion ends. Wait for every motor.
+lbn r0 Small Gate Open Minimum
+bne r0 1 drive
+lbn r0 Small Gate Idle Minimum
+bne r0 1 drive
+add settled settled 1
+blt settled 2 done
+move settled 2
+sbn Small Gate On 0
+j done
+
+missing:
+move status -2
+move lastTime -1
+move settled 0
+j done
+fault:
+move status -1
+close:
+move lastTime -1
+move request 0
+drive:
+move settled 0
+lbn r0 Small Gate On Maximum
+sbn Small Gate On 1
+# If all were off, wake them and read the sensor again next tick.
+bne r0 1 done
+sbn Small Gate Open request
+done:
+s db Setting status
+yield
+j poll

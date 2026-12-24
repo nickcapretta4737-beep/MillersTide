@@ -146,12 +146,20 @@ internal static class ArrivalChecks
         TideRoomWater.Surface[cell] = 22;
         var savedTool = Place(new Item(), true);
         var otherTool = Place(new Item());
-        Place(new Structure { PrefabName = "StructureAutolathe" }, true);
-        var otherPrinter = Place(new Structure { PrefabName = "StructureAutolathe" });
+        Autolathe Printer(bool protect) => Place(new Autolathe
+        {
+            PrefabName = "StructureAutolathe", BuildStates = [new()], RepairTools = new(),
+            IsStructureCompleted = true, GridBounds = new() { _gridsSmall = [default] }
+        }, protect);
+        var starter = Printer(true);
+        var otherPrinter = Printer(false);
+        GridController.World.Devices[cell.Value] = new(starter, otherPrinter);
         Sweep(2, 3);
         check(!savedTool.IsBeingDestroyed && otherTool.IsBeingDestroyed &&
+            starter.DamageState.Total == 0 && otherPrinter.DamageState.Total == 25 &&
             ((long[])wave.CaptureState().FloodDamagedPrinterIds).SequenceEqual([otherPrinter.ReferenceId]),
             "late wave flooding skips only the protected floor item and starter printer");
+        GridController.World.Devices.Clear();
         Reset();
     }
 }

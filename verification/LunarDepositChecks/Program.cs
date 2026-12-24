@@ -51,6 +51,7 @@ using (var ore = new TideLunarDeposits())
     ore.Land(1, 0, hit);
     TideLunarImpacts.Covered.Clear();
     Expect();
+    Check(!ore.TryGlint(0, out _), "Covered impact acquired a glint");
     var patch = TideLunarLayout.OrePatches.First();
     var offsets = Convert.FromBase64String(patch.PackedOffsets);
     var authored = Minable.WorldPositionInt(offsets[0], offsets[1], offsets[2], patch.Root);
@@ -120,13 +121,50 @@ using (var ore = new TideLunarDeposits())
     ore.ResetSession();
     ore.Tick(start + day, day, new(saved));
     Expect(root, west);
-    foreach (var p in new[] { root, west }) GetVeinAtPosition(p).Mine(p);
+    Check(ore.TryGlint(0, out var mark) && mark == root, "Reload lost cobalt glint");
+    GetVeinAtPosition(root).Mine(root);
+    Check(ore.TryGlint(0, out mark) && mark == west, "Glint did not follow remaining ore");
+    GetVeinAtPosition(west).Mine(west);
+    Check(!ore.TryGlint(0, out _), "Mined-out vein still has a glint");
     ore.Tick(start + day + 1, day, null);
     Expect();
     Check(ore.Capture() == null, "Empty vein remained in a save");
     CheckPermanent();
 }
 Console.WriteLine("PASS manual mining, capture/reload, seed isolation, two-day decay and full depletion");
+
+// Move an old impact snapshot across one of the new unloaded veins.
+string OldImpact(Vector3Int p, byte mask)
+{
+    var bytes = Convert.FromBase64String(saved);
+    using var writer = new BinaryWriter(new MemoryStream(bytes));
+    writer.BaseStream.Position = 13; // seed, shower and slot
+    writer.Write(mask);
+    writer.Write((short)p.x);
+    writer.Write((short)p.z);
+    for (int i = 0; i < 5; i++) writer.Write((short)p.y);
+    VoxelTerrain.Heights[(p.x, p.z)] = p.y;
+    return Convert.ToBase64String(bytes);
+}
+foreach (bool legacy in new[] { true, false })
+{
+    TideLunarSite.SelectLayout(legacy);
+    using var ore = new TideLunarDeposits();
+    var seam = TideLunarLayout.OrePatches[1553];
+    var center = TideLunarSite.WorldRoot(seam.Root);
+    ore.Tick(start + 1, day, new(OldImpact(center, 4))); // inactive center must still leave the root free
+    Expect();
+    ore.ResetSession();
+    var packed = Convert.FromBase64String(seam.PackedOffsets);
+    var edge = Enumerable.Range(0, packed.Length / 3)
+        .Select(k => Minable.WorldPositionInt(packed[k*3], packed[k*3+1], packed[k*3+2], center))
+        .OrderByDescending(p => p.x).First();
+    VoxelTerrain.Heights[(edge.x, edge.z)] = edge.y;
+    var clear = edge + Vector3Int.right;
+    ore.Tick(start + 1, day, new(OldImpact(clear, 5)));
+    Expect(clear); // the west node belongs to the new seam
+}
+Console.WriteLine("PASS saved impact overlapping a new lunar vein on both layouts");
 
 NetworkManager.IsClient = true;
 GameManager.RunSimulation = false;
@@ -145,12 +183,14 @@ using (var client = new TideLunarDeposits())
     full.Process(NetworkManager.Host);
     client.Tick(start + 5, day, null);
     Expect(root, west, north, south);
+    Check(client.TryGlint(0, out var mark) && mark == root, "Missing glint after late join");
     full.Process(NetworkManager.Host);
     client.Tick(start + 6, day, null);
     Expect(root, west, north, south);
     expired.Process(NetworkManager.Host);
     client.Tick(start + 2400, day, null);
     Expect();
+    Check(!client.TryGlint(0, out _), "Expired deposit still has a glint");
     CheckPermanent();
     client.ResetSession();
     full.Process(NetworkManager.Host);

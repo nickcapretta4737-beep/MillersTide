@@ -129,8 +129,10 @@ namespace UnityEngine
 
     internal static class ImageConversion
     {
+        internal static int MoonLoads;
         internal static bool LoadImage(Texture2D image, byte[] bytes, bool markNonReadable)
         {
+            if (image.name == "Miller's Tide moon") MoonLoads++;
             image.width = image.height = 128;
             return bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
         }
@@ -139,7 +141,9 @@ namespace UnityEngine
     {
         internal readonly Shader shader;
         internal Material(Shader shader) => this.shader = shader;
-        internal Color color = Color.white;
+        private Color tint = Color.white;
+        internal static int ColorWrites;
+        internal Color color { get => tint; set { tint = value; ColorWrites++; } }
         internal Texture2D mainTexture;
         internal int renderQueue;
     }

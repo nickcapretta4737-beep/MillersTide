@@ -93,7 +93,7 @@ public class OrbitProbe : BaseUnityPlugin
             var layoutPatches = ((Vector3Int Root, string Id, string Packed)[])AccessTools.Field(layout,"OrePatches").GetValue(null);
             const string coal = "MillerTideLunarCoal", cobalt = "MillerTideAsteroidCobalt";
             var lunarPatches = ((Vector3Int Root,string Id,string Packed)[])AccessTools.Field(lunarLayout,"OrePatches").GetValue(null);
-            Require(lunarPatches.Count(p=>p.Id==coal)==88 && !lunarPatches.Any(p=>p.Id.Contains("Cobalt")) &&
+            Require(lunarPatches.Count(p=>p.Id==coal)==176 && !lunarPatches.Any(p=>p.Id.Contains("Cobalt")) &&
                 layoutPatches.Any(p=>p.Id==cobalt) && !layoutPatches.Any(p=>p.Id==coal), "lunar and orbital seam separation");
             var patches = layoutPatches.Concat(lunarPatches).Where(p => catalog.Contains(p.Id) || p.Id==coal || p.Id==cobalt).ToArray();
             var legacyRoot = lunarPatches.First(p=>p.Id==coal).Root;

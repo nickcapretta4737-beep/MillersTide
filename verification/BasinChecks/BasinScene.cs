@@ -163,7 +163,12 @@ namespace Assets.Scripts
         public static RoomController World => GridController.World.RoomController;
         public readonly Membership RoomLookup = new();
         public Membership NativeRooms => RoomLookup;
-        public Room GetRoom(Grid3 grid) => RoomLookup.GetValueOrDefault(grid);
+        public int RoomReads;
+        public Room GetRoom(Grid3 grid)
+        {
+            RoomReads++;
+            return RoomLookup.GetValueOrDefault(grid);
+        }
         public Room GetRoom(WorldGrid grid) => GetRoom(grid.Value);
         public static bool IsRoomValid(Room room) => room != null && !room.IsDeletionCandidate;
     }

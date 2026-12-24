@@ -18,6 +18,26 @@ namespace MillersTide
         internal const string WorldId = "MillerTide";
     }
 
+    internal static class TideLunarSite
+    {
+        internal static bool Contains(TestVector p) =>
+            p is { x: -768, y: 3384 or 2360, z: -768 };
+    }
+
+    // LunarImpactChecks exercises the actual shower planner. Give the weather
+    // station a known impact time so it can be overlapped with a real solar storm.
+    internal static class TideLunarImpacts
+    {
+        internal const double WarningSeconds = 30d;
+        internal const double Duration = 31 * 2.8d + .65d;
+        internal const int ShowerSeed = 18;
+        internal static double Age(double elapsed, double period, int seed, out long number)
+        {
+            number = 1;
+            return seed == ShowerSeed ? elapsed - 8d * period : double.NegativeInfinity;
+        }
+    }
+
     internal static class TideDawnStorm
     {
         internal const string EventId = "MillerTideDawnGale";
@@ -43,6 +63,7 @@ namespace Assets.Scripts.Atmospherics
 {
     public readonly record struct TemperatureKelvin(double Value)
     {
+        public double ToDouble() => Value;
         public static TemperatureKelvin Zero => default;
         public static TemperatureKelvin operator +(TemperatureKelvin a, TemperatureKelvin b) => new(a.Value + b.Value);
         public static TemperatureKelvin operator -(TemperatureKelvin a, TemperatureKelvin b) => new(a.Value - b.Value);
@@ -75,7 +96,12 @@ namespace Assets.Scripts
     public sealed class RoomController
     {
         public bool InRoom;
-        public object GetRoom(int grid) => InRoom ? new object() : null;
+        public int Queries;
+        public object GetRoom(int grid)
+        {
+            Queries++;
+            return InRoom ? new object() : null;
+        }
     }
 
     public static class GameManager
@@ -88,13 +114,14 @@ namespace Assets.Scripts
 
 public static class WorldManager
 {
+    public static int Seed;
     public static string CurrentWorldId { get; set; } = TidePlugin.WorldId;
     public static bool HasGravityAtHeight(float height) => height < 1000;
 }
 
 namespace Assets.Scripts.Objects.Motherboards
 {
-    public enum LogicType { Mode, Button1, NextWeatherEventTime, NextWeatherHash, Setting, Time, Horizontal, Pressure, Output }
+    public enum LogicType { Mode, Button1, NextWeatherEventTime, NextWeatherHash, Setting, Time, Horizontal, Pressure, Output, Power, On, Error }
 }
 
 namespace Assets.Scripts.Localization2
@@ -102,13 +129,18 @@ namespace Assets.Scripts.Localization2
     public static class GameStrings
     {
         public static GameString WeatherEventComing { get; } = new();
-        public sealed class GameString { public string AsString() => "Incoming weather"; }
+        public static GameString DeviceMustBeOutside { get; } = new();
+        public sealed class GameString
+        {
+            public string AsString() => "Incoming weather";
+            public string AsString(string name) => name + " must be outside";
+        }
     }
 }
 
 namespace Assets.Scripts.Objects
 {
-    public record struct TestVector(float x, float y);
+    public record struct TestVector(float x, float y, float z = 0);
     public enum ChangeDamageType { Set, Increment, Decrement }
     public enum DamageUpdateType { Burn = 2, Brute = 4 }
     public record struct DamageUpdate(float Burn, float Brute);
@@ -119,17 +151,20 @@ namespace Assets.Scripts.Objects
         public virtual void Damage(ChangeDamageType change, float amount, DamageUpdateType kind) { }
         public void Copy(DamageUpdate value) { }
     }
-    public class Thing
+    public class Thing : UnityEngine.Object
     {
         public bool IsCursor;
         public string PrefabName;
+        public int PrefabHash;
+        public void Awake() { }
+        public bool HideInStationpedia;
+        public UnityEngine.GameObject gameObject = new();
     }
     public class Structure : Thing
     {
         public long ReferenceId;
         public bool IsStructureCompleted = true;
         public bool IsBeingDestroyed;
-        public static implicit operator bool(Structure instance) => instance != null;
         public virtual ThingSaveData SerializeSave() => new();
         public virtual void DeserializeSave(ThingSaveData data) { }
     }
@@ -137,15 +172,23 @@ namespace Assets.Scripts.Objects
     {
         public virtual bool IsBurnable => true;
     }
-    public sealed class WeatherStation : Pipes.Device
+    public sealed partial class WeatherStation : Pipes.Device
     {
         public static readonly System.Collections.Generic.List<WeatherStation> AllWeatherStations = new();
         public WeatherStation() => PrefabName = "StructureWeatherStation";
         public bool Powered = true;
         public bool OnOff = true;
+        public int Error;
+        public string ToTooltip() => PrefabName;
         public bool IsWeatherActive;
         public bool IsWeatherScheduled;
-        public TestVector Position;
+        private TestVector position;
+        public int PositionReads;
+        public TestVector Position
+        {
+            get { PositionReads++; return position; }
+            set => position = value;
+        }
         public TestGridController GridController = new();
         public int GridPosition;
         public double GetLogicValue(LogicType type) => 0;
@@ -238,6 +281,9 @@ namespace UnityEngine
 {
     public static class Debug
     {
+        public static string Error;
+        public static void Log(string message) { }
+        public static void LogError(string message) => Error = message;
         public static void LogWarning(string message) => throw new InvalidOperationException(message);
     }
 
@@ -261,6 +307,7 @@ namespace UnityEngine
 public sealed class WeatherEvent
 {
     public string Id;
+    public object StormEffect;
     public int IdHash => UnityEngine.Animator.StringToHash(Id);
 }
 
@@ -273,7 +320,12 @@ namespace Weather
         public static bool IsWeatherEventRunning;
         public static float NativeSeconds;
         public static bool IsWeatherEventScheduled => CurrentWeatherEvent != null;
-        public static float GetSecondsWhenNextWeatherEventIsActive() => IsWeatherEventScheduled ? NativeSeconds : 0f;
+        public static int TimerReads;
+        public static float GetSecondsWhenNextWeatherEventIsActive()
+        {
+            TimerReads++;
+            return IsWeatherEventScheduled ? NativeSeconds : 0f;
+        }
     }
 }
 

@@ -9,6 +9,13 @@ namespace MillersTide;
 
 internal sealed partial class WaveImpact
 {
+    // A single stock straight run can span ten small cells and cross a room boundary.
+    private static bool OutsideCableRun(Cable cable, Vector3 center, float front, float start, float end, float crestTop)
+    {
+        float reach = (cable.StraightUnitLength + 1) * SmallGrid.SmallGridSize;
+        return front + reach <= start || front - reach > end || center.y - reach >= crestTop;
+    }
+
     private void CollectCableContacts(Cable cable, Vector3 normal, float previousFront, float currentFront, float crestTop)
     {
         if (!CanRuptureCable(cable))
@@ -20,12 +27,6 @@ internal sealed partial class WaveImpact
             AddCableContact(cable, center, normal, previousFront, currentFront, crestTop);
             return;
         }
-
-        // A single stock straight run can span ten small cells and cross a room boundary.
-        float reach = (cable.StraightUnitLength + 1) * SmallGrid.SmallGridSize;
-        float front = Vector3.Dot(center, normal);
-        if (front + reach <= previousFront || front - reach > currentFront || center.y - reach >= crestTop)
-            return;
 
         if (cable.GridBounds is { _gridsSmall: { Length: > 0 } } bounds &&
             bounds.GetLocalSmallGrid(cable.ThingTransformPosition, cable.ThingTransformRotation) is Grid3[] { Length: > 0 } cells)

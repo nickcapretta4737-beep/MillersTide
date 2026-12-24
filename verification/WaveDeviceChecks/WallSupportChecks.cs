@@ -190,37 +190,52 @@ internal static class WallSupportChecks
         Reset();
         Console.WriteLine("PASS direct steel, iron and concrete backing on six faces, frame failure, seams and gaps");
 
-        // Fixture from AAF 1.5.4 COMPATIBILITY.json. All 71 steel IDs still load,
+        // Fixture from AAF 1.5.5 COMPATIBILITY.json. All 71 steel IDs still load,
         // but only the 53 visible profiles have lit and unlit variants.
-        int profiles = 0, immuneProfiles = 0, stages = 0;
+        int profiles = 0, immuneProfiles = 0, stages = 0, immuneStages = 0;
+        TideSchedule.SetMoonDate(new(0, 0, 0, 1200), 0);
+        long king = Enumerable.Range(20, 20).Single(p => TideSchedule.IsKingTide(p));
         foreach (string stock in new[] { "StructureFrame", "StructureFrameSide", "StructureFrameCorner", "StructureFrameCornerCut" })
-            CheckSteel(stock, shape: 0, stock == "StructureFrame" ? 4 : 1);
+            CheckProfile(stock, shape: 0, stock == "StructureFrame" ? 4 : 1);
         for (int shape = 1; shape <= 74; shape++)
         {
             if (shape is 17 or 20 or 22) continue;
             int bodyStages = shape == 54 ? 2 : 4;
-            CheckSteel($"StructureAAFSteel{shape:D2}", shape, bodyStages);
+            CheckProfile($"StructureAAFSteel{shape:D2}", shape, bodyStages);
             if (shape is >= 2 and <= 6 or 16 or 18 or 19 or 23 or 31 or 33 or 34 or >= 37 and <= 40 or 47 or 49)
                 continue;
-            CheckSteel($"StructureAAFLit{shape:D2}", shape, bodyStages + 2);
-            CheckSteel($"StructureAAFUnlit{shape:D2}", shape, bodyStages + 2);
+            CheckProfile($"StructureAAFLit{shape:D2}", shape, bodyStages + 2);
+            CheckProfile($"StructureAAFUnlit{shape:D2}", shape, bodyStages + 2);
         }
-        Check(profiles == 181 && immuneProfiles == 33 && stages == 921, "steel profile fixture coverage");
+        Check(profiles == 181 && immuneProfiles == 121 && stages == 921 && immuneStages == 607, "steel profile fixture coverage");
+        Console.WriteLine($"PASS {immuneProfiles} protected steel profiles ({immuneStages} stages), {profiles - immuneProfiles} thin profiles at 20 points, {stages} stages in ordinary and reverse King Tides");
+        TideSchedule.SetOceanFrame(null);
+        foreach (int shape in Enumerable.Range(1, 74).Where(IsStructuralBody))
+            CheckProfile($"StructureAAFIron{shape:D2}", shape, 4, iron: true);
+        Check(profiles == 209 && immuneProfiles == 121, "iron counterparts must take exposed wave damage");
         Reset();
         OnServer.Destroyed.Clear();
-        Console.WriteLine($"PASS {profiles} steel profiles over {stages} construction stages, including open and sealed APC cover");
+        Console.WriteLine("PASS all 28 exposed iron counterparts, including open and sealed APC cover checks");
 
-        void CheckSteel(string name, int shape, int stageCount)
+        static bool IsStructuralBody(int shape) => shape is
+            26 or 62 or 63 or 25 or 64 or 51 or 52 or 46 or 59 or  // supports and stairs
+            1 or 53 or 28 or 69 or 70 or 9 or 30 or 60 or          // stairs & ramps kit, excluding end cap
+            7 or 11 or 10 or 32 or                                 // curved ramps
+            2 or 3 or 4 or 5 or 6 or 23 or 33;                     // legacy models
+
+        void CheckProfile(string name, int shape, int stageCount, bool iron = false)
         {
-            // Shape zero denotes stock frames. AAF's Frames & Supports and metal
-            // stairs/landings resist the crest. Test other profiles without backing.
-            bool immune = shape is 0 or 25 or 26 or 62 or 63 or 64 or 23 or 33 or 46 or 51 or 52 or 59;
+            // List the thin catalogue independently from the production body list.
+            bool thin = shape is 12 or 13 or 14 or 24 or 27 or 29 or 35 or 36 or 54 or
+                55 or 58 or 61 or 65 or 66 or 67 or 68 or 71 or 72 or 73 or 74;
+            bool immune = !iron && !thin;
             profiles++;
             if (immune) immuneProfiles++;
             for (int stage = 0; stage < stageCount; stage++)
             {
                 Reset();
                 stages++;
+                if (immune) immuneStages++;
                 Structure part;
                 if (shape == 54)
                 {
@@ -234,19 +249,29 @@ internal static class WallSupportChecks
                     pool.Add(part);
                 }
                 part.PrefabName = name;
-                part.RepairTools = new() { ToolEntry2 = new() { PrefabName = "ItemSteelSheets" } };
+                part.RepairTools = new() { ToolEntry2 = new() { PrefabName = iron ? "ItemIronSheets" : "ItemSteelSheets" } };
                 if (shape is not (0 or 26)) part.MaxPressureDelta = new(10000);
                 part.CurrentBuildStateIndex = stage;
                 part.CurrentBuildState = new() { BlockAir = stage >= (shape == 54 ? 1 : 2) };
                 // These AAF pieces seal individual faces but leave an open cell.
                 part.CanAirPass = !part.CurrentBuildState.BlockAir ||
                     shape is 1 or 2 or 5 or 6 or 7 or 23 or 24 or 28 or 32 or 33 or 51 or 52 or 53 or 62 or 68;
-                float wear = immune ? 99f : 17f;
+                if (!iron) part.DamageState.MaxDamage = 237f;
+                float wear = immune ? 236f : 17f;
                 part.DamageState.Total = wear;
+                if (immune && stage < 2)
+                {
+                    // The protection must work on a bare skeleton, without a
+                    // repair material or an airtight build state to identify it.
+                    if (stage == 0) part.RepairTools = null;
+                    Check(!WaveImpact.CanTakeWaveHit(part) && !WaveImpact.IsIntactSeal(part),
+                        $"{name} stage {stage} must be immune but permeable");
+                }
 
                 AreaPowerControl apc = null;
                 if (name is "StructureFrame" or "StructureAAFSteel26" or "StructureAAFLit26" or
-                    "StructureAAFUnlit62" or "StructureAAFSteel51")
+                    "StructureAAFUnlit62" or "StructureAAFSteel51" or "StructureAAFSteel01" or
+                    "StructureAAFLit28" or "StructureAAFUnlit70")
                 {
                     var collider = new Collider { layer = 1, Owner = part };
                     Physics.FirstHit = (p, ray, _) => p.x > 2 && ray == Vector3.left ? collider : null;
@@ -258,10 +283,18 @@ internal static class WallSupportChecks
                 }
                 Crest();
                 Physics.FirstHit = null;
-                Check(immune ? !part.IsBeingDestroyed && part.DamageState.Total == wear : part.DamageState.Total > wear,
+                Check(immune ? !part.IsBeingDestroyed && part.DamageState.Total == wear :
+                    iron ? part.DamageState.Total == wear + 50f : part.DamageState.Total == wear + 20f,
                     $"{name} stage {stage} expected immunity={immune}, damage {wear} to {part.DamageState.Total}");
                 if (apc != null)
                     Check(apc.IsBeingDestroyed == part.CanAirPass, $"{name} stage {stage} APC requires an airtight seal");
+                if (iron) continue;
+                Check(WaveImpact.HasSteelWaveRule(part), $"Missing pressure rule for {name}");
+                wave.BeginWave();
+                wave.Apply(Vector3.left, -200, 200, TideSchedule.SeaLevel, TideSchedule.HeightForPass(king),
+                    TideSchedule.PressureForPass(king), king);
+                Check(!part.IsBeingDestroyed && part.DamageState.Total == wear + (thin ? 40f : 0f),
+                    $"Reverse King Tide on {name} stage {stage} damage {part.DamageState.Total}");
             }
         }
     }

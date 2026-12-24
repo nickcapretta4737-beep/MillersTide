@@ -44,8 +44,8 @@ internal sealed class Shallows : IDisposable
 
     private static void AddShallowSubmersion(Vector3 __0, ref bool __result)
     {
-        if (!__result && __0.y < TideSchedule.SeaLevelAt(__0.x) && TryGetMillerRooms(out RoomController rooms))
-            __result = rooms.GetRoom(__0) == null;
+        if (__0.y < TideSchedule.SeaLevelAt(__0.x) && TryGetMillerRooms(out RoomController rooms))
+            __result = rooms.GetRoom(__0) == null && TideOpenOcean.Connected(GridController.World, new WorldGrid(__0));
     }
 
     private static void AddShallowVolume(WorldGrid __0, ref float __result)
@@ -56,13 +56,14 @@ internal sealed class Shallows : IDisposable
             return;
 
         // Buoyancy chooses the global ratio while submerged. Preserve any deeper real water in this cell.
-        float shallowRatio = Mathf.Clamp01(depth / 2f);
+        bool connected = TideOpenOcean.Connected(GridController.World, __0);
+        float shallowRatio = connected ? Mathf.Clamp01(depth / 2f) : 0f;
         var localAtmosphere = AtmosphericsController.World?.GetAtmosphereLocal(__0, allowCrewModules: false);
         float actualRatio = localAtmosphere?.LiquidVolumeRatio ?? 0f;
         if (!float.IsNaN(actualRatio) && !float.IsInfinity(actualRatio))
             shallowRatio = Mathf.Max(shallowRatio, actualRatio);
 
-        __result = Mathf.Max(__result, shallowRatio);
+        __result = connected ? Mathf.Max(__result, shallowRatio) : shallowRatio;
     }
 
     private static bool TryGetMillerRooms(out RoomController rooms)

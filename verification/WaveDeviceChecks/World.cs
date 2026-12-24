@@ -3,12 +3,15 @@ using MillersTide;
 using UnityEngine;
 using Assets.Scripts.Objects;
 
+namespace Assets.Scripts.Util { }
+
 namespace UnityEngine
 {
     internal class MonoBehaviour;
     internal static class Time { public static float unscaledTime; }
     internal readonly record struct Vector3(float x, float y, float z)
     {
+        public static Vector3 one => new(1, 1, 1);
         public static Vector3 right => new(1, 0, 0);
         public static Vector3 up => new(0, 1, 0);
         public static Vector3 forward => new(0, 0, 1);
@@ -74,13 +77,16 @@ namespace UnityEngine
 internal enum StructureElement { Center, Down, Up }
 internal readonly record struct Grid3(int x, int y, int z)
 {
+    public static readonly Grid3 East = new(20, 0, 0), North = new(0, 0, 20);
     public static readonly Grid3 Up = new(0, 20, 0);
+    public Grid3 Middle(Grid3 b) => new((x + b.x) / 2, (y + b.y) / 2, (z + b.z) / 2);
     public static Grid3 operator -(Grid3 a, Grid3 b) => new(a.x - b.x, a.y - b.y, a.z - b.z);
     public Vector3 ToVector3() => new(x * 0.1f, y * 0.1f, z * 0.1f);
     public static implicit operator Vector3(Grid3 v) => v.ToVector3();
 }
 internal readonly record struct WorldGrid(Grid3 Value)
 {
+    public static readonly WorldGrid INVALID = new(-1, -1, -1);
     public WorldGrid(int x, int y, int z) : this(new Grid3(x,y,z)) { }
     public WorldGrid(Vector3 p) : this(Snap(p.x), Snap(p.y), Snap(p.z)) { }
     private static int Snap(float p) => (int)MathF.Round((p - 1f) / 2f) * 20 + 10;
@@ -102,17 +108,52 @@ internal static class Cell
 internal class GridController
 {
     public static readonly GridController World = new();
+    public const int CARDINAL_NEIGHBOUR_COUNT = 6;
+    public static void PopulateGridNeighbours(Span<Grid3> cells, ref int count, Grid3 g)
+    {
+        cells[count++] = g with { x = g.x - 20 };
+        cells[count++] = g with { x = g.x + 20 };
+        cells[count++] = g with { z = g.z - 20 };
+        cells[count++] = g with { z = g.z + 20 };
+        cells[count++] = g with { y = g.y - 20 };
+        cells[count++] = g with { y = g.y + 20 };
+    }
+
+    // Stationeers checks four terrain samples on each side of a shared face.
+    public bool IsVoxelFaceOpen(Grid3 from, Grid3 to, Grid3 face, Span<Vector3> samples)
+    {
+        bool Open(Grid3 cell)
+        {
+            for (int dx = -1; dx <= 0; dx++)
+            for (int dy = -1; dy <= 0; dy++)
+            for (int dz = -1; dz <= 0; dz++)
+            {
+                if ((face.x != cell.x && (face.x < cell.x) != (dx < 0)) ||
+                    (face.y != cell.y && (face.y < cell.y) != (dy < 0)) ||
+                    (face.z != cell.z && (face.z < cell.z) != (dz < 0))) continue;
+                if (TerrainSystem.VoxelTerrain.GetDensityWorldSpace(
+                    new(cell.x / 10 + dx, cell.y / 10 + dy, cell.z / 10 + dz)) < 127f / 255f) return true;
+            }
+            return false;
+        }
+        return Open(from) && Open(to);
+    }
     public readonly RoomController RoomController = new();
     public Structure GetFaceStructure(Vector3 p, Vector3 dir) => null;
     public readonly Dictionary<Grid3, HashSet<Structure>> Faces = [];
     public HashSet<Structure> GetFaceStructures(Grid3 face) => Faces.GetValueOrDefault(face) ?? [];
     public bool CanContainAtmos(WorldGrid g, bool allowCrewModules) => true;
     public readonly Dictionary<WorldGrid, Structure> Supports = [];
+    public readonly Dictionary<Grid3, SmallCell> Devices = [];
+    public SmallCell GetSmallCell(Grid3 grid) => Devices.GetValueOrDefault(grid);
+    public Grid3 WorldToLocalGrid(Vector3 p, float size, float offset) =>
+        new((int)MathF.Round(p.x * 10), (int)MathF.Round(p.y * 10), (int)MathF.Round(p.z * 10));
     public T Get<T>(WorldGrid g) where T : Structure => Supports.GetValueOrDefault(g) as T;
     public T Get<T>(Grid3 grid, StructureElement element) where T : Structure =>
         element == StructureElement.Center ? Get<T>(new WorldGrid(grid)) :
         GetFaceStructures(new(grid.x, grid.y + (element == StructureElement.Up ? 10 : -10), grid.z)).FirstOrDefault() as T;
 }
+internal sealed record SmallCell(Structure Device, Structure Other = null);
 internal static class WorldManager
 {
     public static string CurrentWorldId = TidePlugin.WorldId;
@@ -186,6 +227,10 @@ internal class Thing : MonoBehaviour
 internal class Structure : Thing
 {
     public GridBounds GridBounds;
+    public Vector3 RegisteredPosition => Position;
+    public Quaternion RegisteredRotation => Rotation;
+    public List<BuildState> BuildStates;
+    public bool IsStructureCompleted;
     public float GridSize = 2f;
     public bool CanAirPass;
     public int CurrentBuildStateIndex;
@@ -215,6 +260,7 @@ internal class Wall : Structure
 internal enum SmallGridBlock { Covers = 8, Everything = int.MaxValue }
 internal class SmallGrid : Structure
 {
+    public const float SmallGridSize = 0.5f, SmallGridOffset = 0.25f;
     public SmallGridBlock SmallCollisionType = SmallGridBlock.Everything;
     public bool PortBlocked;
     public bool IsPipeEndCollision(SmallGrid other) => PortBlocked || other.PortBlocked;
@@ -223,7 +269,21 @@ internal class Door : SmallGrid;
 internal class WallTransparent : Wall;
 internal class Floor : Wall;
 internal class Frame : Structure;
-internal class Cable : Structure;
+internal class Cable : SmallGrid, Objects.Rockets.IRocketInternals
+{
+    internal enum Type { normal, heavy }
+    internal Type CableType;
+    internal bool RupturedPrefab => true;
+    public bool StrictlyInternal => false;
+    public Networks.RocketNetwork RocketNetwork { get; set; }
+    internal object CableNetwork = new();
+    internal bool IsStraight;
+    internal int StraightUnitLength;
+    internal Vector3 ThingTransformPosition => Position;
+    internal Quaternion ThingTransformRotation => Rotation;
+    internal int Breaks;
+    internal void Break() => Breaks++;
+}
 internal class SolarPanel : Structure;
 internal class WindTurbineGenerator : Structure { public Vector3? Rotor; }
 internal class LargeWindTurbineGenerator : WindTurbineGenerator;
@@ -238,6 +298,13 @@ internal class Battery : ElectricalInputOutput;
 internal class DeviceInputOutput : Structure;
 internal class Fermenter : DeviceInputOutput;
 internal class DeviceInputOutputCircuit : DeviceInputOutput;
+internal class Autolathe : Structure;
+internal class ElectronicsPrinter : Structure;
+internal class HydraulicPipeBender : Structure;
+internal class ToolManufactory : Structure;
+internal class OrganicsPrinter : Structure;
+internal class SecurityPrinter : Structure;
+internal class TerraformingManufactory : Structure;
 internal class AirConditioner : DeviceInputOutputCircuit;
 internal class FiltrationMachine : DeviceInputOutputCircuit;
 internal class RocketFiltrationMachine : FiltrationMachine, Objects.Rockets.IRocketInternals

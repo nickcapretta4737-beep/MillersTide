@@ -27,6 +27,29 @@ void Depth(float expected, string test, Room context = null, bool cabin = false)
     Check(Math.Abs(depth - expected) < 0.0001f && surge == 0f, test);
 }
 
+TideSeaAccess.Connected = false;
+Depth(0f, "An unregistered dry mine below the sea has no underwater fog");
+water[outside.Value] = 17.65f;
+Depth(.15f, "A disconnected mine uses the measured depth of finite water");
+water.Clear();
+Check(TideSeaAccess.Probes == 1, "Camera depth samples reuse the same terrain search");
+sea.WaveVisible = true;
+Check(TideUnderwaterSurface.DepthAt(eye, null, false, sea, out float directWave) > 5 && directWave > 5,
+    "The visible surge stays independent of the calm sea");
+sea.WaveVisible = false;
+TideSeaAccess.Connected = true;
+GameManager.FixedUpdateFrame += 4;
+Depth(0.5f, "Opening the submerged route brings ocean immersion back");
+Check(TideSeaAccess.Probes == 2, "A gate change is resampled within four physics ticks");
+TideSeaAccess.Connected = false;
+bool workerWet = true;
+var probe = new Thread(() => workerWet = TideOpenOcean.Connected(GridController.World, outside));
+probe.Start();
+probe.Join();
+Check(!workerWet && TideOpenOcean.Connected(GridController.World, outside),
+    "Worker and camera keep independent route searches even on the same tick");
+Check(!TideOpenOcean.Connected(new GridController(), outside), "No cached ocean across world swaps");
+TideSeaAccess.Connected = true;
 Depth(0.5f, "Open ocean");
 sea.Swell = 0.25f;
 Depth(0.75f, "Surface swell");

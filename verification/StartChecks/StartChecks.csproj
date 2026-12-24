@@ -10,11 +10,12 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../runtime/WorldStart.cs;../../runtime/SolarTides.cs;../../runtime/TideSchedule.cs" />
-    <Compile Include="../../runtime/TideAsteroidChoice.cs;../../runtime/TideCorrosionChoice.cs" />
+    <Compile Include="../../runtime/TideAsteroidChoice.cs;../../runtime/TideCorrosionChoice.cs;../../runtime/TideMenuGlyph.cs" />
     <Compile Include="../SkyChecks/OrbitStubs.cs" />
     <Reference Include="$(Managed)\Assembly-CSharp.dll" />
     <Reference Include="$(Managed)\UnityEngine.CoreModule.dll" />
     <Reference Include="$(Managed)\UnityEngine.UI.dll" />
+    <Reference Include="$(Managed)\UnityEngine.UIModule.dll" />
     <Reference Include="$(Managed)\Unity.TextMeshPro.dll" />
     <Reference Include="$(GamePath)\BepInEx\core\0Harmony.dll" />
     <Reference Include="$(GamePath)\BepInEx\core\Mono.Cecil.dll" />

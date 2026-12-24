@@ -51,10 +51,10 @@ foreach (double kelvin in new[] { 283.15d, 423.15d })
 {
     PlanetaryAtmosphereSimulation.AggregateTemperature = new(kelvin);
     var sea = TideSeawater.Create(100d / TideSeawater.MolarVolume);
-    Check(Near(sea.Water.Quantity.ToDouble() * Mole.MolarVolume(Gas.Water).ToDouble(), 10d) &&
-        Near(sea.PollutedWater.Quantity.ToDouble() * Mole.MolarVolume(Gas.PollutedWater).ToDouble(), 90d) &&
+    Check(Near(sea.Water.Quantity.ToDouble() * Mole.MolarVolume(Gas.Water).ToDouble(), 1d) &&
+        Near(sea.PollutedWater.Quantity.ToDouble() * Mole.MolarVolume(Gas.PollutedWater).ToDouble(), 99d) &&
         Near(sea.VolumeLiquids.ToDouble(), 100d) && Near(sea.Temperature.ToDouble(), kelvin),
-        $"100 tank litres at {kelvin} K contain 10 L clean and 90 L polluted water");
+        $"100 tank litres at {kelvin} K contain 1 L clean and 99 L polluted water");
     var fill = TideSeawater.Create(7840d / (TideSeawater.MolarVolume * TideSeawater.WorldScale));
     Check(Near(fill.VolumeLiquids.ToDouble() * fill.InWorldLiquidVolumeMultiplier(), 7840d) &&
         Near(fill.Temperature.ToDouble(), kelvin), $"native world scaling fills 7,840 L at {kelvin} K");

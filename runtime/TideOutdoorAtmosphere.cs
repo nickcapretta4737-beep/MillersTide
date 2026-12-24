@@ -21,31 +21,55 @@ internal sealed class TideOutdoorAtmosphere : IDisposable
             throw new MissingMethodException("Stationeers' saved atmosphere loader could not be found.");
         loggedRefreshFailure = false;
         patches.Patch(load, postfix: new HarmonyMethod(typeof(TideOutdoorAtmosphere), nameof(RefreshLoadedCell)));
+        try
+        {
+            var freshAir = AccessTools.DeclaredMethod(typeof(GasMixtureHelper), nameof(GasMixtureHelper.Create),
+                new[] { typeof(GlobalGasMix), typeof(AtmosphereHelper.MatterState) }) ??
+                throw new MissingMethodException("Stationeers' planetary air sampler could not be found.");
+            patches.Patch(freshAir, postfix: new HarmonyMethod(typeof(TideOutdoorAtmosphere), nameof(DryWinterAir)));
+        }
+        catch (Exception exception)
+        {
+            // Keep the save upgrade available even if the game changes how it samples air.
+            UnityEngine.Debug.LogWarning($"Miller's Tide could not dry winter air. {exception}");
+        }
+    }
+
+    // The planetary cache, new cells and outdoor mixing all sample this source.
+    // Filter the returned copy only. Existing air exchanges naturally, and the
+    // planet's saved moisture, local exhaust, liquids and sealed rooms stay intact.
+    internal static void DryWinterAir(GlobalGasMix __0, AtmosphereHelper.MatterState __1, ref GasMixture __result)
+    {
+        // Freezing nights begin before the daily high is cold enough for coastal ice.
+        if (!TideClimate.WinterActive || __1 is not (AtmosphereHelper.MatterState.Gas or AtmosphereHelper.MatterState.All) ||
+            __result.Steam.Quantity <= MoleQuantity.Zero || WorldManager.CurrentWorldId != TidePlugin.WorldId ||
+            __0 == null || !ReferenceEquals(__0, PlanetaryAtmosphereSimulation.GetGlobalGasMix())) return;
+        __result.Steam.Clear();
     }
 
     private sealed class PendingOutdoorGas
     {
-        internal readonly TideAtmosphereRevision Revision;
+        internal readonly TideAtmosphereUpgrade Upgrade;
         internal readonly double ReferenceTotal;
         internal readonly TideAtmosphereQuantities Reference;
         internal readonly bool SeedLegacyAcid;
 
-        internal PendingOutdoorGas(TideAtmosphereRevision revision, double referenceTotal, TideAtmosphereQuantities reference,
+        internal PendingOutdoorGas(TideAtmosphereUpgrade upgrade, double referenceTotal, TideAtmosphereQuantities reference,
             bool seedLegacyAcid)
         {
-            Revision = revision;
+            Upgrade = upgrade;
             ReferenceTotal = referenceTotal;
             Reference = reference;
             SeedLegacyAcid = seedLegacyAcid;
         }
     }
 
-    internal static void Register(IEnumerable<AtmosphereSaveData> entries, TideAtmosphereRevision revision,
+    internal static void Register(IEnumerable<AtmosphereSaveData> entries, TideAtmosphereUpgrade upgrade,
         double referenceTotal, TideAtmosphereQuantities reference, bool seedLegacyAcid)
     {
         if (entries == null)
             return;
-        var pending = new PendingOutdoorGas(revision, referenceTotal, reference, seedLegacyAcid);
+        var pending = new PendingOutdoorGas(upgrade, referenceTotal, reference, seedLegacyAcid);
         ConditionalWeakTable<AtmosphereSaveData, PendingOutdoorGas>.CreateValueCallback preset = _ => pending;
         foreach (AtmosphereSaveData entry in entries)
         {
@@ -97,7 +121,7 @@ internal sealed class TideOutdoorAtmosphere : IDisposable
             gas.Ozone.Quantity.ToDouble(), gas.Pollutant.Quantity.ToDouble());
         // Let native mixing refresh exterior pockets whose saved gas differs from the old outdoor mix.
         if (!TideAtmospherePreset.IsAmbientCell(total, source, pending.ReferenceTotal, pending.Reference) ||
-            !TideAtmospherePreset.TryGetQuantities(total, source, pending.Revision, out var quantities, cachedCell: true,
+            !TideAtmospherePreset.TryGetQuantities(total, source, pending.Upgrade, out var quantities, cachedCell: true,
                 seedLegacyAcid: pending.SeedLegacyAcid))
             return;
 

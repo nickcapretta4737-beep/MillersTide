@@ -34,6 +34,17 @@ internal static class WaveProfileChecks
             if (height[0] != 0f || height[^1] != 0f || depth[top] != 0f || depth[^1] != -191f * 2.8f)
                 throw new Exception("The sea, timed crest or trailing edge moved.");
 
+            var shoulder = new TideWaveLook.Shoulder(0f);
+            for (int row = 0; row < TideWaveLook.RenderRows; row++)
+            {
+                column.GetRenderPoint(row, 300f, shoulder, out float h, out float z, out float uv);
+                column.GetRenderPoint(row, 300f, shoulder, out float kingH, out float kingZ, out float kingUv, 2f);
+                float scale = row > TideWaveLook.SurfRows + top ? 2f : 1f;
+                if (kingH != h || kingZ != z * scale || kingUv != uv ||
+                    kingZ < -TideSchedule.MaximumTailReach || kingZ > 21f)
+                    throw new Exception("King Tide moved the front or missed the extended wake.");
+            }
+
             float hollow = 0f, lip = 0f;
             for (int row = 0; row < top; row++)
             {

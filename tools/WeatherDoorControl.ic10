@@ -9,6 +9,8 @@ yield
 move r0 0
 move r1 0
 move r2 2
+lbn r3 Sensor SensorName PrefabHash Sum
+bne r3 Sensor send
 lbn r3 Sensor SensorName Power Maximum
 bne r3 1 send
 lbn r3 Sensor SensorName On Maximum
@@ -17,6 +19,12 @@ lbn r3 Sensor SensorName Setting Maximum
 bne r3 0 send
 
 lbn r1 Sensor SensorName Output Maximum
+lbn r3 Sensor SensorName Time Minimum
+sub r4 r3 r3
+bnan r4 send
+bltz r3 send
+move r2 1
+ble r3 30 send
 lbn r3 Sensor SensorName Mode Maximum
 beqz r3 openGates
 lbn r3 Sensor SensorName NextWeatherHash Maximum
@@ -30,6 +38,7 @@ move r0 1
 move r2 0
 
 send:
+sbn HASH("StructureAirlockGate") GateName On 1
 sbn HASH("StructureAirlock") GateName Open r0
 sbn HASH("StructureAirlockWide") GateName Open r0
 sbn HASH("StructureBlastDoor") GateName Open r0

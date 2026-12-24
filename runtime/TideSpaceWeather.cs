@@ -22,6 +22,13 @@ internal static class TideSpaceWeather
         return number * 4d - ((x ^ (x >> 16)) & 1) + 0.69d;
     }
 
+    internal static double Age(double elapsed, double period, int seed)
+    {
+        long slot = Math.Max(1, (long)(elapsed / (4d * period)));
+        double age = elapsed - Start(slot, seed) * period;
+        return age >= Duration ? elapsed - Start(slot + 1, seed) * period : age;
+    }
+
     internal static void Update(double elapsed, double period, int seed)
     {
         if (!double.IsFinite(period) || period < 30d || !double.IsFinite(elapsed) || elapsed < 0d)
@@ -29,10 +36,7 @@ internal static class TideSpaceWeather
             Clear();
             return;
         }
-        long slot = Math.Max(1, (long)(elapsed / (4d * period)));
-        double age = elapsed - Start(slot, seed) * period;
-        if (age >= Duration)
-            age = elapsed - Start(slot + 1, seed) * period;
+        double age = Age(elapsed, period, seed);
         Forecast = age < 0 && age >= -Warning ? (int)Math.Ceiling(-age) : -1;
         Remaining = age >= 0 && age < Duration ? (int)Math.Ceiling(Duration - age) : 0;
         float pulse = (float)Math.Clamp(Math.Min(age, Duration - age) / 5d, 0d, 1d);

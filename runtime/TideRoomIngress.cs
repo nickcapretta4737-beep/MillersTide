@@ -22,6 +22,7 @@ internal sealed partial class TideRoomWater
         internal Dictionary<WorldGrid, double> Next = new();
         internal Dictionary<WorldGrid, float> Before = new();
         internal Dictionary<WorldGrid, float> Unreached = new();
+        internal HashSet<WorldGrid> Sampled;
         internal double Phase = double.NegativeInfinity;
         private double unreadDuration;
         private double unreadPushAge;
@@ -38,7 +39,7 @@ internal sealed partial class TideRoomWater
                 unreadPushAge = 0d;
             else
                 foreach (var contact in earlier)
-                    if (Crossing.ContainsKey(new WorldGrid(contact.Key)))
+                    if (Crossing.ContainsKey(Center(contact.Key)))
                     {
                         current ??= new Dictionary<Grid3, Grid3>();
                         current.TryAdd(contact.Key, contact.Value);
@@ -95,6 +96,9 @@ internal sealed partial class TideRoomWater
     private readonly Dictionary<WorldGrid, double> earliest = new();
     private readonly List<double> supply = new();
     private readonly List<TideSurgeCell> arrivals = new();
+
+    // Confirmed inlet sides and cardinal links are already grid centres.
+    private static WorldGrid Center(Grid3 p) => new(p.x, p.y, p.z);
 
     // An inlet on the far side of a room can meet the crest later than
     // water arriving from another opening. Process the earliest route first.
@@ -180,23 +184,30 @@ internal sealed partial class TideRoomWater
 
         // Seed only real exterior openings. A held compartment is a search
         // boundary, not a license to create water behind every internal wall.
-        foreach (WorldGrid grid in candidates)
+        bool confirmed = surge && wave.Inlets != null && double.IsFinite(wave.FirstInlet);
+        var entries = surge ? wave.InletCells ?? candidates : seaBoundary;
+        foreach (WorldGrid grid in entries)
         {
-            // Keep candidate order for fronts arriving at the same time.
-            if (wave?.InletCells != null && !wave.InletCells.Contains(grid.Value)) continue;
             bool room = RoomController.IsRoomValid(rooms.GetRoom(grid));
             if (!surge && (!room || !BelowSea(grid.Value))) continue;
             var cell = atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false);
             if (!Usable(cell, world, room)) continue;
-            int count = Neighbors(grid.Value, cell, room, neighbors);
+            int count = Neighbors(grid.Value, cell, room && !confirmed, neighbors);
             for (int j = 0; j < count; j++)
             {
                 Grid3 outside = neighbors[j];
                 double entryTime = double.NegativeInfinity;
                 if (wave?.Inlets != null && !wave.Inlets.TryGetValue(grid.Value.Middle(outside), out entryTime) ||
-                    candidates.Contains(new WorldGrid(outside)) || RoomController.IsRoomValid(rooms.GetRoom(outside)) ||
+                    candidates.Contains(Center(outside)) || RoomController.IsRoomValid(rooms.GetRoom(outside)) ||
                     (!surge && !BelowSea(outside)) ||
-                    !TideFloodFlow.OpenFace(world, grid.Value, outside, out bool door)) continue;
+                    !TideFloodFlow.OpenFace(world, grid.Value, outside, out bool door) ||
+                    (!surge && !oceanAccess.ReachesSea(world, outside))) continue;
+                // The main thread can open a door before native links refresh.
+                // Only bridge a missing link at a live, confirmed exterior
+                // door after both cells have finished their pending edits.
+                if (room && confirmed && !TideFloodFlow.HasLink(cell, outside) &&
+                    (!door || !double.IsFinite(entryTime) || AtmosphericEventInstance.IsGridAwaiting(grid) ||
+                     AtmosphericEventInstance.IsGridAwaiting(Center(outside)))) continue;
                 double onset = double.IsFinite(entryTime) ? Math.Max(0d, entryTime - state.Phase) : 0d;
                 if (onset >= dt - 1e-8d || earliest.TryGetValue(grid, out double best) && best <= onset + 1e-8d)
                     continue;
@@ -232,8 +243,8 @@ internal sealed partial class TideRoomWater
             // just one mixture evaluation for an already full cell.
             double depth = cell == null ? 0d : (float)(before / cell.Volume.ToDouble());
             double crossing = 0d;
-            double prior = surge && state.Before.TryGetValue(grid, out float sampled) ? sampled : depth;
             bool firstContact = surge && !state.Crossing.TryGetValue(grid, out crossing);
+            double prior = firstContact && state.Before.TryGetValue(grid, out float sampled) ? sampled : depth;
             bool advancing = firstContact && prior < .97d;
             if (advancing) crossing = LayerSeconds;
             // Lower the leading edge of a horizontal surge. The following
@@ -248,13 +259,13 @@ internal sealed partial class TideRoomWater
                 room, fraction) - before >= MinimumFillIncrement)
             {
                 TryFill(atmospheres, world, grid, ref displacedGas, full: room,
-                    fraction: fraction, limitLitres: supply[front.Inlet]);
+                    fraction: fraction, limitLitres: supply[front.Inlet], knownCell: cell);
                 cell ??= atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false);
                 if (cell == null) continue;
                 after = cell.TotalVolumeLiquids.ToDouble();
             }
             float filledDepth = (float)(after / cell.Volume.ToDouble());
-            if (cell.BeingDestroyed || filledDepth <= 0f) continue;
+            if (cell.BeingDestroyed || !(filledDepth > 0f) || !float.IsFinite(filledDepth)) continue;
             double gained = after - before;
             if (gained >= MinimumRefillLitres)
             {
@@ -293,13 +304,14 @@ internal sealed partial class TideRoomWater
                 // Keep zero as a completed crossing while the inlet stays
                 // connected. Pumping or native redistribution cannot retrigger it.
                 state.Next[grid] = Math.Max(0d, delay - dt);
+                if (firstContact) state.Before.Remove(grid);
                 if (delay >= dt - 1e-8d) continue;
             }
             else if (delay >= TideFlowTiming.Multiplier) continue;
             int count = Neighbors(grid.Value, cell, room, neighbors);
             for (int j = 0; j < count; j++)
             {
-                var next = new WorldGrid(neighbors[j]);
+                var next = Center(neighbors[j]);
                 if (!candidates.Contains(next) || earliest.TryGetValue(next, out double best) && best <= delay + 1e-8d ||
                     (!surge && !BelowSea(next.Value))) continue;
                 bool nextRoom = RoomController.IsRoomValid(rooms.GetRoom(next));

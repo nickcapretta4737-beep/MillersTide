@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using Assets.Scripts;
@@ -9,6 +10,48 @@ using LaunchPadBooster.Networking;
 using UnityEngine;
 
 namespace MillersTide;
+
+// Snapshot the first usable body per owner once per water update. Read lazily
+// so the host and joining clients alone don't trigger a character scan.
+internal sealed class TideWaterObservers
+{
+    private readonly Dictionary<ulong, Vector3?> positions = new();
+    private bool sampled;
+
+    internal void Begin() => sampled = false;
+
+    internal bool Find(ulong owner, out Vector3 position)
+    {
+        if (owner == 0)
+        {
+            position = default;
+            return false;
+        }
+        if (!sampled)
+        {
+            positions.Clear();
+            foreach (Client peer in NetworkBase.Clients)
+                if (peer != null && !peer.IsHost && peer.state == ClientState.Ready && peer.ClientId != 0)
+                    positions[peer.ClientId] = null;
+            // Long-running saves may retain many disconnected bodies. Never
+            // fetch their transforms, and finish as soon as all owners match.
+            int missing = positions.Count;
+            foreach (Human player in Human.AllHumans)
+            {
+                if (!player || !positions.TryGetValue(player.OwnerClientId, out var found) || found.HasValue ||
+                    player.IsBeingDestroyed || player.IsDead) continue;
+                Vector3 center = player.CenterPosition;
+                if (!float.IsFinite(center.sqrMagnitude)) continue;
+                positions[player.OwnerClientId] = center;
+                if (--missing == 0) break;
+            }
+            sampled = true;
+        }
+        positions.TryGetValue(owner, out var result);
+        position = result.GetValueOrDefault();
+        return result.HasValue;
+    }
+}
 
 // Only the host simulates discharge. Falling sheets and the currents in
 // their source rooms have separate snapshots and lifetimes.
@@ -21,9 +64,12 @@ internal sealed partial class TideSpillNetwork : IDisposable
     private static bool registered;
 
     private readonly object incoming = new();
+    private readonly TideWaterObservers observers = new();
+    private HashSet<Client> watching = new(), visible = new();
+    private readonly TideSpillStream[] selected = new TideSpillStream[MaxStreams];
     private readonly float[] nearest = new float[MaxStreams];
     private TideSpillStream[] pending;
-    private bool accepting, sentActive, warned;
+    private bool accepting, warned;
     private long sequence, receivedSequence, senderId;
 
     internal TideSpillNetwork()
@@ -35,6 +81,7 @@ internal sealed partial class TideSpillNetwork : IDisposable
             var mod = new LaunchPadBooster.Mod(TidePlugin.ModId + ".spills", "1");
             mod.Networking.RegisterMessage<TideSpillMessage>();
             mod.Networking.RegisterMessage<TideDrainMessage>();
+            mod.Networking.RegisterMessage<TideLeakMessage>();
             registered = true;
         }
         active = this;
@@ -42,17 +89,22 @@ internal sealed partial class TideSpillNetwork : IDisposable
 
     internal void Send(TideSpillStream[] streams)
     {
-        if (streams == null || (streams.Length == 0 && !sentActive) ||
+        if (streams == null || (streams.Length == 0 && watching.Count == 0) ||
             !GameManager.RunSimulation || NetworkManager.NetworkRole != NetworkRole.Server ||
             WorldManager.CurrentWorldId != TidePlugin.WorldId || GameManager.GameState != GameState.Running ||
             WorldManager.IsGamePaused)
             return;
 
+        var clients = NetworkBase.Clients;
+        if (clients.Count == 0)
+        {
+            watching.Clear();
+            return;
+        }
         if (!Valid(streams)) return;
 
         ++sequence;
-        bool sent = false;
-        var clients = NetworkBase.Clients;
+        observers.Begin();
         // A disconnect during delivery can also remove a client from this list.
         for (int i = clients.Count - 1; i >= 0; i--)
         {
@@ -61,8 +113,10 @@ internal sealed partial class TideSpillNetwork : IDisposable
                 if (i >= clients.Count) continue;
                 var client = clients[i];
                 if (client == null || client.IsHost || client.state != ClientState.Ready) continue;
-                new TideSpillMessage { Sequence = sequence, Streams = ForClient(streams, client) }.SendToClient(client);
-                sent = true;
+                var batch = ForClient(streams, client);
+                if (batch.Length == 0 && !watching.Contains(client)) continue;
+                new TideSpillMessage { Sequence = sequence, Streams = batch }.SendToClient(client);
+                if (batch.Length > 0) visible.Add(client);
             }
             catch (Exception exception)
             {
@@ -71,44 +125,57 @@ internal sealed partial class TideSpillNetwork : IDisposable
                 Debug.LogWarning($"Miller's Tide could not send a spill snapshot. {exception.Message}");
             }
         }
-        sentActive = sent && streams.Length != 0;
+        (watching, visible) = (visible, watching);
+        visible.Clear();
     }
 
     private TideSpillStream[] ForClient(TideSpillStream[] streams, Client client)
     {
-        if (streams.Length <= MaxStreams) return streams;
-        var batch = new TideSpillStream[MaxStreams];
-        foreach (Human player in Human.AllHumans)
+        if (streams.Length == 0) return streams;
+        if (!observers.Find(client.ClientId, out Vector3 eye))
         {
-            if (!player || player.OwnerClientId != client.ClientId || player.IsBeingDestroyed || player.IsDead)
-                continue;
-            Vector3 eye = player.CenterPosition;
-            if (!float.IsFinite(eye.sqrMagnitude)) continue;
-            // Distance to the falling column also picks up observers at its foot.
-            for (int i = 0; i < streams.Length; i++)
-            {
-                var s = streams[i];
-                Vector3 offset = eye - s.Lip;
-                Vector3 span = s.Direction * s.Reach - Vector3.up * s.Distance;
-                float t = Math.Clamp(Vector3.Dot(offset, span) / span.sqrMagnitude, 0f, 1f);
-                float distance = (offset - span * t).sqrMagnitude;
-                int slot = Math.Min(i, MaxStreams);
-                while (slot > 0 && distance < nearest[slot - 1])
-                {
-                    if (slot < MaxStreams)
-                    {
-                        nearest[slot] = nearest[slot - 1];
-                        batch[slot] = batch[slot - 1];
-                    }
-                    slot--;
-                }
-                if (slot == MaxStreams) continue;
-                nearest[slot] = distance;
-                batch[slot] = s;
-            }
-            return batch;
+            // A ready connection can precede its character during a join or respawn.
+            if (streams.Length <= MaxStreams) return streams;
+            var fallback = new TideSpillStream[MaxStreams];
+            Array.Copy(streams, fallback, MaxStreams);
+            return fallback;
         }
-        Array.Copy(streams, batch, MaxStreams);
+
+        // The renderer draws out to 64 m. Leave room for a 30 m chase camera
+        // and fast travel between updates. Include the entire falling column.
+        const float radius = 192f;
+        int count = 0;
+        foreach (var s in streams)
+        {
+            Vector3 offset = eye - s.Lip;
+            Vector3 span = s.Direction * s.Reach - Vector3.up * s.Distance;
+            float t = Math.Clamp(Vector3.Dot(offset, span) / span.sqrMagnitude, 0f, 1f);
+            float distance = (offset - span * t).sqrMagnitude;
+            if (distance > radius * radius) continue;
+            if (streams.Length <= MaxStreams)
+            {
+                selected[count++] = s;
+                continue;
+            }
+            int slot = count;
+            while (slot > 0 && distance < nearest[slot - 1])
+            {
+                if (slot < MaxStreams)
+                {
+                    nearest[slot] = nearest[slot - 1];
+                    selected[slot] = selected[slot - 1];
+                }
+                slot--;
+            }
+            if (slot == MaxStreams) continue;
+            nearest[slot] = distance;
+            selected[slot] = s;
+            if (count < MaxStreams) ++count;
+        }
+        if (count == 0) return Array.Empty<TideSpillStream>();
+        if (count == streams.Length) return streams;
+        var batch = new TideSpillStream[count];
+        Array.Copy(selected, batch, count);
         return batch;
     }
 
@@ -157,6 +224,8 @@ internal sealed partial class TideSpillNetwork : IDisposable
                 pending = null;
                 currentUpdate = null;
                 currentSequence = 0;
+                leakUpdate = null;
+                leakSequence = 0;
                 receivedSequence = 0;
                 return null;
             }
@@ -176,10 +245,14 @@ internal sealed partial class TideSpillNetwork : IDisposable
             pending = null;
             currentUpdate = null;
             currentSequence = 0;
+            leakUpdate = null;
+            leakSequence = 0;
             receivedSequence = 0;
         }
+        leakClients.Clear();
         flowingClients.Clear();
-        sentActive = false;
+        watching.Clear();
+        visible.Clear();
         warned = false;
         sequence = 0;
     }

@@ -93,6 +93,8 @@ static void CheckWorld(bool sheltered, bool useMixer)
     var mixer = useMixer ? new AudioMixerGroup() : null;
     AudioManager.Instance?.MixerGroups.Add(Animator.StringToHash("World"), mixer);
     float outputGain = useMixer ? 1f : 0.2f;
+    Require(TideCoastalAudio.CrestGain(-16f) == 0f && TideCoastalAudio.CrestGain(-16f, true) > 0f &&
+        TideCoastalAudio.CrestGain(-24f, true) == 0f, "King Tide roar should last exactly as long as its wake.");
     using var coast = new TideCoastalAudio();
     using var storm = new TideThunderAudio();
     using var impact = new TideStructureImpactFeedback();

@@ -29,12 +29,14 @@ internal sealed class TideCloudShadows : IDisposable
     {
         private readonly byte[] alpha;
         private readonly int width, height, stride;
+        private readonly bool powerOfTwo;
 
         internal AlphaMap(Texture2D source)
         {
             int mip = Math.Min(2, source.mipmapCount - 1);
             width = Math.Max(1, source.width >> mip);
             height = Math.Max(1, source.height >> mip);
+            powerOfTwo = (width & (width - 1)) == 0 && (height & (height - 1)) == 0;
             Color32[] data = source.GetPixels32(mip);
             if (data.Length != width * height) throw new InvalidOperationException("Unexpected cloud mip dimensions.");
             // Duplicate the first column and row at the far edges. Four
@@ -71,7 +73,11 @@ internal sealed class TideCloudShadows : IDisposable
             if (y < top) top--;
             x -= left;
             y -= top;
-            int i = Repeat(top, height) * stride + Repeat(left, width);
+            // The low banks have a power-of-two mip. Their indices wrap by
+            // masking even for negative UVs. Keep general repeat for cirrus.
+            int i = powerOfTwo
+                ? (top & (height - 1)) * stride + (left & (width - 1))
+                : Repeat(top, height) * stride + Repeat(left, width);
             int a = alpha[i], b = alpha[i + stride];
             float first = a + x * (alpha[i + 1] - a);
             float second = b + x * (alpha[i + stride + 1] - b);

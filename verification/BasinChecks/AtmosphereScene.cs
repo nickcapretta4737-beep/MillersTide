@@ -12,6 +12,8 @@ namespace MillersTide
     internal static class TidePlugin
     {
         internal const string ModId = "miller", WorldId = "MillerTide";
+        internal static bool IsWorldSession() => WorldManager.CurrentWorldId == WorldId &&
+            GameManager.GameState is GameState.Running or GameState.Paused;
     }
 }
 
@@ -48,6 +50,7 @@ namespace Assets.Scripts
         public static bool IsInSpaceAtmosphere(WorldGrid grid) => grid.Value.y >= 4500;
         public static TemperatureKelvin AggregateTemperature;
         public static double Vented;
+        public static Atmosphere ReadOnlyGlobal(WorldGrid grid) => new(GridController.World, 8000, 350, 280);
         public static void GiveToGlobal(GasMixture gas) => Vented += gas.GetTotalMolesGasses.ToDouble();
     }
     public static class AtmosphericEventInstance
@@ -82,11 +85,12 @@ namespace Assets.Scripts.Atmospherics
         None = 0, LeftFlowIn = 1, RightFlowIn = 2, ForwardFlowIn = 4, BackFlowIn = 8,
         LeftFlowOut = 16, RightFlowOut = 32, ForwardFlowOut = 64, BackFlowOut = 128
     }
-    public static class Chemistry { public enum GasType { Water, PollutedWater, LiquidOxygen, LiquidHydrochloricAcid, Nitrogen } }
+    public static class Chemistry { public enum GasType { Water, PollutedWater, LiquidOxygen, LiquidHydrochloricAcid, Nitrogen, Steam } }
+    public static class LiquidSolver { public const double LiquidRenderThresholdLitres = .3; }
     public static class AtmosphereHelper
     {
         public static bool CanWriteAccess = true;
-        public enum AtmosphereMode { World, Thing, Global }
+        public enum AtmosphereMode { World, Thing, Global, Network }
         public enum MatterState { Gas, Liquid, All }
         public static Quantity GetWorldVolume(UnityEngine.Vector3 point) =>
             new(point.y * 10f <= GridController.World.GroundY ? 0d : 8000d);
@@ -104,6 +108,7 @@ namespace Assets.Scripts.Atmospherics
     public readonly record struct MoleEnergy(double Value);
     public record struct Mole(Chemistry.GasType Type, MoleQuantity Quantity, MoleEnergy Energy)
     {
+        public bool WillFreeze() => Quantity.Value > 0d && Energy.Value / Quantity.Value <= 276.15d;
         public void Clear() => this = new(Type, default, default);
         public static double SpecificHeat(Chemistry.GasType type) => 1d;
         public static Quantity MolarVolume(Chemistry.GasType type) =>
@@ -206,6 +211,7 @@ namespace Assets.Scripts.Atmospherics
             }
         }
         public float LiquidVolumeRatio => (float)(TotalVolumeLiquids.Value / Volume.Value);
+        public Quantity PressureGasses => new(Pressure);
         public double Pressure => GasMixture.GetTotalMolesGasses.Value * GasMixture.Temperature.Value / GetGasVolume().Value;
         public Atmosphere(GridController world, double volume, double gas, double kelvin)
         {

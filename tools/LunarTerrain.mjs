@@ -1,5 +1,6 @@
 // Miller's Moon occupies previously empty V2 tiles above the existing asteroid band.
-// Run with --write to regenerate the tile, deposit roots and checksum for the loader.
+// --write regenerates everything. --write-ores checks the existing tiles and writes only the ore layout.
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { terrainTileIndex } from './OrbitalAsteroids.mjs';
@@ -24,7 +25,8 @@ for(let i=0;i<220;i++) {
 // Precompute all columns once. The squared distance test avoids evaluating empty space.
 const ores=['Iron','Copper','Silicon','Nickel','Gold','Coal','Iron','Silver','Lead','Uranium','Copper','Silicon','Oxite','Volatiles','Ice','Nitrice'];
 const veinId = ore => ore === 'Coal' ? 'MillerTideLunarCoal' : 'MillerTideAsteroid' + ore;
-const patches=[], tiles=[], checksums=[];
+const patches=[], extra=[], tiles=[], checksums=[];
+const minerals=['Iron','Copper','Silicon','Coal','Nickel','Lead','Silver','Gold'];
 let size=0, compressed=0;
 for (let tx=0;tx<3;tx++) for(let tz=0;tz<3;tz++) {
 const ox = tx*1024-2048, oz = tz*1024-2048, tile=terrainTileIndex(tx,tz,layer);
@@ -95,15 +97,12 @@ visit(0,layer*1024,0,10);
 if(cursor+4>=buffer.length) throw Error('Overflow');
 buffer.writeInt32LE(checksum,cursor);
 const bytes=buffer.subarray(0,cursor+4);
-for(let row=0;row<24;row++) for(let col=0;col<24;col++){
-    const x=col*42+6+floor(rand()*29), z=row*42+6+floor(rand()*29);
-    const r=Math.hypot(x+ox+768,z+oz+768);
-    if (r<76||r>955) continue;
-    const ore=Math.abs(z+oz+768)>753?['Ice','Oxite','Nitrice','Volatiles'][floor(rand()*4)]:ores[floor(rand()*ores.length)];
+const roots=[];
+function seam(x,z,ore,random,output){
     const y=floor(top[z*width+x]-.5), points=[];
-    if(density(x,y,z)<128) continue;
+    if(density(x,y,z)<128) return;
     for(let dz=-3;dz<=3;dz++) for(let dx=-3;dx<=3;dx++){
-        if(dx*dx+dz*dz>6+rand()*4) continue;
+        if(dx*dx+dz*dz>6+random()*4) continue;
         const dy=floor(top[(z+dz)*width+x+dx]-.5)-y;
         for(let d=0;d<3;d++){
             if(density(x+dx,y+dy-d,z+dz)<128) continue;
@@ -111,8 +110,55 @@ for(let row=0;row<24;row++) for(let col=0;col<24;col++){
         }
     }
     if(points.length>254*3||density(x,y,z)<128||density(x,y+1,z)>=128) throw Error('Invalid ore');
-    patches.push('        (new Vector3Int('+[x+ox,y,z+oz].join(', ')+'), "'+veinId(ore)+'", "'+Buffer.from(points).toString('base64')+'"),');
+    roots.push({x,z,ore});
+    output.push('        (new Vector3Int('+[x+ox,y,z+oz].join(', ')+'), "'+veinId(ore)+'", "'+Buffer.from(points).toString('base64')+'"),');
 }
+// Keep the original sequence and coordinates. A saved depletion mask belongs to that exact seam.
+for(let row=0;row<24;row++) for(let col=0;col<24;col++){
+    const x=col*42+6+floor(rand()*29), z=row*42+6+floor(rand()*29);
+    const r=Math.hypot(x+ox+768,z+oz+768);
+    if (r<76||r>955) continue;
+    const ore=Math.abs(z+oz+768)>753?['Ice','Oxite','Nitrice','Volatiles'][floor(rand()*4)]:ores[floor(rand()*ores.length)];
+    seam(x,z,ore,rand,patches);
+}
+// Add one more of each ordinary mineral per existing vein, in gaps rather
+// than next to the original. Keep the polar ice fields and uranium unchanged.
+const additions=roots.map(p=>p.ore).filter(ore=>minerals.includes(ore));
+let sequence=0x7b1d4287 ^ tile;
+function nextSample(){
+    sequence=(Math.imul(sequence,1664525)+1013904223)>>>0;
+    return sequence/4294967296;
+}
+function addMineral(ore,starter){
+    let best, score=-1, samples=0;
+    for(let attempt=0;attempt<4096 && samples<32;attempt++){
+        const angle=nextSample()*2*Math.PI, radius=81+nextSample()*16;
+        const x=starter ? 256+Math.round(cos(angle)*radius) : 18+floor(nextSample()*(width-36));
+        const z=starter ? 256+Math.round(sin(angle)*radius) : 18+floor(nextSample()*(width-36));
+        const r=Math.hypot(x+ox+768,z+oz+768);
+        if(r<(starter?80:105)||r>955||Math.abs(z+oz+768)>753) continue;
+        let gap=Infinity, same=Infinity;
+        for(const p of roots){
+            const d=(p.x-x)**2+(p.z-z)**2;
+            gap=min(gap,d);
+            if(p.ore===ore) same=min(same,d);
+        }
+        if(gap<18*18) continue;
+        ++samples;
+        const value=sqrt(gap)+.15*min(100,sqrt(same));
+        if(value>score){ best={x,z}; score=value; }
+    }
+    if(!best) throw Error('No open lunar site for '+ore+' on tile '+tile);
+    seam(best.x,best.z,ore,nextSample,extra);
+}
+// Reserve one of each within a short walk, outside the clear landing zone.
+if(tx===1 && tz===1) for(const ore of minerals){
+    const index=additions.indexOf(ore);
+    if(index<0) throw Error('Missing starter mineral '+ore);
+    additions.splice(index,1);
+    addMineral(ore,true);
+}
+for(const ore of additions) addMineral(ore,false);
 tiles.push(tile);checksums.push(checksum);
 if(process.argv.includes('--write')) writeFileSync(path,gzipSync(bytes,{level:6}));
 const packed=readFileSync(path);
@@ -123,14 +169,18 @@ size+=bytes.length;
 compressed+=packed.length;
 console.log({tile,checksum,bytes:bytes.length});
 }
+const originalDigest=createHash('sha256').update(patches.join('\n')).digest('hex');
+if(originalDigest!=='a6783db4489eee1bfdd6d38240e0a44207f16706b45e83400f613a07f7f50b52')
+    throw Error('Original lunar veins changed. Check saved mining compatibility.');
+if(extra.length!==971) throw Error('Unexpected number of new lunar veins: '+extra.length);
 const source=['// Generated by tools/LunarTerrain.mjs.','using UnityEngine;','','namespace MillersTide;','',
     'internal static class TideLunarLayout','{','    internal static readonly int[] Tiles = { '+tiles.join(', ')+' };',
     '    internal static readonly int[] Checksums = { '+checksums.join(', ')+' };',
     '    internal static readonly (Vector3Int Root, string VeinId, string PackedOffsets)[] OrePatches =','    {',
-    ...patches,'    };','}',''].join('\n');
-if(process.argv.includes('--write')) {
+    ...patches,...extra,'    };','}',''].join('\n');
+if(process.argv.includes('--write') || process.argv.includes('--write-ores')) {
     writeFileSync(layout,source);
 }
 if(readFileSync(layout,'utf8').replaceAll('\r','')!==source) throw Error('Lunar tile and runtime disagree');
 if(!ores.every(name=>patches.some(p=>p.includes('"'+veinId(name)+'"')))) throw Error('Missing lunar seam');
-console.log({tiles,size,compressed,seams:patches.length});
+console.log({tiles,size,compressed,original:patches.length,added:extra.length,seams:patches.length+extra.length});

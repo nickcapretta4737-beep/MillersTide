@@ -27,6 +27,28 @@ internal sealed partial class TideRocketEva : IDisposable
     private string hint, notice;
     private volatile TideRocketEvaReply reply;
 
+    private static KeyCode evaKey;
+    internal static string BoardHint { get; private set; }
+    internal static string LeaveHint { get; private set; }
+    internal static string ReturnHint { get; private set; }
+    internal static bool HasPrompt => active is { } self && Live && (self.hint == BoardHint || self.hint == LeaveHint);
+
+    static TideRocketEva() => EvaKey = KeyCode.K;
+
+    // The prompt is polled every frame. Format it only when the binding changes.
+    internal static KeyCode EvaKey
+    {
+        get => evaKey;
+        set
+        {
+            evaKey = value;
+            string key = value.ToString();
+            BoardHint = key + "    Board rocket";
+            LeaveHint = key + "    Leave rocket     •     Check helmet and jetpack";
+            ReturnHint = "Return within 6 m of the crew module and press " + key;
+        }
+    }
+
     internal TideRocketEva()
     {
         try
@@ -76,7 +98,7 @@ internal sealed partial class TideRocketEva : IDisposable
         // Keep surface launchpads on Miller on their normal cabin controls.
         if (ship?.RocketState == RocketState.OnLaunchMount)
             return Idle(ship) && ship.CurrentNode.Owner is LaunchMount mount && mount &&
-                mount.IsOrbital && !mount.IsBeingDestroyed && !ship.RocketParentTransform;
+                !mount.IsBeingDestroyed && !ship.RocketParentTransform && !WorldManager.HasGravityAtHeight(mount.Position.y);
 
         return Stopped(ship) && (ship.RocketParentTransform.position - ship.TargetPosition).sqrMagnitude < .01f &&
             TideRocketEvaBerths.Matches(ship.CurrentNode.Id, ship.TargetPosition) &&
@@ -144,7 +166,6 @@ internal sealed partial class TideRocketEva : IDisposable
     {
         if (actor.ParentSlot != null)
             return actor.ParentSlot.Parent is CrewModuleChair seat && seat ? seat.RocketNetwork?.Rocket : null;
-        if (actor.Position.y < Rocket.LowOrbitPlayableBounds.min.y) return null;
         // A prompt can lag a quarter of a second. A keypress always rechecks
         // which crew module is nearest, even on a crowded orbital platform.
         if (!pressed && Time.unscaledTime < searchAt) return nearby;
@@ -170,10 +191,14 @@ internal sealed partial class TideRocketEva : IDisposable
         var response = System.Threading.Interlocked.Exchange(ref reply, null);
         if (response != null && actor && response.ActorId == actor.ReferenceId)
             Report(response.Result);
+        // Surface players on foot cannot board an orbital cabin. Still deliver
+        // host responses above and preserve chair controls at every altitude.
+        if (!actor || (actor.ParentSlot == null && actor.Position.y < Rocket.LowOrbitPlayableBounds.min.y)) return;
         if (!Ready(actor) || !actor.HasAuthority || !Application.isFocused || CameraController.CinematicMode ||
             ConsoleWindow.IsOpen || InputWindowBase.IsInputWindow || Stationpedia.IsOpenAndLocked ||
             KeyManager.InputState != KeyInputState.Game || Cursor.visible) return;
-        bool pressed = Time.unscaledTime >= inputAt && Input.GetKeyDown(KeyCode.K);
+        bool pressed = Time.unscaledTime >= inputAt && Input.GetKeyDown(EvaKey) &&
+            !Input.GetKey(KeyCode.LeftAlt) && !Input.GetKey(KeyCode.RightAlt);
         var ship = FindShip(actor, pressed);
         if (!CanVisit(ship)) return;
         bool board = actor.ParentSlot == null;
@@ -183,7 +208,7 @@ internal sealed partial class TideRocketEva : IDisposable
             hint = "Choose a finished orbital mount to disembark";
             return;
         }
-        hint = board ? "K    Board rocket" : "K    Leave rocket     •     Check helmet and jetpack";
+        hint = board ? BoardHint : LeaveHint;
         if (!pressed) return;
         inputAt = Time.unscaledTime + .6f;
         if (NetworkManager.IsClient)
@@ -200,7 +225,7 @@ internal sealed partial class TideRocketEva : IDisposable
     {
         notice = result switch
         {
-            EvaResult.Outside => "Return within 6 m of the crew module and press K",
+            EvaResult.Outside => ReturnHint,
             EvaResult.Boarded => "Aboard rocket",
             EvaResult.Obstructed => "No clear space beside this crew module",
             EvaResult.Blocked => "Move within 6 m of the crew module with a clear path",

@@ -24,10 +24,12 @@ internal sealed partial class WaveImpact
     private const float ReinforcedWallResistancePsi = 1500f;
     private const float IronFrameResistancePsi = 700f;
     private const float SteelFrameResistancePsi = 1000f;
-    private const float IronFrameDamageFraction = 0.10f;
+    private const float IronFrameDamageFraction = 0.50f;
+    private const float ThinSteelHit = 20f;
     private const float DoorResistancePsi = 610f;
     private const float ReinforcedPressureRatingKpa = 1000f;
     private const float HighestDamageFraction = 0.60f;
+    internal const float KingTideDamageScale = TideSchedule.MaximumPressurePsi / TideSchedule.PressurePsi;
     private const int ShelterDistance = 32;
     private const int MaximumWetCellsPerWave = 24;
     private const int BreachRetrySteps = 16;
@@ -48,6 +50,7 @@ internal sealed partial class WaveImpact
     private readonly Dictionary<Room, float> _breachedRooms = new();
     private readonly TideShoreForage _shoreForage = new();
     private readonly TideWindAirflow _turbineAirflow = new();
+    private readonly TideTerrainShelter.Enclosures _buried = new();
     private Vector3 _sweepNormal;
     private double _lastBreachRetry = double.NegativeInfinity;
     private bool _loggedWashInError;
@@ -134,20 +137,28 @@ internal sealed partial class WaveImpact
     // Most structures are far from the crest. Before classifying hardware,
     // keep the full search band for doors and shell apertures. Long cables,
     // visiting traders and moving rocket parts can cross a different stripe
-    // from their registered center. Active floods also reach beyond it.
+    // from their registered center. Only flood-sensitive devices and printers
+    // need the extra check outside this band while a room is filling.
     internal static bool OutsideSweep(Structure part, Vector3 normal, float start, float end,
-        float crestTop, bool refreshApertures)
+        float crestTop, bool refreshApertures, bool flooding = false, float tailReach = TideSchedule.WaveTailReach)
     {
-        if (part is Cable or INetworkedLandingPad or INetworkedRocketPart or IRocketInternals) return false;
+        // Ordinary station pipes, cables and transformers implement IRocketInternals too.
+        // A detached component uses its own center even if it is dedicated rocket hardware.
+        if (part is INetworkedLandingPad or INetworkedRocketPart or IRocketInternals { RocketNetwork: not null })
+            return false;
         Vector3 center = part.CenterPosition;
         float distance = Vector3.Dot(center, normal);
         if (distance > start && distance <= end && center.y < crestTop) return false;
+        if (part is Cable cable)
+            return !cable.IsStraight || cable.StraightUnitLength <= 1 ||
+                OutsideCableRun(cable, center, distance, start, end, crestTop);
+        if (flooding && (IsDestroyedOnImpact(part) || TideFloodPrinterDamage.IsPrinter(part))) return false;
         float margin;
         if (part is Door) margin = FloodDoorSearchMargin;
         else if (refreshApertures && part is Frame or Wall) margin = FloodShellSearchMargin;
         else return true;
         return center.y > crestTop + margin || end < distance - margin ||
-            end >= distance + TideSchedule.WaveTailReach + margin;
+            end >= distance + tailReach + margin;
     }
 
     internal void Apply(Vector3 normal, float previousFront, float currentFront, float seaLevel, float crestHeight,
@@ -157,14 +168,18 @@ internal sealed partial class WaveImpact
             currentFront <= previousFront || crestHeight <= 0f || pressurePsi <= 0f || GridController.World == null)
             return;
 
+        bool kingTide = TideSchedule.IsKingTide(pass);
+        _activeTailReach = TideSchedule.TailReachForPass(pass);
         _sweepTargets.Clear();
         _rocketContacts.Clear();
         _floodedDevices.Clear();
         _hangarExposure.Clear();
+        _buried.BeginSweep();
         bool refreshFloodApertures = BeginFloodSearch(currentFront);
         _sweepNormal = normal;
         Vector3 across = Vector3.Cross(Vector3.up, normal);
         ReleaseRoomFlooding(currentFront);
+        bool flooding = _floodedCells.Count != 0;
         CollectPlayerContacts(normal, previousFront, currentFront);
         CollectStructureImpactWitnesses(normal, previousFront, currentFront);
         foreach (Thing thing in OcclusionManager.AllThings.Active())
@@ -173,8 +188,11 @@ internal sealed partial class WaveImpact
                 continue;
             try
             {
-                if (_floodedCells.Count == 0 && thing is Structure fixedPart &&
-                    OutsideSweep(fixedPart, normal, previousFront, currentFront, seaLevel + crestHeight, refreshFloodApertures))
+                if (thing is DynamicThing cargo && StoredCargo(cargo))
+                    continue;
+                if (thing is Structure fixedPart &&
+                    OutsideSweep(fixedPart, normal, previousFront, currentFront, seaLevel + crestHeight,
+                        refreshFloodApertures, flooding, _activeTailReach))
                     continue;
                 // Check before special vessel contacts and late flood damage, including the starter printer.
                 if (TideArrivalProtection.Protects(thing))
@@ -197,7 +215,7 @@ internal sealed partial class WaveImpact
                 }
                 // An installed cable or pipe can belong to a moving rocket.
                 if (thing is Structure hardware &&
-                    CollectRocketContact(hardware, normal, previousFront, currentFront, seaLevel + crestHeight))
+                    CollectRocketContact(hardware, normal, previousFront, currentFront, seaLevel + crestHeight, kingTide))
                     continue;
                 if (thing is Cable cable)
                 {
@@ -219,7 +237,7 @@ internal sealed partial class WaveImpact
                         continue;
                     }
                     if (TideFloodPrinterDamage.IsPrinter(device))
-                        TideFloodPrinterDamage.Apply(device, GridController.World, _floodDamagedPrinterIds);
+                        TideFloodPrinterDamage.Apply(device, GridController.World, _floodDamagedPrinterIds, kingTide);
                 }
                 if (!destroyOnImpact && thing is not (Wall or Frame or Cladding or Door or DynamicThing))
                     continue;
@@ -292,7 +310,7 @@ internal sealed partial class WaveImpact
                     float exposure = RecordStructureContact(structure, hit.Position, normal, across,
                         seaLevel, crestHeight, pressurePsi);
                     ApplyStructureHit(structure, hit.FrontPosition, normal, across, seaLevel, crestHeight,
-                        pressurePsi, exposure);
+                        pressurePsi, exposure, kingTide);
                 }
                 else if (hit.Target is DynamicThing equipment)
                 {
@@ -327,7 +345,7 @@ internal sealed partial class WaveImpact
     }
 
     private void ApplyStructureHit(Structure structure, float frontPosition, Vector3 normal, Vector3 across,
-        float seaLevel, float crestHeight, float pressurePsi, float knownExposure = -1f)
+        float seaLevel, float crestHeight, float pressurePsi, float knownExposure, bool kingTide)
     {
         if (!CanTakeWaveHit(structure))
             return;
@@ -335,15 +353,17 @@ internal sealed partial class WaveImpact
         Vector3 center = structure.CenterPosition;
         bool destroyOnImpact = IsDestroyedOnImpact(structure);
         bool horizontal = (structure is Wall or Door) && IsHorizontalWall(structure);
-        bool stockIronFrame = structure is Frame && structure.PrefabName == "StructureFrameIron";
         float resistancePsi = 0f;
+        bool thinSteel = !destroyOnImpact && IsThinSteel(structure);
         if (!destroyOnImpact)
         {
             if (structure.IsBroken || structure is Door && structure.CanAirPass)
                 return;
-            resistancePsi = GetPressureResistance(structure, horizontal);
-            if (resistancePsi <= 0f)
-                return;
+            if (!thinSteel)
+            {
+                resistancePsi = GetPressureResistance(structure, horizontal);
+                if (resistancePsi <= 0f) return;
+            }
             if (structure is Wall wall && wall is not Floor && HasWallSupport(wall) ||
                 structure is Cladding cladding && HasCladdingSupport(cladding) ||
                 structure is Frame panel && HasPanelSupport(panel))
@@ -359,15 +379,25 @@ internal sealed partial class WaveImpact
             return;
         }
 
-        float faceLoad = GetStructureFaceLoad(structure, normal, horizontal);
-        float effectivePressurePsi = pressurePsi * GetDepthFraction(center.y, seaLevel, crestHeight) * exposure * faceLoad;
         IndestructableDamageState damage = structure.DamageState;
-        float amount = damage.MaxDamage * (stockIronFrame
-            ? IronFrameDamageFraction
-            : Mathf.Min(HighestDamageFraction, effectivePressurePsi / resistancePsi));
-        // Accumulating native float damage can leave the tenth iron-frame hit just below the break threshold.
-        if (stockIronFrame && Mathf.Approximately(damage.Total + amount, damage.MaxDamage))
-            amount = damage.MaxDamage - damage.Total;
+        if (!(damage.Total < damage.MaxDamage) || !float.IsFinite(damage.MaxDamage))
+            return;
+        // A thin steel panel loses health points, independent of max health,
+        // pressure and tide strength. Support and exposure were checked above.
+        float amount = ThinSteelHit;
+        if (!thinSteel)
+        {
+            float fraction = FixedIronLoss(structure, kingTide);
+            if (fraction == 0f)
+            {
+                float faceLoad = GetStructureFaceLoad(structure, normal, horizontal);
+                float effectivePressurePsi = pressurePsi * GetDepthFraction(center.y, seaLevel, crestHeight) * exposure * faceLoad;
+                // The schedule already scales the pressure. Raise only the per-hit ceiling here.
+                float cap = kingTide ? HighestDamageFraction * KingTideDamageScale : HighestDamageFraction;
+                fraction = Mathf.Min(cap, effectivePressurePsi / resistancePsi);
+            }
+            amount = damage.MaxDamage * fraction;
+        }
         _breachCandidates.Clear();
         if (damage.Total + amount >= damage.MaxDamage && structure is not Cladding && !structure.CanAirPass)
             FindBreachCells(structure, center, horizontal);
@@ -375,7 +405,12 @@ internal sealed partial class WaveImpact
         // Native brute damage is saved and replicated and uses the stock repair and destruction paths.
         damage.Damage(ChangeDamageType.Increment, amount, DamageUpdateType.Brute);
         if (damage.Total >= damage.MaxDamage)
+        {
+            // A panel or frame can open the last route out of a pocket
+            // before the sweep reaches equipment farther downstream.
+            _buried.Invalidate();
             QueueBreaches(frontPosition);
+        }
     }
 
     private void LogImpactTargetFailure(Exception exception)
@@ -388,7 +423,7 @@ internal sealed partial class WaveImpact
 
     private static bool CanAffectStructure(Structure structure) => structure && !structure.IsCursor && !structure.IsBeingDestroyed &&
         structure.GridController == GridController.World && !structure.Indestructable &&
-        structure.PrefabName is not ("StructureWeatherStation" or "StructureNaniteMiningHub" or
+        structure.PrefabName is not ("StructureWeatherStation" or "StructureTidalWeatherStation" or "StructureNaniteMiningHub" or
             "StructureAirlock" or "StructureAirlockWide" or "StructureBlastDoor" or
             "StructureAirlockGate" or "StructureMediumHangerDoor" or "StructureLargeHangerDoor" or
             "StructureManualHatch" or "StructureManualFloorHatch") &&
@@ -442,7 +477,7 @@ internal sealed partial class WaveImpact
         // These AAF panels occupy a cell of their own. Only check neighbors
         // where the rotated panel actually reaches the edge of its 2 m cell.
         if (AirtightShape(panel.PrefabName) is not (24 or 27 or 29 or 35 or 37 or 58 or 61 or
-            65 or 66 or 67 or 68 or 71 or 72 or 73 or 74)) return false;
+            65 or 66 or 67 or 68 or 71 or 72 or 73 or 74) && !IsThinSteel(panel)) return false;
         Transform pose = panel.ThingTransform;
         Vector3 offset = panel.Bounds.center;
         Vector3 radius = panel.Bounds.extents;
@@ -546,10 +581,32 @@ internal sealed partial class WaveImpact
         return repairMaterial == "ItemIronSheets" ? IronWallResistancePsi : SteelWallResistancePsi;
     }
 
-    private static bool IsIronConstruction(Structure structure) =>
-        structure is (Frame or Wall) && structure.PrefabName != "StructureCrewUmbilicalDoor" &&
-        (structure.PrefabName is "StructureFrameIron" or "StructureCompositeWindowIron" ||
-         structure.RepairTools?.ToolEntry2?.PrefabName == "ItemIronSheets");
+    private static bool IsIronConstruction(Structure structure)
+    {
+        if (structure is not (Frame or Wall) || structure.PrefabName == "StructureCrewUmbilicalDoor")
+            return false;
+        string name = structure.PrefabName;
+        // AAF clones its face walls from the same iron donor, even in its other material kits.
+        if (name?.StartsWith("StructureAAF", StringComparison.Ordinal) == true)
+            return name.StartsWith("StructureAAFIron", StringComparison.Ordinal);
+        // The stock iron window takes glass for repairs.
+        return name is "StructureFrameIron" or "StructureWallIron" or "StructureWallIron02" or
+            "StructureWallIron03" or "StructureWallIron04" or "StructureCompositeWindowIron" ||
+            structure.RepairTools?.ToolEntry2?.PrefabName == "ItemIronSheets";
+    }
+
+    private static float FixedIronLoss(Structure structure, bool kingTide)
+    {
+        if (!IsIronConstruction(structure)) return 0f;
+        // The AAF Walls & Windows kit uses a native Wall for 54 and Frame for
+        // the other panels. Older saves can also contain the half-cylinder wall (37).
+        int shape = AirtightShape(structure.PrefabName);
+        if (structure is Wall || shape is 27 or 35 or 37 or 54 or 58 or 61 or 65 or 66 or 73 or 74)
+            return 1f;
+        if (shape == 0 || IsStructuralBody(shape))
+            return kingTide ? 1f : IronFrameDamageFraction;
+        return 0f;
+    }
 
     private float GetExposure(Structure structure, Vector3 center, Vector3 upstream, Vector3 across, bool horizontalWall)
     {
@@ -765,7 +822,7 @@ internal sealed partial class WaveImpact
                 AtmosphereHelper.GetWorldVolume(grid.Value.ToVector3()).ToDouble() < 100d)
                 return false;
 
-            if (TideSoil.Touches(world, grid)) return true;
+            if (TideSoil.Absorbs(world, grid)) return true;
             Atmosphere atmosphere = atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false) ??
                 atmospheres.CloneGlobalAtmosphere(grid, allowCrewModules: false);
             if (atmosphere == null || atmosphere.BeingDestroyed || atmosphere.Mode != AtmosphereHelper.AtmosphereMode.World ||

@@ -32,7 +32,11 @@ internal static class GameManager
 }
 
 internal static class Application { internal static bool isBatchMode = false; }
-internal static class TidePersistence { internal static bool CorrosionEnabled; }
+internal static class TidePersistence
+{
+    internal static bool CorrosionEnabled, SeasonsEnabled, SeepageEnabled;
+    internal static void SetSeepage(bool enabled) => SeepageEnabled = enabled;
+}
 internal static class TideAsteroidStart
 {
     internal const string Rotation = "MillerTideRoundRobin", Nightfall = "MillerTideNightfall", Moon = "MillerTideMoon";

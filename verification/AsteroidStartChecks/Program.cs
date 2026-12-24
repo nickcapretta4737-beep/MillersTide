@@ -59,6 +59,8 @@ internal static class Program
             var root = plan.Value.Elements("DynamicThing").SingleOrDefault();
             if (root != null)
                 data.Add(plan.Key, new SpawnData { DynamicThings = [new(plan.Key, (string)root.Attribute("Id"))] });
+            else
+                data.Add(plan.Key, new SpawnData { Id = plan.Key });
         }
         foreach (var pod in new[] { "LanderCapsuleSmall", "LanderCapsuleSmallRespawn" })
             data.Add(pod, new SpawnData { DynamicThings = [new(pod, "LanderCapsuleSmall")] });
@@ -97,7 +99,7 @@ internal static class Program
             var human = new Human { StartLocation = selected };
             deliveries.Clear();
             Check(!arrival(human) && deliveries.Count == 2, "Expected exactly one pod and one cargo delivery.");
-            string brutal = !lunar && mode.Contains("BrutalBrutal") ? "BrutalBrutal" : mode.Contains("Brutal") ? "Brutal" : "";
+            string brutal = !lunar && mode.Contains("BrutalBrutal") ? "NightfallBrutalBrutal" : mode.Contains("Brutal") ? "Brutal" : "";
             string expectedCargo = lunar ? (brutal == "" ? "MillerTideMoonLander" : "MillerTideMoonBrutalCrate") :
                 (brutal == "" ? "MillerTideCommunityLander" : $"MillerTide{brutal}Crate");
             Check(deliveries[0].Plan == (brutal == "" ? "LanderCapsuleSmall" : $"MillerTide{brutal}LandingCapsule") &&
@@ -116,10 +118,22 @@ internal static class Program
                 var record = new SpawnData { Id = (string)entry.Attribute("Id"),
                     EventType = Enum.Parse<SpawnEvent>((string)entry.Attribute("Event")) };
                 bool newWorld = record.EventType == SpawnEvent.NewWorld;
-                Human local = human, dedicated = null;
-                Check(shared(record, ref local) == !(fixedSite && newWorld) &&
+                bool orbitalKit = record.EventType == SpawnEvent.NewPlayerKit && mode.Contains("BrutalBrutal");
+                Human local = human, dedicated = null, island = new() { StartLocation = shelf };
+                SpawnData.Kits.Clear();
+                Check(shared(record, ref local) == !(fixedSite && newWorld || orbitalKit) &&
                     shared(record, ref dedicated) == !(fixedSite && newWorld), "Wrong spawn suppression: " + record.Id);
                 Check((local == null) == (newWorld && !fixedSite), "Shared kit followed host to Nightfall.");
+                if (!newWorld)
+                    Check(shared(record, ref island), "Island or blocked orbital start received an orbital kit.");
+                if (orbitalKit)
+                {
+                    Check(SpawnData.Kits.Single() == ("MillerTideBrutalNewPlayer", human), "Lost original orbital reserves.");
+                    world.Id = "Mars";
+                    Check(shared(record, ref local) && SpawnData.Kits.Count == 1, "Intercepted a different world.");
+                    world.Id = TidePlugin.WorldId;
+                }
+                else Check(SpawnData.Kits.Count == 0, "Unrelated kit was replaced.");
             }
             GameManager.Saved[1] = new(1, target.IdHash, 0);
             var custom = target;

@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../runtime/TideExpeditionLayout.cs" />
+    <Compile Include="../../runtime/TideVerticalFlight.cs" />
     <Compile Include="../../runtime/TidePassage.cs;../../runtime/TideFlightView.cs;../../runtime/TideDestinationView.cs" />
     <Compile Include="../../runtime/TideRocketEva.cs;../../runtime/TideRocketEvaTransfer.cs" />
     <Compile Include="../../runtime/TideDestinationSky.cs;../../runtime/TideRocketEvaBerths.cs;../../runtime/TideOrbitalClearance.cs" />

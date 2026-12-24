@@ -43,6 +43,7 @@ internal sealed class TideRainVisuals : IDisposable
     private readonly TideRainShelter shelter = new();
     private int lastEmittedFrame = -1;
     private float pendingDrops;
+    private bool snow;
 
     internal static bool IsRainingAt(float height) =>
         (TideWeatherFront.Current.Electrical || (WeatherManager.IsWeatherEventRunning &&
@@ -144,6 +145,21 @@ internal sealed class TideRainVisuals : IDisposable
             return;
 
         lastEmittedFrame = Time.frameCount;
+        bool frozen = TideClimate.IceActive;
+        if (snow != frozen)
+        {
+            snow = frozen;
+            // Reuse the existing emitter, particle budget and occlusion traces.
+            // Short, soft flakes fall vertically so a single roof probe still suffices.
+            var renderer = emitter.GetComponent<ParticleSystemRenderer>();
+            renderer.lengthScale = frozen ? 1.45f : 14f;
+            var main = rain.main;
+            main.startSize = frozen ? new ParticleSystem.MinMaxCurve(0.065f, 0.14f) :
+                new ParticleSystem.MinMaxCurve(0.018f, 0.043f);
+            rain.Clear();
+            pendingDrops = 0f;
+            impactCount = 0;
+        }
         if (shelter.Refresh(RoomController.World, origin, Time.unscaledTime))
         {
             rain.Clear();
@@ -152,7 +168,7 @@ internal sealed class TideRainVisuals : IDisposable
 
         float elapsed = Time.deltaTime;
         UpdateImpacts(water, daylight, elapsed);
-        pendingDrops = Mathf.Min(MaximumColumnsPerFrame * DropsPerColumn, pendingDrops + elapsed * DropsPerSecond);
+        pendingDrops = Mathf.Min(MaximumColumnsPerFrame * DropsPerColumn, pendingDrops + elapsed * (snow ? 72f : DropsPerSecond));
         int columns = Mathf.FloorToInt(pendingDrops / DropsPerColumn);
         pendingDrops -= columns * DropsPerColumn;
         for (int i = 0; i < columns; i++)
@@ -181,7 +197,7 @@ internal sealed class TideRainVisuals : IDisposable
         bool exposedWater = water.TryRainSurface(x, z, out float surface, out bool calm) && surface > cover;
         if (exposedWater)
             cover = surface;
-        TestedColumn?.Invoke(new Vector3(x, origin.y, z), Mathf.Max(cover, origin.y - 40f));
+        if (!snow) TestedColumn?.Invoke(new Vector3(x, origin.y, z), Mathf.Max(cover, origin.y - 40f));
         if (GetVisibleLifetime(spawnTop, MinimumDropSpeed, MaximumDropLifetime, cover) <= 0f)
             return;
 
@@ -190,8 +206,8 @@ internal sealed class TideRainVisuals : IDisposable
         for (int i = 0; i < DropsPerColumn; i++)
         {
             float height = spawnBottom + (i + Next(0f, 1f)) * bandHeight;
-            float speed = Next(MinimumDropSpeed, MaximumDropSpeed);
-            float naturalLifetime = Next(MinimumDropLifetime, MaximumDropLifetime);
+            float speed = snow ? Next(3.2f, 4.2f) : Next(MinimumDropSpeed, MaximumDropSpeed);
+            float naturalLifetime = snow ? 6.5f : Next(MinimumDropLifetime, MaximumDropLifetime);
             float lifetime = GetVisibleLifetime(height, speed, naturalLifetime, cover);
             if (lifetime <= 0f)
                 continue;
@@ -205,7 +221,7 @@ internal sealed class TideRainVisuals : IDisposable
 
             // The streak stops short to keep its stretched tip dry. Time the
             // ripple to the actual crossing, skipping drops that expire aloft.
-            if (exposedWater && calm)
+            if (!snow && exposedWater && calm)
             {
                 float crossing = (height - surface) / speed;
                 if (crossing <= naturalLifetime)

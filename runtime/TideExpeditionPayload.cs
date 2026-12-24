@@ -8,12 +8,14 @@ using Assets.Scripts.Objects;
 using HarmonyLib;
 using Objects.Rockets;
 using Objects.Rockets.Scanning;
+using Objects.Rockets.UI;
+using UI.Tooltips;
 using UnityEngine;
 
 namespace MillersTide;
 
-// Keep the stock bay, timed Deploy action and payload item. Only the orbital
-// mount payload at one of the nine chart stops gets a local destination.
+// Keep the stock bay, timed Deploy action and payload item. Only the nine
+// expedition stops override CanDeploy and choose their own local position.
 internal sealed class TideExpeditionPayload : IDisposable
 {
     internal const int Endurance = TideExpeditionLayout.Count;
@@ -46,9 +48,40 @@ internal sealed class TideExpeditionPayload : IDisposable
             Dispose();
             throw;
         }
+
+        // The chart artwork identifies the destination, not the actions available.
+        // Keep UI compatibility independent of deployment on a headless host.
+        if (Application.isBatchMode || GameManager.IsBatchMode) return;
+        TideLunarChart.Install(patches);
+        try
+        {
+            patches.Patch(AccessTools.DeclaredMethod(typeof(MapLocation), "Update", Type.EmptyTypes),
+                postfix: new HarmonyMethod(typeof(TideExpeditionPayload), nameof(ShowDeployment)));
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning($"Miller's Tide orbital mount chart hints unavailable. {error.Message}");
+        }
     }
 
     public void Dispose() => patches.UnpatchSelf();
+
+    private static void ShowDeployment(MapLocation __instance, bool ____hovered)
+    {
+        if (!____hovered || WorldManager.CurrentWorldId != TidePlugin.WorldId ||
+            __instance.Node is not { IsCharted: true, BeingDestroyed: false } node) return;
+        if (TideLunarChart.LunarMount(node) is { } lunar && Rocket.IsValidMannedTarget(node))
+        {
+            UITooltipManager.SetTooltip($"Miller's Moon  •  {lunar.DisplayName}\nDestination code {node.Code.String}");
+            return;
+        }
+        string map = SpaceMap.Current?.Data?.Id;
+        bool home = IsHomeOrbit(TidePlugin.WorldId, map, node.NodeType, node.Id);
+        if (!home && Site(TidePlugin.WorldId, map, node.NodeType, node.Id) < 0) return;
+        UITooltipManager.SetTooltip(WorldManager.IsCreative()
+            ? "Orbital mount deployment available. Use an uncrewed rocket with an Orbital Launch Mount Payload."
+            : "Deploy an Orbital Launch Mount Payload here with an uncrewed rocket.\nFor crewed flights, select the finished mount under Low Orbit.");
+    }
 
     internal static int Site(string world, string map, NodeType type, string id)
     {
@@ -57,6 +90,10 @@ internal sealed class TideExpeditionPayload : IDisposable
         int index = TideExpeditionLayout.Index(id);
         return index >= 0 && TideExpeditionLayout.Id(index) == id ? index : -1;
     }
+
+    internal static bool IsHomeOrbit(string world, string map, NodeType type, string id) =>
+        world == TidePlugin.WorldId && map == "MillerTideSpaceMap" &&
+        type == NodeType.Entry && id == "MillerTideCloseOrbit";
 
     private static int Destination(OrbitalLaunchMountPayload payload, out RocketPayloadBay bay, out Rocket ship)
     {
@@ -92,21 +129,31 @@ internal sealed class TideExpeditionPayload : IDisposable
     private static bool Release(OrbitalLaunchMountPayload __instance)
     {
         int site = Destination(__instance, out var bay, out var ship);
-        if (site < 0) return true;
+        var map = SpaceMap.Current;
+        // Stock OnDeploy creates a stage-zero fitting and consumes the payload.
+        // Finish only this delivery, never a placed kit or an existing save's pad.
+        bool home = site < 0 && ship?.CurrentNode is { } nodeAtRelease &&
+            IsHomeOrbit(WorldManager.CurrentWorldId, map?.Data?.Id, nodeAtRelease.NodeType, nodeAtRelease.Id);
+        if (site < 0 && !home) return true;
         // A failed expedition release must never fall back to random low orbit.
         if (!GameManager.RunSimulation || NetworkManager.IsClient || GameManager.GameState != GameState.Running ||
-            GridController.World?.RoomController == null || !Eligible(__instance, bay, ship) ||
-            !bay.OnOff || !bay.Powered || !bay.IsOpen || !(bay.DeployProgress >= 1f) ||
-            ship.RocketMode != RocketMode.Deploy || ship.CurrentAction is not RocketDeploy action ||
-            action.SpaceMapNode != ship.CurrentNode) return false;
+            GridController.World?.RoomController == null) return false;
+        if (home)
+        {
+            if (__instance.IsBeingDestroyed || ship.CurrentNode != map.EntryNode ||
+                !ReferenceEquals(bay.Payload, __instance) || !__instance.CanDeploy()) return false;
+        }
+        else if (!Eligible(__instance, bay, ship) || !bay.OnOff || !bay.Powered || !bay.IsOpen ||
+                 !(bay.DeployProgress >= 1f) || ship.RocketMode != RocketMode.Deploy ||
+                 ship.CurrentAction is not RocketDeploy action || action.SpaceMapNode != ship.CurrentNode) return false;
 
         LaunchMount pad = null;
         try
         {
-            var map = SpaceMap.Current;
+            Vector3 point;
             if (map.BeingDestroyed || map.EntryNode == null || map.LowOrbitHubNode is not { BeingDestroyed: false } ||
-                map.EntryNode.DynamicNodeCount() >= Limit || map.LowOrbitHubNode.DynamicNodeCount() >= Limit ||
-                !TryPosition(site, out Vector3 point))
+                (!home && map.EntryNode.DynamicNodeCount() >= Limit) || map.LowOrbitHubNode.DynamicNodeCount() >= Limit ||
+                !(home ? OrbitalLaunchMountPayload.TryGetFreeDeployPosition(out point) : TryPosition(site, out point)))
             {
                 ship.Report(RocketActionResult.Failure(GameStrings.RocketDeployFailNoFreePosition, __instance));
                 return false;
@@ -124,12 +171,16 @@ internal sealed class TideExpeditionPayload : IDisposable
                 throw new InvalidOperationException("The delivered mount did not register its landing node.");
 
             // A purchased payload must be a valid Survival destination before
-            // anyone can reach it. Only the first lunar starter needs welding.
+            // anyone can reach it. The Moon starter instead finishes at touchdown.
             int final = pad.BuildStates.Count - 1;
             if (pad.CurrentBuildStateIndex != final) pad.UpdateBuildStateAndVisualizer(final, 0);
             if (pad.CurrentBuildStateIndex != final || !pad.IsStructureCompleted)
                 throw new InvalidOperationException("The delivered mount is incomplete.");
-            pad.RenameThing(Names[site] + " • Orbital Mount");
+            // Verify the same destination gate used by the host avionics before
+            // consuming the payload. A failed registration rolls back below.
+            if (!Rocket.IsValidMannedTarget(node))
+                throw new InvalidOperationException("The delivered mount is unavailable to crewed rockets.");
+            if (!home) pad.RenameThing(Names[site] + " • Orbital Mount");
             // Native destruction sets BeingDestroyed immediately, before the
             // deferred removal of the slot occupant and its network update.
             OnServer.Destroy(__instance);
@@ -140,7 +191,7 @@ internal sealed class TideExpeditionPayload : IDisposable
         {
             if (pad && !pad.IsBeingDestroyed && __instance && !__instance.IsBeingDestroyed)
                 OnServer.Destroy(pad);
-            Debug.LogWarning($"Miller's Tide could not deliver the {Names[site]} orbital mount. {error}");
+            Debug.LogWarning($"Miller's Tide could not deliver the {(home ? "low orbit" : Names[site])} orbital mount. {error}");
         }
         return false;
     }

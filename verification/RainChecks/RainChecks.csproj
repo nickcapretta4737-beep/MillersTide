@@ -6,6 +6,7 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../runtime/TideClimate.cs" />
     <Compile Include="../../runtime/TideRainVisuals.cs;../../runtime/TideRainShelter.cs" />
     <Compile Include="../../runtime/TideWeatherFront.cs" />
   </ItemGroup>

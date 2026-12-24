@@ -227,6 +227,8 @@ internal sealed partial class TideLunarDefense : IDisposable
         };
         laser.RepairTools = new ToolBasic { ToolEntry = torch, ToolEntry2 = steel, EntryQuantity2 = 1, EntryTime = 2f };
         var ready = laser.BuildStates[2];
+        if (!GameManager.IsBatchMode && !Application.isBatchMode && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+            TideLunarDefenseVisuals.AddIndicator(laser, ready.Visualizer);
         ready.LinkedGameObjects.Add(input.Transform.gameObject);
         ready.Colliders.Add(input.Collider);
         var button = new GameObject("Laser enable") { layer = laser.gameObject.layer };

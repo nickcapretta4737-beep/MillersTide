@@ -28,13 +28,19 @@ internal sealed class TideWind : IDisposable
     private const float ItemWindCoupling = 0.55f;
     private const float MaximumPlayerAcceleration = 2.5f;
     private const float MaximumItemAcceleration = 4f;
+    private const float ForageRestSpeed = .15f;
+    private const float ForageVerticalTolerance = .015f;
     private const float FullWindPressureKpa = 60f;
     private const float AirflowRefreshSeconds = 0.25f;
+    private const int AirflowSlices = 8;
     private const float IndoorPowerMultiplier = 1.5f;
 
-    private readonly record struct TurbineConditions(Grid3 RotorGrid, float Airflow, bool WithinWeatherHeight, bool Covered)
+    internal readonly record struct TurbineConditions(Grid3 RotorGrid, float Airflow, bool WithinWeatherHeight, bool Covered)
     {
-        internal float WindSpeed => WithinWeatherHeight ? surfaceWindSpeed : dryWindSpeed;
+        // The host synchronizes shelter, not weather. Apply calm at the point
+        // of use so cached geometry or an overlapping gale cannot supply power.
+        internal float WindSpeed => TideWeatherFront.WindStopped ? 0f :
+            WithinWeatherHeight ? surfaceWindSpeed : dryWindSpeed;
 
         internal float Power
         {
@@ -51,8 +57,15 @@ internal sealed class TideWind : IDisposable
     private readonly Harmony physicsPatches = new Harmony(TidePlugin.ModId + ".wind.physics");
     private readonly Harmony rotorPatches = new Harmony(TidePlugin.ModId + ".wind.rotor");
     private readonly TideWindCrossflow crossflow = new();
+    private readonly TideWindSync sync;
+    internal bool UsingServerWind { get; private set; }
+    internal int Surveyed { get; private set; }
     private readonly List<WindTurbineGenerator> turbinesToSample = new();
+    private readonly List<(WindTurbineGenerator Rotor, (int X, int Z, int Y, float East, float North, long Id) Key)> locations = new();
+    private static int registryRevision;
+    private int surveyRevision = -1;
     private readonly Dictionary<long, TurbineConditions> sampledTurbines = new();
+    private long[] sampledIds = Array.Empty<long>();
     private readonly bool tracksTurbines;
     private static bool turbineRegistrySeeded;
     private static readonly FieldInfo RotorPivot = AccessTools.DeclaredField(typeof(WindTurbineGenerator), "bladesTransform");
@@ -62,6 +75,8 @@ internal sealed class TideWind : IDisposable
     private static volatile float dryWindSpeed;
     private static volatile float surfaceWindSpeed;
     private static Vector3 dailyDownwind;
+    private static Vector3 headDirection;
+    private static Quaternion headTarget;
     private static int windPhysicsFrame = -1;
     private static bool windPhysicsActive;
     private static Vector3 physicsWindDirection;
@@ -69,6 +84,8 @@ internal sealed class TideWind : IDisposable
     private static float physicsWindMultiplier;
     private static bool physicsRainActive;
     private float nextAirflowRefresh;
+    private int airflowSlice;
+    private int initialSlices;
     private bool reportedAirflowError;
     private bool reportedRotorError;
 
@@ -146,6 +163,22 @@ internal sealed class TideWind : IDisposable
             rotorPatches.UnpatchSelf();
             Debug.LogWarning($"Miller's Tide could not scale turbine rotation with local airflow. {exception.Message}");
         }
+
+        try
+        {
+            var yaw = AccessTools.DeclaredMethod(typeof(WindTurbineGenerator), "SetTurbineDirection", new[] { typeof(Vector3) });
+            if (yaw != null && RotorHead?.FieldType == typeof(Transform))
+                rotorPatches.Patch(yaw, prefix: new HarmonyMethod(typeof(TideWind), nameof(TurnTurbineHead)));
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"Miller's Tide kept native wind turbine steering. {exception.Message}");
+        }
+        try { sync = new TideWindSync(); }
+        catch (Exception error)
+        {
+            Debug.LogWarning($"Miller's Tide will sample wind locally. {error.Message}");
+        }
     }
 
     private static void TrackTurbine(Thing __0)
@@ -153,7 +186,7 @@ internal sealed class TideWind : IDisposable
         if (__0 is WindTurbineGenerator turbine && !turbine.IsCursor)
         {
             lock (liveTurbines)
-                liveTurbines.Add(turbine);
+                if (liveTurbines.Add(turbine)) ++registryRevision;
         }
     }
 
@@ -162,7 +195,7 @@ internal sealed class TideWind : IDisposable
         if (__0 is WindTurbineGenerator turbine)
         {
             lock (liveTurbines)
-                liveTurbines.Remove(turbine);
+                if (liveTurbines.Remove(turbine)) ++registryRevision;
         }
     }
 
@@ -171,6 +204,7 @@ internal sealed class TideWind : IDisposable
         lock (liveTurbines)
         {
             liveTurbines.Clear();
+            ++registryRevision;
             turbineRegistrySeeded = false;
         }
         conditionsByTurbine = null;
@@ -180,6 +214,7 @@ internal sealed class TideWind : IDisposable
     {
         if (!tracksTurbines)
         {
+            turbinesToSample.Clear();
             foreach (Thing thing in OcclusionManager.AllThings.Active())
             {
                 if (thing is WindTurbineGenerator turbine)
@@ -200,8 +235,28 @@ internal sealed class TideWind : IDisposable
                 }
                 turbineRegistrySeeded = true;
             }
+            if (surveyRevision == registryRevision) return;
+            turbinesToSample.Clear();
             turbinesToSample.AddRange(liveTurbines);
+            surveyRevision = registryRevision;
         }
+
+        // Construction order often alternates between distant bases. Group
+        // nearby rotors in the same time slice to share the actual face and
+        // terrain probes. Only the ordering survives across samples.
+        if (turbinesToSample.Count <= AirflowSlices) return;
+        locations.Clear();
+        foreach (var turbine in turbinesToSample)
+        {
+            if (!turbine || turbine.IsBeingDestroyed) continue;
+            var p = turbine.CenterPosition;
+            locations.Add((turbine, ((int)Math.Floor(p.x / 24f), (int)Math.Floor(p.z / 24f),
+                (int)Math.Floor(p.y / 24f), p.x, p.z, turbine.ReferenceId)));
+        }
+        locations.Sort(static (a, b) => a.Key.CompareTo(b.Key));
+        turbinesToSample.Clear();
+        foreach (var slot in locations) turbinesToSample.Add(slot.Rotor);
+        locations.Clear();
     }
 
     private bool TrySampleRotor(WindTurbineGenerator turbine, GridController world, Vector3 downwind,
@@ -214,11 +269,13 @@ internal sealed class TideWind : IDisposable
             if (!turbine || turbine.IsBeingDestroyed || turbine.GridController != world)
                 return false;
             id = turbine.ReferenceId;
+            if (id <= 0) return false; // A new rotor may still be awaiting its network ID.
             Vector3 rotor = GetRotorPosition(turbine);
             if (!float.IsFinite(rotor.sqrMagnitude))
                 return false;
             bool covered = false;
-            float airSpeed = rotor.y >= TideSchedule.SeaLevelAt(rotor.x) && WorldManager.HasGravityAtHeight(rotor.y)
+            // Measure already rejects rotors above the gravity boundary.
+            float airSpeed = rotor.y >= TideSchedule.SeaLevelAt(rotor.x)
                 ? crossflow.Measure(world, rotor, downwind, out covered)
                 : 0f;
             float speed = float.IsFinite(airSpeed) ? Mathf.Clamp01(airSpeed) : 0f;
@@ -239,57 +296,139 @@ internal sealed class TideWind : IDisposable
 
     internal void RefreshOutdoorAir()
     {
+        Surveyed = 0;
         var world = GridController.World;
-        if (world?.RoomController == null || Time.unscaledTime < nextAirflowRefresh)
+        float now = Time.unscaledTime;
+        if (world?.RoomController == null) return;
+        var remote = sync?.Read(now);
+        if (remote != null)
+        {
+            conditionsByTurbine = remote;
+            UsingServerWind = true;
             return;
-        nextAirflowRefresh = Time.unscaledTime + AirflowRefreshSeconds;
+        }
+        if (UsingServerWind)
+        {
+            // A stale or disconnected host cannot keep driving local readings.
+            UsingServerWind = false;
+            conditionsByTurbine = null;
+            nextAirflowRefresh = now;
+        }
+        if (now < nextAirflowRefresh) return;
 
         try
         {
+            int priorRevision = surveyRevision;
             CollectTurbines();
+            // Spread large banks over the same quarter second. Consecutive
+            // rotors in a batch still share terrain, roof and water probes.
+            // Don't turn the fallback full-world scan into a per-frame job.
+            int count = turbinesToSample.Count;
+            int slices = tracksTurbines && count > 3 ? AirflowSlices : 1;
+            float interval = AirflowRefreshSeconds / slices;
+            float late = now - nextAirflowRefresh;
+            if (slices == 1 || conditionsByTurbine == null)
+            {
+                airflowSlice = 0;
+                initialSlices = slices;
+                nextAirflowRefresh = now;
+                late = 0f;
+            }
+            // A slow frame can span several deadlines. Catch up missing
+            // groups only, without drifting or replaying entire stale cycles.
+            int due = late >= AirflowRefreshSeconds ? slices : 1 + (int)(late / interval);
+            int first = airflowSlice;
+            airflowSlice = (first + due) % slices;
+            nextAirflowRefresh = late >= AirflowRefreshSeconds ? now + interval : nextAirflowRefresh + due * interval;
+
             crossflow.BeginSample();
-            if (!TryGetDownwind(out Vector3 downwind))
+            // Continue measuring the prevailing path during calm. Changes to
+            // doors and roofs must be reflected as soon as the fog lifts.
+            if (!TryGetPrevailingDirection(out Vector3 downwind))
                 downwind = Vector3.right;
 
             Dictionary<long, TurbineConditions> previous = conditionsByTurbine;
             bool changed = previous == null;
-            foreach (WindTurbineGenerator turbine in turbinesToSample)
+            // Only the sampling thread touches this working bank. Reconcile
+            // the roster only when it changes or tracking is unavailable.
+            if (!tracksTurbines || priorRevision != surveyRevision || previous == null)
             {
-                if (!TrySampleRotor(turbine, world, downwind, out long id, out var sample))
-                    continue;
-                sampledTurbines[id] = sample;
-                if (!changed && (!previous.TryGetValue(id, out var old) ||
-                    old.RotorGrid != sample.RotorGrid || !Mathf.Approximately(old.Airflow, sample.Airflow) ||
-                    old.WithinWeatherHeight != sample.WithinWeatherHeight || old.Covered != sample.Covered))
-                    changed = true;
+                sampledTurbines.Clear();
+                if (sampledIds.Length < count) Array.Resize(ref sampledIds, Math.Max(count, sampledIds.Length * 2));
+                for (int i = 0; i < count; ++i)
+                {
+                    var rotor = turbinesToSample[i];
+                    long key = previous != null && rotor && !rotor.IsBeingDestroyed && rotor.GridController == world
+                        ? rotor.ReferenceId : 0;
+                    sampledIds[i] = key;
+                    if (key > 0 && previous.TryGetValue(key, out var prior)) sampledTurbines[key] = prior;
+                }
+            }
+
+            // Invert group = floor(index * slices / count). A delayed frame
+            // can wrap past the end of the bank, but never replay a slice.
+            for (int offset = 0; offset < due; ++offset)
+            {
+                int group = (first + offset) % slices;
+                int start = (group * count + slices - 1) / slices;
+                int end = ((group + 1) * count + slices - 1) / slices;
+                for (int index = start; index < end; ++index)
+                {
+                    ++Surveyed;
+                    long oldId = sampledIds[index];
+                    bool valid = TrySampleRotor(turbinesToSample[index], world, downwind, out long id, out var sample);
+                    if (!valid) id = 0;
+                    if (oldId != id)
+                    {
+                        if (oldId > 0) sampledTurbines.Remove(oldId);
+                        sampledIds[index] = id;
+                    }
+                    if (!valid) continue;
+                    sampledTurbines[id] = sample;
+                    if (!changed && (!previous.TryGetValue(id, out var old) ||
+                        old.RotorGrid != sample.RotorGrid || !Mathf.Approximately(old.Airflow, sample.Airflow) ||
+                        old.WithinWeatherHeight != sample.WithinWeatherHeight || old.Covered != sample.Covered))
+                        changed = true;
+                }
             }
 
             // Workers may still be reading the previous dictionary. Published dictionaries are immutable.
             if (changed || previous.Count != sampledTurbines.Count)
                 conditionsByTurbine = new Dictionary<long, TurbineConditions>(sampledTurbines);
+            // A joining client should never replace its local survey with
+            // just the first slice of a bank while the server is warming up.
+            initialSlices = Math.Max(0, initialSlices - due);
         }
         catch (Exception error)
         {
             conditionsByTurbine = null;
+            surveyRevision = -1;
+            nextAirflowRefresh = now + AirflowRefreshSeconds;
             if (!reportedAirflowError)
                 Debug.LogWarning($"Miller's Tide could not sample turbine airflow: {error.Message}");
             reportedAirflowError = true;
         }
-        finally
-        {
-            turbinesToSample.Clear();
-            sampledTurbines.Clear();
-        }
+        if (initialSlices == 0) sync?.Publish(conditionsByTurbine, now);
     }
 
     internal void ResetSession()
     {
+        sync?.Reset();
+        turbinesToSample.Clear();
+        locations.Clear();
+        sampledTurbines.Clear();
+        surveyRevision = -1;
+        UsingServerWind = false;
+        Surveyed = 0;
         TideGaleWind.Reset();
         dryWindSpeed = surfaceWindSpeed = 0f;
         ClearTurbineRegistry();
         dailyDownwind = default;
+        headDirection = default;
         windPhysicsFrame = -1;
         nextAirflowRefresh = 0f;
+        airflowSlice = 0;
+        initialSlices = 0;
         reportedAirflowError = false;
         reportedRotorError = false;
     }
@@ -335,6 +474,12 @@ internal sealed class TideWind : IDisposable
     internal static bool TryGetDownwind(out Vector3 direction)
     {
         direction = default;
+        return !TideWeatherFront.WindStopped && TryGetPrevailingDirection(out direction);
+    }
+
+    private static bool TryGetPrevailingDirection(out Vector3 direction)
+    {
+        direction = default;
         if (!IsMillerSurfaceSession())
             return false;
 
@@ -351,8 +496,16 @@ internal sealed class TideWind : IDisposable
 
     internal static bool TryGetCoastalAir(out Vector3 direction, out float speed)
     {
+        // A valid calm reading prevents the sky and ocean from substituting
+        // their fallback breeze. No bearing is meaningful in still air.
+        if (TideWeatherFront.WindStopped)
+        {
+            direction = default;
+            speed = 0f;
+            return IsMillerSurfaceSession();
+        }
         speed = surfaceWindSpeed;
-        return TryGetDownwind(out direction);
+        return TryGetPrevailingDirection(out direction);
     }
 
     // Publish m/s each frame, separately from the slower, main-thread rotor geometry checks.
@@ -380,6 +533,11 @@ internal sealed class TideWind : IDisposable
     {
         // Called on simulation workers. Let native exposure, altitude and
         // character rules decide which bodies actually receive the wind.
+        if (TideWeatherFront.WindStopped && IsMillerSurfaceSession())
+        {
+            __result = default;
+            return;
+        }
         float speed = TideGaleWind.Speed;
         if (speed > TideGaleWind.Sustained && __result.sqrMagnitude > 0f && TideDawnStorm.IsActive)
             __result *= speed / TideGaleWind.Sustained;
@@ -416,8 +574,20 @@ internal sealed class TideWind : IDisposable
             return;
 
         Rigidbody body = __instance.ActiveRigidbody;
+        if (!body || body.isKinematic || (!player && body.IsSleeping()))
+            return;
+
+        // Each wake leaves hundreds of loose stacks. Give settled forage a
+        // chance to sleep without a ground cast or changing its native motion.
+        // Falling, thrown or sliding items keep the usual wind response.
+        Vector3 velocity = body.velocity;
+        if (!player && velocity.sqrMagnitude < ForageRestSpeed * ForageRestSpeed &&
+            Mathf.Abs(velocity.y) < ForageVerticalTolerance &&
+            __instance.PrefabName is "ItemCropHay" or "ItemFern" or "ItemPotato" && body.useGravity)
+            return;
+
         var world = GridController.World;
-        if (!body || body.isKinematic || world?.RoomController == null)
+        if (world?.RoomController == null)
             return;
 
         Vector3 position = __instance.CenterPosition;
@@ -431,7 +601,7 @@ internal sealed class TideWind : IDisposable
         // Add only downwind force and let the game's fixed step, traction and player input handle motion.
         float rainMultiplier = physicsRainActive && !WeatherManager.IsAboveStormHeight(position.y) ? RainWindMultiplier : 1f;
         float targetSpeed = physicsWindSpeed * rainMultiplier * (player ? PlayerWindCoupling : ItemWindCoupling);
-        float response = (targetSpeed - Vector3.Dot(body.velocity, physicsWindDirection)) * AirSpeedResponse;
+        float response = (targetSpeed - Vector3.Dot(velocity, physicsWindDirection)) * AirSpeedResponse;
         if (!(response > 0f) || RoomController.IsRoomValid(world.RoomController.GetRoom(position)) ||
             (Cell.IsInCrewModule(new WorldGrid(position), out var cabin) && !cabin.IsOpen) ||
             AtmosphereHelper.IsSubmerged(position))
@@ -444,13 +614,14 @@ internal sealed class TideWind : IDisposable
 
     private static bool TryGetPhysicsWind()
     {
+        if (TideWeatherFront.WindStopped) return false;
         int frame = GameManager.FixedUpdateFrame;
         if (frame != windPhysicsFrame)
         {
             // Native weather updates once per main frame. All objects share the wind for this fixed step.
             windPhysicsFrame = frame;
             windPhysicsActive = !WorldManager.IsGamePaused && !HasNativeStorm() &&
-                TryGetDownwind(out physicsWindDirection) &&
+                TryGetPrevailingDirection(out physicsWindDirection) &&
                 (physicsWindSpeed = SampleCoastalSpeed(out physicsWindMultiplier)) > 0f;
             physicsRainActive = windPhysicsActive && IsOrdinaryRain();
         }
@@ -518,6 +689,29 @@ internal sealed class TideWind : IDisposable
         __0 = Mathf.Clamp01((1f + ClearPeakSpeed / TideGaleWind.Peak) * speed / (ClearPeakSpeed + speed));
     }
 
+    // Visible heads all steer toward the same wind. Share the target, but read
+    // each head's actual pose so a newly built or moved turbine turns immediately.
+    private static bool TurnTurbineHead(Vector3 __0, Transform ___headRotator)
+    {
+        if (!IsMillerSurfaceSession()) return true;
+        if (TideWeatherFront.WindStopped) return false;
+        if (!___headRotator || !(__0.sqrMagnitude > 0f))
+            return true;
+        if (!headDirection.Equals(__0))
+        {
+            headTarget = Quaternion.LookRotation(__0, Vector3.up);
+            headDirection = __0;
+        }
+
+        // Same interpolation as Stationeers. Equals is exact, unlike Unity's
+        // approximate == operator. Don't dirty a settled transform hierarchy.
+        Quaternion current = ___headRotator.rotation;
+        if (current.Equals(headTarget)) return false;
+        Quaternion next = Quaternion.Lerp(current, headTarget, GameManager.DeltaTime * 0.5f);
+        if (!next.Equals(current)) ___headRotator.rotation = next;
+        return false;
+    }
+
     private static bool IsMillerSurfaceSession() =>
         GameManager.GameState == GameState.Running && WorldManager.CurrentWorldId == TidePlugin.WorldId;
 
@@ -529,6 +723,7 @@ internal sealed class TideWind : IDisposable
 
     public void Dispose()
     {
+        sync?.Dispose();
         rotorPatches.UnpatchSelf();
         physicsPatches.UnpatchSelf();
         registryPatches.UnpatchSelf();

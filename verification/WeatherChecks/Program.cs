@@ -1,6 +1,7 @@
 // dotnet run --project verification/WeatherChecks
 // Run the production Weather Station callbacks against simulated game and network services.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -15,6 +16,7 @@ using Weather;
 
 using var signal = new TideWaveSignal();
 using var network = new TideWeatherFilterNetwork();
+TidalKitChecks.Run();
 var sensor = new WeatherStation { Position = new TestVector(0, 20), ReferenceId = 42 };
 int wave = Animator.StringToHash("Wave");
 int rain = Animator.StringToHash("Rain");
@@ -29,6 +31,7 @@ var tooltip = typeof(TideWaveSignal).GetMethod("ShowLocalForecast", flags)!;
 string Inspect()
 {
     var text = new StringBuilder().AppendLine("Base device text");
+    if (sensor.GridController.RoomController.InRoom) text.AppendLine(sensor.ToTooltip() + " must be outside");
     if (sensor.IsWeatherScheduled) text.AppendLine("Incoming weather");
     tooltip.Invoke(null, [sensor, text]);
     return text.ToString();
@@ -139,6 +142,29 @@ foreach (long nextPass in new[] { 0L, 1L })
     Require(Read(LogicType.Time) == 1130, "Landing Shelf should begin with 18:50 on the station");
 }
 
+void CheckKingForecast()
+{
+    TideSchedule.SetMoonDate(new TideSchedule.Frame(0, 0, -1, 1200), 0, 9182);
+    long king = TideSchedule.IsKingTide(20) ? 20 : 24;
+    sensor.Position = new TestVector(0, TideSchedule.SeaLevel);
+    Forecast(-1010, king);
+    Require(Inspect().Contains("KING TIDE") && Read(LogicType.Pressure) == 540, "Advance King Tide advisory");
+    Expect("Do not close a day early", 0, 0, 0);
+    Forecast(20, king);
+    Expect("Existing wave scripts get the usual lead", 1, 30, wave);
+    Forecast(75, king);
+    Expect("King Tide margin after the extended wake", 2, -25, wave);
+    Forecast(79, king);
+    Expect("King Tide cleared", 0, 0, 0);
+    sensor.Position = new TestVector(TideSchedule.HalfReach, 20);
+    Forecast(125 - 1200, king + 1);
+    Expect("King Tide margin survives pass rollover", 2, -25, wave);
+    Forecast(129 - 1200, king + 1);
+    Expect("Previous King Tide cleared at far edge", 0, 0, 0);
+    sensor.Position = new TestVector(0, 20);
+    TideSchedule.SetOceanFrame(null);
+}
+CheckKingForecast();
 Forecast(0);
 Expect("Clear while the wave is still distant", 0, 0, 0);
 Require(Read(LogicType.Time) == 50 && Read(LogicType.Output) == 1 && Read(LogicType.Setting) == 0,
@@ -167,6 +193,31 @@ Expect("Filtered catch-up uses the same local wake", 2, -20, wave);
 Select(0);
 signal.SetFrame(new TideSchedule.Frame(100, 0, 70, 1200), new TideSchedule.Frame(99, 0, 69, 1200));
 Expect("Gates can reopen after catch-up", 0, 0, 0);
+Native("Rain", -5, true);
+Require(TideWaveSignal.CanLandInRain(0), "Ordinary rain should allow landings after catch-up");
+Require(!TideWaveSignal.CanLandInRain(float.NaN), "Missing pad coordinate allowed a landing");
+signal.SetFrame(null);
+Require(!TideWaveSignal.CanLandInRain(0), "Missing forecast allowed a rain exception");
+Forecast(15);
+Require(!TideWaveSignal.CanLandInRain(-460) && TideWaveSignal.CanLandInRain(460), "Landing warning must be local");
+Forecast(15, 1);
+Require(TideWaveSignal.CanLandInRain(-460) && !TideWaveSignal.CanLandInRain(460), "Reversed wave used the wrong pad");
+foreach (double passed in new[] { 20d, 50d, 66.75d })
+{
+    Forecast(passed);
+    Require(!TideWaveSignal.CanLandInRain(0), "Wave warning, crest or wake ignored");
+}
+signal.SetFrame(new TideSchedule.Frame(100, 0, 70, 1200), new TideSchedule.Frame(94, 0, 64, 1200));
+Require(!TideWaveSignal.CanLandInRain(0), "A late server wake must still block the rain exception");
+Forecast(66.85);
+Require(TideWaveSignal.CanLandInRain(0), "Rain should allow landings again after local wake");
+WeatherManager.CurrentWeatherEvent.StormEffect = new object();
+Require(!TideWaveSignal.CanLandInRain(0), "Storm effect treated as normal rain");
+Native(TideDawnStorm.EventId, -5, true);
+Require(!TideWaveSignal.CanLandInRain(0), "Gale mistaken for ordinary rain");
+Native();
+Require(!TideWaveSignal.CanLandInRain(0), "Missing event treated as rain");
+Console.WriteLine("PASS trader rain clearance, pad-local warnings in both directions, crest, wake, lag and dawn gale");
 sensor.Position = new TestVector(-460, 20); // Ten seconds from center at 46 m/s
 Forecast(15);
 Expect("Approaching the nearer station", 1, 25, wave);
@@ -181,7 +232,14 @@ foreach (var (id, hash) in new[] { ("Rain", rain), (TideDawnStorm.EventId, gale)
 {
     Forecast(-100);
     Native(id, 72);
+    WeatherManager.TimerReads = sensor.PositionReads = 0;
     Expect(id + " scheduled", 1, 72, hash);
+    // Read simulates the game's own timer read for NextWeatherEventTime before the postfix.
+    Require(WeatherManager.TimerReads == 2 && sensor.PositionReads == 3,
+        "The three event pins should add one timer query and sample position once per pin");
+    sensor.PositionReads = 0;
+    Require(Read(LogicType.Time) == 150 && Read(LogicType.Horizontal) == 90 &&
+        Read(LogicType.Pressure) > 0 && sensor.PositionReads == 3, "One position sample per wave pin");
     Forecast(0);
     Expect(id + " scheduled before wave warning", 1, 72, hash);
     Require(Read(LogicType.Time) == 50, "Time always reports the tide");
@@ -191,6 +249,9 @@ foreach (var (id, hash) in new[] { ("Rain", rain), (TideDawnStorm.EventId, gale)
     Expect(id + " starts sooner during local warning", 1, 20, wave);
     Select(hash);
     Expect(id + " incoming despite local warning", 1, 4, hash);
+    sensor.GridController.RoomController.Queries = 0;
+    Require(Inspect().Contains("incoming in 4 s") && sensor.GridController.RoomController.Queries == 1,
+        "A filtered tooltip should check outdoor power just once");
     Require(Read(LogicType.Output) == 0 && Read(LogicType.Time) == -1, "Unrelated station reported wave details");
     Select(wave);
     Expect("Wave warning during scheduled weather", 1, 20, wave);
@@ -267,10 +328,20 @@ Expect("Orbit retains native readings", 1, 8, rain);
 sensor.Position = new TestVector(0, 20);
 
 Native();
-foreach (var (id, warning, duration, label) in new[]
+static TideWeatherFront FrontAt(double time, int seed, int shift = 0, int period = 1200, bool galeDay = false)
+{
+    double phase = (time + shift) % period;
+    var frame = TideSchedule.AtSunsets(time, phase, period - phase, 1);
+    if (Math.Abs(frame.SecondsUntilSunset - (period - phase)) > 1e-8)
+        throw new Exception("Wrong solar interval during the crest or wake");
+    return TideWeatherFront.At(time, seed, phase - period / 2d, frame.SecondsUntilSunset, frame.SunsetInterval, galeDay);
+}
+
+foreach (var (id, warning, fixedDuration, label) in new[]
 {
     ("MillerTideSuperstorm", 90, 120, "Electrical superstorm"),
-    ("MillerTideOceanFog", 45, 180, "Dense ocean fog")
+    ("MillerTideOceanFog", 45, 180, "Dense ocean fog"),
+    ("MillerTideDeadCalm", 60, 0, "Dead calm")
 })
 {
     const int seed = -908;
@@ -278,13 +349,18 @@ foreach (var (id, warning, duration, label) in new[]
     double onset = 0;
     for (int time = 0; time < TideWeatherFront.CycleSeconds; time++)
     {
-        var front = TideWeatherFront.At(time, seed);
+        var front = FrontAt(time, seed);
         if (front.Id == id && front.Seconds == 0d) { onset = time; break; }
     }
     Require(onset > 0d, $"No onset for {id}");
+    int duration = fixedDuration == 0 ? FrontAt(onset, seed).CalmDuration : fixedDuration;
     void Sample(double elapsed, double passed = -100d)
     {
-        TideWeatherFront.Current = TideWeatherFront.At(onset + elapsed, seed);
+        TideWeatherFront.Current = FrontAt(onset + elapsed, seed);
+        Require(TideWeatherFront.FogCalm == (id == TideWeatherFront.FogId && elapsed >= 0 && elapsed < duration),
+            "Fog wind/solar state disagrees with the station at a warning or event boundary");
+        Require(TideWeatherFront.WindStopped == (id != TideWeatherFront.SuperstormId && elapsed >= 0 && elapsed < duration),
+            "Wind state disagrees with the published warning or event boundary");
         signal.SetFrame(new TideSchedule.Frame(onset + elapsed, 0, passed, 1200));
     }
     Sample(-warning - 0.01);
@@ -307,6 +383,7 @@ foreach (var (id, warning, duration, label) in new[]
     Expect(id + " during a gale warning", 2, -12.5, hash);
     Select(0);
     Native("Rain", -7, true);
+    Require(TideWaveSignal.CanLandInRain(0) == (id == TideWeatherFront.CalmId), "Unexpected trader clearance for " + id);
     if (id == TideWeatherFront.SuperstormId)
         Expect("Superstorm outranks native rain", 2, -12.5, hash);
     else
@@ -320,26 +397,69 @@ foreach (var (id, warning, duration, label) in new[]
 TideWeatherFront.Current = default;
 Forecast(30);
 
+var calmLengths = new HashSet<int>();
 foreach (int weatherSeed in new[] { int.MinValue, -17, 0, 42, int.MaxValue })
 {
     for (int cycle = 0; cycle < 12; cycle++)
     {
-        int fogSeconds = 0, stormSeconds = 0, warningSeconds = 0;
+        int fogSeconds = 0, stormSeconds = 0, warningSeconds = 0, calmSeconds = 0, expectedCalm = 0;
         for (int second = 0; second < TideWeatherFront.CycleSeconds; second++)
         {
             double time = cycle * TideWeatherFront.CycleSeconds + second;
-            var front = TideWeatherFront.At(time, weatherSeed);
+            var front = FrontAt(time, weatherSeed);
             if (front.Electrical) stormSeconds++;
             if (front.FogActive) fogSeconds++;
+            if (front.CalmActive)
+            {
+                calmSeconds++;
+                if (front.Seconds == 0) expectedCalm = front.CalmDuration;
+                Require(front.FogDensity(0) == 0 && front.Advisory().Contains("DEAD CALM"), "Clear-air calm mixed with fog");
+            }
             if (front.Seconds > 0d) warningSeconds++;
             if (front.Id != null)
-                Require(TideWeatherFront.At(time, weatherSeed).Equals(front) && front.Start - time == front.Seconds,
+                Require(FrontAt(time, weatherSeed).Equals(front) && front.Start - time == front.Seconds,
                     "Rejoining changed the signed event clock");
         }
-        Require(fogSeconds == 360 && stormSeconds == 120 && warningSeconds == 180, "Unexpected weather duty cycle");
+        Require(fogSeconds == 360 && stormSeconds == 120 && warningSeconds == 240, "Unexpected weather duty cycle");
+        Require(calmSeconds is >= 120 and <= 300 && expectedCalm == calmSeconds, "Dead calm length or countdown");
+        calmLengths.Add(calmSeconds);
     }
 }
-Console.WriteLine("PASS 60 seeded cycles of fog, superstorm, warning and deterministic rejoin clocks.");
+Require(calmLengths.Count > 20, "Calm lengths have too little variation");
+Console.WriteLine("PASS 60 seeded cycles of fog, dead calm, superstorm, warning and deterministic rejoin clocks.");
+foreach (int period in new[] { 300, 600, 1200, 1800, 2400, 4800 })
+foreach (bool galeDay in new[] { false, true })
+for (int shift = 0; shift < period; shift += Math.Max(1, period / 53))
+{
+    int warnings = 0, fog = 0, storms = 0, onsets = 0, calmWarnings = 0, calms = 0, expected = 0;
+    for (int t = 0; t < TideWeatherFront.CycleSeconds; ++t)
+    {
+        var f = FrontAt(t, -532, shift, period, galeDay);
+        if (f.Electrical) storms++;
+        if (f.Id == TideWeatherFront.CalmId)
+        {
+            int sinceSunset = (t + shift) % period;
+            Require(t >= 32 * 60 && sinceSunset >= 70 && sinceSunset < period - 100,
+                "Calm overlaps a wave or the initial setup time");
+            Require(!galeDay || sinceSunset < period / 2 - 120 || sinceSunset >= period / 2 + 245,
+                "Calm overlaps a gale");
+            if (f.CalmActive) calms++; else calmWarnings++;
+            expected = f.CalmDuration;
+        }
+        if (f.Id != TideWeatherFront.FogId) continue;
+        int phase = (t + shift) % period;
+        Require(phase >= period / 2 + (galeDay ? 245 : 0), "Fog or warning at night or during the dawn gale");
+        if (f.FogActive) fog++; else warnings++;
+        if (f.Seconds == 0) onsets++;
+    }
+    Require(calms == expected && (expected == 0 ? calmWarnings == 0 : calmWarnings == 60 && expected is >= 120 and <= 300),
+        "Calm or warning truncated by short days or a gale");
+    Require(storms == 120 && onsets <= 2 && warnings == onsets * 45 && fog == onsets * 180,
+        $"Partial or extra weather front at period={period}, shift={shift}, gale={galeDay}");
+    if (period == 1200) Require(onsets == 2, "Normal days must keep both fog banks regardless of start phase");
+}
+Require(TideWeatherFront.At(800, 0, double.NaN, 400).Id == null, "Missing sunrise should inhibit fog");
+Console.WriteLine("PASS daylight-only fog and full warnings across varied day lengths, starts and gale days.");
 
 // Exercise the actual host and client relay including serialization. Simulate
 // different game clocks, then change the event's phase before the regular sync.
@@ -409,9 +529,9 @@ void CheckTemperature(string eventId, bool running, double ambient, double expec
     PlanetaryAtmosphereSimulation.AggregateTemperature = new TemperatureKelvin(ambient);
     if (running) PlanetaryAtmosphereSimulation.WeatherOffset = TemperatureKelvin.Zero;
     cacheTemp.Invoke(null, null);
-    Require(ReadTemperature(WorldSetting.Current.Data.GlobalAtmosphereData) == expected, "Outdoor temperature");
+    Require(Math.Abs(ReadTemperature(WorldSetting.Current.Data.GlobalAtmosphereData) - expected) < 1e-6, "Outdoor temperature");
     Require(ReadTemperature(new GlobalAtmosphereData()) == ambient, "Unrelated atmosphere was changed");
-    Require(PlanetaryAtmosphereSimulation.AggregateTemperature.Value == expected, "Climate display");
+    Require(Math.Abs(PlanetaryAtmosphereSimulation.AggregateTemperature.Value - expected) < 1e-6, "Climate display");
     Require(Math.Abs(PlanetaryAtmosphereSimulation.WeatherOffset.Value - (expected - ambient)) < 1e-6, "Gale offset");
     temperatureCases++;
 }
@@ -425,7 +545,205 @@ foreach (bool host in new[] { true, false })
     CheckTemperature(TideDawnStorm.EventId, true, 431.75, 283.15);
     CheckTemperature(null, false, 429.15, 429.15);
     CheckTemperature("Rain", true, 385.15, 385.15);
+    TideClimate.Update(true, 50, 0, 1200);
+    CheckTemperature(null, false, 423.15, 265.15);
+    CheckTemperature(null, false, 423.15, 265.15);
+    CheckTemperature("Rain", true, 283.15, 238.15);
+    CheckTemperature(TideDawnStorm.EventId, true, 423.15, 238.15);
     WorldManager.CurrentWorldId = "Mars";
     CheckTemperature(TideDawnStorm.EventId, true, 250, 250);
+    TideClimate.Reset();
 }
 Console.WriteLine($"PASS {temperatureCases} host and client gale temperature checks.");
+
+WorldManager.CurrentWorldId = TidePlugin.WorldId;
+// Legacy bases can use only the standard station's wave hash to operate doors.
+// There is deliberately no dedicated station or kit registered for these reads.
+sensor = new WeatherStation { Position = new TestVector(0, 20), ReferenceId = 82 };
+foreach (bool host in new[] { true, false })
+foreach (int filter in new[] { 0, wave })
+foreach (long pass in new[] { 0L, 1L })
+{
+    GameManager.RunSimulation = host;
+    if (host) Select(filter);
+    else TideWeatherFilters.ApplyRemote(sensor.ReferenceId, filter);
+    Native("Rain", -2, true);
+    Forecast(20, pass);
+    Expect("Regular station during rain", 1, 30, wave);
+    Require(Read(LogicType.Time) == 30 && Read(LogicType.Setting) == filter, "Lost standard countdown or filter");
+    Native(TideDawnStorm.EventId, -1, true);
+    Forecast(35, pass);
+    Expect("Gale cannot replace a wave warning", 1, 15, wave);
+    signal.SuspendClock();
+    signal.SuspendClock();
+    Expect("Clock retry must not reopen gates", 2, -1, wave);
+    Require(Read(LogicType.Time) == -1, "A frozen countdown was reported as valid");
+    Forecast(50, pass);
+    Expect("Regular station at impact", 2, 0, wave);
+    Native("Rain", -1, true);
+    Forecast(66.75, pass);
+    Expect("Regular station through the wake", 2, -16.75, wave);
+    signal.SuspendClock();
+    Expect("Clock loss in the wake", 2, -1, wave);
+    Require(!TideWaveSignal.CanLandInRain(0), "Paused tide allowed a rain landing");
+    Native();
+    Forecast(67, pass);
+    Expect("Regular station after confirmed clear", 0, 0, 0);
+    signal.SuspendClock();
+    Expect("No invented warning for a clear station", 0, 0, 0);
+    Forecast(50, pass);
+    signal.SuspendClock();
+    signal.SetFrame(null);
+    Expect("No alarm leaking to another session", 0, 0, 0);
+}
+Console.WriteLine("PASS standard station without tidal kit, both headings, default/Wave filters, host/client, storm changes and clock retries");
+
+sensor = new WeatherStation { PrefabName = TideTidalStation.StructureName, Position = new TestVector(0, 20), ReferenceId = 83 };
+CheckProtection(sensor, true);
+var canRead = typeof(TideWaveSignal).GetMethod("AllowWaveSignalsRead", flags)!;
+var canWrite = typeof(TideWeatherFilters).GetMethod("AllowFilterWrite", flags)!;
+foreach (var pin in new[] { LogicType.Mode, LogicType.Time, LogicType.Power, LogicType.On, LogicType.Error,
+    LogicType.Setting, LogicType.Output, LogicType.NextWeatherEventTime, LogicType.NextWeatherHash })
+{
+    object[] argsRead = { sensor, pin, false };
+    canRead.Invoke(null, argsRead);
+    Require((bool)argsRead[2], "Missing tidal pin " + pin);
+}
+object[] argsWrite = { sensor, LogicType.Setting, true };
+canWrite.Invoke(null, argsWrite);
+Require(!(bool)argsWrite[2], "Tidal filter advertised as writable");
+void Fault(string problem)
+{
+    Expect(problem, 2, -1, wave);
+    Require(Read(LogicType.Error) == 1 && Read(LogicType.Time) == -1 && Read(LogicType.Output) == 1 &&
+        Inspect().Contains("unavailable"), "Unsafe tidal fallback for " + problem);
+}
+foreach (bool host in new[] { true, false })
+{
+    GameManager.RunSimulation = host;
+    CheckKingForecast();
+    TideWeatherFilters.ApplyRemote(sensor.ReferenceId, rain);
+    Require(!(bool)write.Invoke(null, [sensor, LogicType.Setting, (double)rain])! &&
+        Read(LogicType.Setting) == wave, "Tidal filter changed");
+    foreach (bool indoors in new[] { true, false })
+    foreach (string weather in new[] { "Rain", TideDawnStorm.EventId, "MillerTideSuperstorm", "MillerTideOceanFog", "MillerTideDeadCalm" })
+    {
+        sensor.GridController.RoomController.InRoom = indoors;
+        Native(weather, 2);
+        Forecast(19.75);
+        Expect("Dedicated clear", 0, 0, 0);
+        Require(Read(LogicType.Time) == 30.25 && Read(LogicType.Output) == 0 && Read(LogicType.Error) == 0,
+            "Distant wave or unrelated storm raised local alarm");
+        var tip = Inspect();
+        Require(!tip.Contains("outside") && !tip.Contains("Incoming weather") && tip.Contains("31 s") &&
+            tip.Contains("Base device text"), "Misleading station tooltip: " + tip);
+        Forecast(20);
+        Expect("Dedicated lead", 1, 30, wave);
+        Require(Read(LogicType.Output) == 1 && Read(LogicType.Time) == 30, "Lead signal");
+        Native(weather, -1, true);
+        Forecast(50);
+        Expect("Dedicated crest", 2, 0, wave);
+        Forecast(66.75);
+        Expect("Dedicated wake", 2, -16.75, wave);
+        Require(Read(LogicType.Time) == 0 && Read(LogicType.Output) == 1, "Wake protection");
+        Forecast(66.85);
+        Expect("Dedicated clear after wake", 0, 0, 0);
+        Require(Read(LogicType.Time) > 30 && Read(LogicType.Output) == 0, "Reopen after local tail");
+    }
+    sensor.Position = new TestVector(460, 20);
+    Forecast(15, 1);
+    Expect("Reverse local pass", 1, 25, wave);
+    sensor.Position = new TestVector(0, 20);
+    Forecast(0);
+    sensor.Powered = false; Fault("Power cut"); sensor.Powered = true;
+    sensor.OnOff = false; Fault("Switched off"); sensor.OnOff = true;
+    sensor.Error = 1; Fault("Device fault"); sensor.Error = 0;
+    sensor.IsStructureCompleted = false; Fault("Incomplete"); sensor.IsStructureCompleted = true;
+    sensor.IsBeingDestroyed = true; Fault("Demolition"); sensor.IsBeingDestroyed = false;
+    sensor.Position = new TestVector(0, 1200); Fault("Orbit"); sensor.Position = new TestVector(0, 20);
+    Forecast(10);
+    signal.SuspendClock(); Fault("Clock interrupted");
+    signal.SetFrame(null); Fault("Clock missing");
+    signal.SetFrame(new TideSchedule.Frame(double.NaN, 0, 70, 1200)); Fault("Corrupt clock");
+    signal.SetFrame(new TideSchedule.Frame(100, 0, 70, 1200), new TideSchedule.Frame(94, 0, 64, 1200));
+    Fault("Server still applying wake");
+    Forecast(71);
+    Require(Read(LogicType.Error) == 0 && Read(LogicType.Time) > 30, "Clock recovery");
+}
+WorldManager.CurrentWorldId = "Mars";
+CheckProtection(sensor, false);
+Require(Read(LogicType.Time) == 999 && Read(LogicType.Setting) == 999, "Dedicated station leaked to another map");
+Console.WriteLine("PASS Tidal Weather Station host/client, sealed and outdoor rooms, overlaps, pin access, damage, timing and faults.");
+
+int shower = Animator.StringToHash("MillerTideAsteroidShower");
+int solar = Animator.StringToHash("MillerTideSolarStorm");
+const int lunarSeed = TideLunarImpacts.ShowerSeed;
+void PublishMoon(double elapsed, double day = 1200)
+{
+    WorldManager.Seed = lunarSeed;
+    signal.SetFrame(new TideSchedule.Frame(elapsed, 0, 50, day));
+    // The IC thread must use the seed that came with this clock sample.
+    WorldManager.Seed = lunarSeed + 1;
+}
+
+foreach (bool host in new[] { true, false })
+foreach (float y in new[] { 3384f, 2360f })
+{
+    WorldManager.CurrentWorldId = TidePlugin.WorldId;
+    GameManager.RunSimulation = host;
+    var moon = new TestVector(-768, y, -768);
+    sensor = new WeatherStation { Position = moon, ReferenceId = 84 };
+    Native("Rain", 12);
+    signal.SetFrame(null);
+    Expect("Lunar station before synchronization", 0, 0, 0);
+    Require(Inspect().Contains("unavailable"), "Missing lunar clock reported clear");
+    const double strike = 8d * 1200;
+    PublishMoon(strike - 30.01);
+    Expect("No lunar reading from surface rain", 0, 0, 0);
+    Require(!Inspect().Contains("Incoming weather"), "Surface forecast on the Moon");
+    PublishMoon(strike - 30);
+    sensor.PositionReads = 0;
+    Expect("Lunar shower warning", 1, 30, shower);
+    Require(sensor.PositionReads == 3 && Inspect().Contains("asteroid shower in 30 s"), "Lunar sampling or tooltip");
+    Require(Read(LogicType.Output) == 0 && Read(LogicType.Time) == -1 && Read(LogicType.Setting) == 0,
+        "Surface wave pins leaked to the Moon");
+    sensor.Powered = false; Expect("Unpowered lunar station", 0, 0, 0); sensor.Powered = true;
+    sensor.OnOff = false; Expect("Lunar station off", 0, 0, 0); sensor.OnOff = true;
+    sensor.Error = 1; Expect("Lunar station fault", 0, 0, 0); sensor.Error = 0;
+    sensor.GridController.RoomController.InRoom = true;
+    Expect("Enclosed lunar station", 0, 0, 0);
+    Require(Inspect().Contains("must be outside"), "Indoor lunar warning lost");
+    sensor.GridController.RoomController.InRoom = false;
+    PublishMoon(strike);
+    Expect("First asteroid", 2, 0, shower);
+    PublishMoon(strike + 86.875);
+    Expect("Last impact afterglow", 2, -86.875, shower);
+    signal.SuspendClock();
+    Expect("Interrupted known shower", 2, -1, shower);
+    PublishMoon(strike + 87.5);
+    Expect("Shower cleared", 0, 0, 0);
+    double storm = TideSpaceWeather.Start(1, lunarSeed) * 1200d;
+    PublishMoon(storm - 30);
+    Expect("Solar warning", 1, 30, solar);
+    PublishMoon(storm);
+    Expect("Solar onset", 2, 0, solar);
+    PublishMoon(storm + 89.75);
+    Expect("Solar event", 2, -89.75, solar);
+    Require(Inspect().Contains("Solar storm active"), "Missing solar tooltip");
+    PublishMoon(storm + 90);
+    Expect("Solar recovery", 0, 0, 0);
+    PublishMoon(8d * 120 - 25, 120);
+    Require(TideSpaceWeather.Age(8d * 120 - 25, 120, lunarSeed) is > 0 and < 90, "Solar overlap fixture");
+    Expect("Shower warning outranks an active solar event", 1, 25, shower);
+    sensor.Position = new TestVector(0, 20);
+    Expect("Island remains on local wave", 2, 0, wave);
+    sensor.Position = new TestVector(-768, y, 1500);
+    Expect("Open space at Moon height uses native weather", 1, 12, rain);
+    sensor.Position = moon;
+    sensor.PrefabName = TideTidalStation.StructureName;
+    Fault("Dedicated station on Moon remains unavailable");
+    sensor.PrefabName = "StructureWeatherStation";
+    WorldManager.CurrentWorldId = "Mars";
+    Expect("No Moon readings on another map", 1, 12, rain);
+}
+Console.WriteLine("PASS lunar station host/client, both layouts, signed alarms, storm priority, faults and map isolation.");

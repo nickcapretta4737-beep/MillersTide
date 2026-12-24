@@ -8,7 +8,6 @@ namespace MillersTide;
 
 internal sealed class TideGaleTemperature : IDisposable
 {
-    private static readonly TemperatureKelvin ColdFront = new(283.15d);
     private readonly Harmony patches = new(TidePlugin.ModId + ".galeTemperature");
 
     internal TideGaleTemperature()
@@ -37,24 +36,29 @@ internal sealed class TideGaleTemperature : IDisposable
     // atmosphere cells, sealed rooms and stored gases to the native simulation.
     private static void CoolOutsideAir(GlobalAtmosphereData __0, ref TemperatureKelvin __result)
     {
-        if (TideDawnStorm.IsActive && __0 != null && ReferenceEquals(__0, WorldSetting.Current?.Data?.GlobalAtmosphereData))
-            __result = ColdFront;
+        if (WorldManager.CurrentWorldId != TidePlugin.WorldId || __0 == null ||
+            !ReferenceEquals(__0, WorldSetting.Current?.Data?.GlobalAtmosphereData)) return;
+        var climate = TideClimate.Current;
+        bool gale = TideDawnStorm.IsActive;
+        if (climate.Enabled || gale)
+            __result = new TemperatureKelvin(climate.AirKelvin(__result.ToDouble(), gale));
     }
 
     private static void UpdateClimateCache()
     {
         // Stationeers calculates the climate display separately from the gas
         // mix. Each tick supplies a fresh aggregate, even when the gale ends.
-        if (TideDawnStorm.IsActive)
-        {
-            PlanetaryAtmosphereSimulation.WeatherOffset += ColdFront - PlanetaryAtmosphereSimulation.AggregateTemperature;
-            PlanetaryAtmosphereSimulation.AggregateTemperature = ColdFront;
-        }
-        else if (!WeatherManager.IsWeatherEventRunning && WorldManager.CurrentWorldId == TidePlugin.WorldId)
-        {
-            // The native cache leaves the previous weather offset on display.
+        if (WorldManager.CurrentWorldId != TidePlugin.WorldId) return;
+        // Clear the previous offset on every clear tick before applying today's correction.
+        if (!WeatherManager.IsWeatherEventRunning)
             PlanetaryAtmosphereSimulation.WeatherOffset = TemperatureKelvin.Zero;
-        }
+        var climate = TideClimate.Current;
+        bool gale = TideDawnStorm.IsActive;
+        if (!climate.Enabled && !gale) return;
+        var source = PlanetaryAtmosphereSimulation.AggregateTemperature;
+        var outside = new TemperatureKelvin(climate.AirKelvin(source.ToDouble(), gale));
+        PlanetaryAtmosphereSimulation.WeatherOffset += outside - source;
+        PlanetaryAtmosphereSimulation.AggregateTemperature = outside;
     }
 
     public void Dispose() => patches.UnpatchSelf();

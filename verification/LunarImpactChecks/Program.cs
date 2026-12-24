@@ -37,6 +37,7 @@ void Clear()
 }
 
 var intervals = new HashSet<long>();
+var firstHits = new HashSet<(float, float)>();
 var start = new Vector3(-767, 2360, -767);
 float farthest = 0;
 using var run = new TideLunarImpacts();
@@ -66,7 +67,8 @@ for (int seed = -250; seed < 250; seed++)
     Check(first.SequenceEqual(Enumerable.Range(0, first.Length).Select(run.Center)), "Replay differs");
     Clear();
     run.Plan(seed);
-    Check((run.Center(0) - start).magnitude <= 11f, "No impact near landing area");
+    Check((run.Center(0) - start).magnitude <= 39f, "No impact near landing area");
+    firstHits.Add((run.Center(0).x, run.Center(0).z));
     for (int i = 0; i < TideLunarImpacts.Count; i++)
     {
         var c = run.Center(i);
@@ -75,6 +77,8 @@ for (int seed = -250; seed < 250; seed++)
     }
 }
 Check(farthest is > 845 and < 858, "Open-ground footprint should reach the outer plateau");
+Check(firstHits.Count >= 160, "Opening impacts still repeat around the landing pad");
+Console.WriteLine($"PASS {firstHits.Count} distinct first impacts in 500 plans, all within 39 m");
 Check(intervals.SetEquals([6L, 7L, 8L, 9L, 10L]), "Shower interval");
 Console.WriteLine("PASS 50,000 intervals, 500 plans, disjoint 3x3 squares and replay after base removal");
 

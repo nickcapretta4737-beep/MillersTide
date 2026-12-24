@@ -4,7 +4,6 @@ using System.IO;
 using Assets.Scripts;
 using Assets.Scripts.GridSystem;
 using Assets.Scripts.Networking;
-using Assets.Scripts.Objects.Entities;
 using LaunchPadBooster.Networking;
 using UnityEngine;
 
@@ -27,6 +26,7 @@ internal sealed partial class TideSpillNetwork
             WorldManager.IsGamePaused) return;
         ++sequence;
         var clients = NetworkBase.Clients;
+        observers.Begin();
         for (int i = clients.Count - 1; i >= 0; i--)
         {
             try
@@ -35,18 +35,14 @@ internal sealed partial class TideSpillNetwork
                 var client = clients[i];
                 if (client == null || client.IsHost || client.state != ClientState.Ready) continue;
                 int count = 0;
-                foreach (Human player in Human.AllHumans)
+                if (cells.Length > 0 && observers.Find(client.ClientId, out Vector3 point))
                 {
-                    if (!player || player.IsBeingDestroyed || player.IsDead || player.OwnerClientId != client.ClientId)
-                        continue;
-                    Vector3 point = player.CenterPosition;
                     foreach (var cell in cells)
                     {
                         if (!((cell.Grid.ToVector3() - point).sqrMagnitude <= 16f * 16f)) continue;
                         nearby[count++] = cell;
                         if (count == nearby.Length) break;
                     }
-                    break;
                 }
                 if (count == 0 && !flowingClients.Remove(client.ClientId)) continue;
                 if (count > 0) flowingClients.Add(client.ClientId);

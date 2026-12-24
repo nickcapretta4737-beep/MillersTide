@@ -24,7 +24,8 @@
       <Name Value="LowOrbitHub" />
       <MapDisplay X="0" Y="0">
         <Icon Id="StandardNode01" Size="3" />
-        <DynamicPanel Orientation="1" Offset="40" />
+        <!-- Keep multiple columns of mounts clear of Endurance to the left. -->
+        <DynamicPanel Orientation="2" Offset="64" Grow="true" />
       </MapDisplay>
     </LowOrbitHub>
     <Node Id="MillerTideEndurance" Code="1" IsCharted="true">

@@ -41,8 +41,8 @@ internal sealed class TideShoreForage
         if (pass != plannedPass)
             ChooseDeposits(world, pass, normal, seaLevel);
 
-        float previousTail = previousFront - TideSchedule.WaveTailReach;
-        float currentTail = currentFront - TideSchedule.WaveTailReach;
+        float previousTail = previousFront - TideSchedule.TailReachForPass(pass);
+        float currentTail = currentFront - TideSchedule.TailReachForPass(pass);
         for (int index = FirstGroundDepositAfter(previousTail); index < plan.Count; index++)
         {
             var deposit = plan[index];
@@ -138,12 +138,14 @@ internal sealed class TideShoreForage
         ChooseGroundDeposits(new System.Random(seed), pass, normal);
         deckPatches.Clear();
         selectedDeckPatches.Clear();
+        // Deck forage uses the regular high-water envelope even on neap nights.
+        float deckCeiling = seaLevel + DeckHeight(pass);
         foreach (Structure support in GridController.AllStructuresPool.Active())
         {
             if (!TideForageDeck.IsCandidate(support) || support.GridController != world)
                 continue;
             Vector3 center = support.CenterPosition;
-            if (center.y < seaLevel - 2f || center.y >= seaLevel + TideSchedule.CrestHeight ||
+            if (center.y < seaLevel - 2f || center.y >= deckCeiling ||
                 Mathf.Abs(center.x) >= TideSchedule.HalfReach)
                 continue;
             var patch = new Vector2Int(Mathf.FloorToInt(center.x / DeckPatchWidth), Mathf.FloorToInt(center.z / DeckPatchWidth));
@@ -216,10 +218,13 @@ internal sealed class TideShoreForage
         float x = side * (0.34f + 0.30f * (draw & 255) / 255f);
         float z = -0.60f + 1.20f * ((draw >> 8) & 255) / 255f;
         Vector3 center = support.CenterPosition;
-        float crestTop = seaLevel + TideSchedule.CrestHeight;
+        float crestTop = seaLevel + DeckHeight(plannedPass);
         return TideForageDeck.TryGetSurface(world, support, center + new Vector3(x, 0f, z), seaLevel, crestTop, out top) ||
             TideForageDeck.TryGetSurface(world, support, center, seaLevel, crestTop, out top);
     }
+
+    private static float DeckHeight(long pass) =>
+        TideSchedule.IsKingTide(pass) ? TideSchedule.MaximumCrestHeight : TideSchedule.CrestHeight;
 
     private static int SeedForPass(long pass) => unchecked((int)Rank(WorldManager.Seed, pass));
 
@@ -274,7 +279,9 @@ internal sealed class TideShoreForage
             item = OnServer.Create<Stackable>(prefab, position + Vector3.up * ItemLift, Quaternion.identity);
             if (item.ReferenceId <= 0)
                 throw new InvalidOperationException("The washed-up forage item could not be registered.");
-            item.SetQuantity(Math.Min(count, item.MaxQuantity));
+            // Apply at creation for both shores and decks. Keep the quantity
+            // draws above so other crops and sites stay stable across reloads.
+            item.SetQuantity(prefabName == Potato ? 1 : Math.Min(count, item.MaxQuantity));
             return true;
         }
         catch (Exception error)

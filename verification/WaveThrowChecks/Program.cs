@@ -46,7 +46,7 @@ static float Fly(Human player, Vector3 direction, float drag)
 int count = 0;
 foreach (Vector3 direction in new[] { Vector3.left, Vector3.right })
 foreach (float dt in new[] { 0.01f, 0.02f, 1f / 30f, 0.05f })
-foreach (float pressure in new[] { 1e-8f, 15f, 120f, 360f })
+foreach (float pressure in new[] { 1e-8f, 15f, 120f, 360f, TideSchedule.MaximumPressurePsi })
 foreach (float drag in new[] { 0f, 4.6f })
 foreach (var mode in new[] { MovementController.Mode.Animation, MovementController.Mode.JetpackGravity,
                              MovementController.Mode.Grab, MovementController.Mode.Ladder })
@@ -59,7 +59,7 @@ foreach (var mode in new[] { MovementController.Mode.Animation, MovementControll
     Apply(player, direction, pressure);
     OnContact(player.MovementController, new Collision(Vector3.up));
     float distance = Fly(player, direction, drag);
-    Check(pressure != 360 || distance >= 96, "Stronger hit did not carry further");
+    Check(pressure < 360 || distance >= 96, "Stronger hit did not carry further");
     count++;
 }
 Console.WriteLine($"PASS {count} open throws in both directions, 80–96 m targets under gravity, resistance and speed caps");
@@ -201,7 +201,9 @@ using var relay = new TidePlayerWaveNetwork(Apply);
 var remote = new Human { HasAuthority = false, IsLocalPlayer = false };
 NetworkBase.Clients.Add(new() { ClientId = 9 });
 NetworkBase.Clients.Add(new() { ClientId = remote.OwnerClientId });
-relay.Send(remote, Vector3.left, 360f, 3);
+relay.Send(remote, Vector3.left, TideSchedule.MaximumPressurePsi + 1, 3);
+Check(Messages.Sent.Count == 0, "Accepted pressure above a King Tide");
+relay.Send(remote, Vector3.left, TideSchedule.MaximumPressurePsi, 3);
 Check(Messages.Sent.Count == 1 && Messages.Sent[0].Client.ClientId == remote.OwnerClientId, "Wrong recipient");
 Check(!Advance(remote.MovementController), "Moved proxy");
 GameManager.RunSimulation = false;

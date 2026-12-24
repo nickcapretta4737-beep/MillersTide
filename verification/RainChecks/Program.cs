@@ -113,6 +113,14 @@ RoomController.World.RoomLookup.Clear();
 Step(1, 4);
 Step(22);
 Check(hits.Count == 0 && drops.Count > 0, "Reopened sky restarts rainfall without stale impacts");
+TideClimate.Update(true, 50, 0, 1200);
+Step(480);
+Check(drops.Count > 0 && drops.All(d => d.velocity.y >= -4.2f && d.velocity.y <= -3.2f)
+    && hits.Count == 0, "Slow winter flakes respect cover without raindrop splashes");
+TideClimate.Reset();
+Step(160);
+Check(drops.Count > 0 && drops.All(d => d.velocity.y <= -15f) && hits.Count > 0,
+    "Thaw restores rain and water rings");
 rain.Dispose();
 Check(streaks.Owner.Destroyed && ParticleSystem.All.All(p => p.Owner.Renderer.sharedMaterial.Destroyed &&
     p.Owner.Renderer.sharedMaterial.mainTexture.Destroyed), "Disposal releases both materials and textures");

@@ -22,6 +22,7 @@ namespace Assets.Scripts.GridSystem
 
 namespace Assets.Scripts
 {
+    internal static class GameManager { internal static int FixedUpdateFrame; }
     internal sealed class RoomController
     {
         internal readonly HashSet<Grid3> Sealed = [];
@@ -32,10 +33,11 @@ namespace Assets.Scripts
     {
         internal static readonly GridController World = new();
         internal readonly RoomController RoomController = new();
-        internal static GridController AllStructuresPool => World;
+        internal Dictionary<Grid3, List<Structure>> FaceLookup => FaceIndex ??
+            Panes.SelectMany(part => (part.BlockingGrids ?? []).Select(face => (face, part)))
+                .GroupBy(pair => pair.face).ToDictionary(group => group.Key, group => group.Select(pair => pair.part).ToList());
         internal readonly List<Structure> Panes = [];
         internal readonly HashSet<Grid3> Solid = [];
-        internal List<Structure> Active() => Panes;
         internal int FaceChecks;
         internal Dictionary<Grid3, List<Structure>> FaceIndex;
         internal IEnumerable<Structure> GetFaceStructures(Grid3 face)
@@ -81,8 +83,12 @@ namespace MillersTide
     internal static class TideSurfProfile { internal const float MaximumCrest = .8f; }
     internal static class TideWaterMotion
     {
-        internal static float LiquidSurface(AtmosphericsController world, Grid3 cell) =>
-            world.Surfaces.GetValueOrDefault(cell, float.NegativeInfinity);
+        internal static int Reads;
+        internal static float LiquidSurface(AtmosphericsController world, Grid3 cell)
+        {
+            Reads++;
+            return world.Surfaces.GetValueOrDefault(cell, float.NegativeInfinity);
+        }
     }
     internal sealed class TideVisuals
     {
@@ -90,7 +96,8 @@ namespace MillersTide
         internal Func<Vector3, float> Wave;
         internal bool WaveVisible => Wave != null;
         internal bool Distant;
-        internal bool WaveAtPane(float x) => WaveVisible && !Distant;
+        internal float MaxY = float.PositiveInfinity;
+        internal bool WaveAtPane(float x, float bottom) => WaveVisible && !Distant && bottom <= MaxY;
         internal float WaveDepthAt(Vector3 point) => Wave?.Invoke(point) ?? 0f;
         internal int SurfaceQueries;
         internal float SurfaceHeightAt(Vector3 point) { SurfaceQueries++; return Swell; }

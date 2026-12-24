@@ -5,7 +5,7 @@ namespace MillersTide;
 
 internal sealed class TideMenuGlyph : MaskableGraphic
 {
-    internal enum Mark { Wave, New, Load, Tutorials, Join, Workshop, Scenarios, Settings, Appearance, Arrow }
+    internal enum Mark { Wave, New, Load, Tutorials, Join, Workshop, Scenarios, Settings, Appearance, Arrow, Check }
 
     private Mark mark;
     private readonly Vector2[] points = new Vector2[72];
@@ -113,6 +113,10 @@ internal sealed class TideMenuGlyph : MaskableGraphic
                 Begin(5, 28);
                 Curve(5, 17, 27, 17, 27, 28);
                 Stroke(mesh);
+                break;
+            case Mark.Check:
+                Begin(3, 16); To(12, 25); To(29, 6);
+                Stroke(mesh, 5f);
                 break;
             case Mark.Arrow:
                 Begin(5.5f, 2.5f); To(11, 8); To(5.5f, 13.5f);

@@ -9,6 +9,7 @@
     <Managed Condition="!Exists('$(Managed)\Assembly-CSharp.dll')">$(GamePath)\rocketstation_DedicatedServer_Data\Managed</Managed>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../runtime/TideClimate.cs" />
     <Compile Include="../../runtime/TideOceanTemperature.cs" />
     <Compile Include="../../runtime/TideVentTemperature.cs;../../runtime/TideLunar.cs;../../runtime/TideSchedule.cs" />
     <Compile Include="../../runtime/TideOceanScanner.cs" />

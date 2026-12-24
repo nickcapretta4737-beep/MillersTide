@@ -12,7 +12,8 @@ internal sealed class TideSolar : IDisposable
     // Installed Vulcan2 uses Janus's 2402 W/m² at 1 AU, and its closest
     // distance is 1.2 AU × (1 - 0.30) = 0.84 AU.
     private const float VulcanPeakIrradiance = 2402f / (0.84f * 0.84f);
-    private const float OutputMultiplier = 1.5f;
+    private const float OutputMultiplier = 0.75f;
+    private const float FogMultiplier = 0.10f;
     private readonly Harmony patches = new Harmony(TidePlugin.ModId + ".solar");
 
     internal TideSolar()
@@ -23,7 +24,7 @@ internal sealed class TideSolar : IDisposable
         {
             patches.Patch(output,
                 transpiler: new HarmonyMethod(typeof(TideSolar), nameof(UseMillerPanelRules)),
-                postfix: new HarmonyMethod(typeof(TideSolar), nameof(BoostPanelOutput)));
+                postfix: new HarmonyMethod(typeof(TideSolar), nameof(ScalePanelOutput)));
         }
         catch
         {
@@ -72,16 +73,22 @@ internal sealed class TideSolar : IDisposable
     private static bool StormAffectsPanel(float height) =>
         !TideDawnStorm.IsActive && WeatherManager.CurrentEventAffects(height);
 
-    private static void BoostPanelOutput(SolarPanel __instance, ref float __result)
+    private static void ScalePanelOutput(SolarPanel __instance, ref float __result)
     {
         // Scale the output after the stock nonlinear limit. Incidence and panel
         // damage are applied separately by SolarPanel.GenerationRate.
-        if (WorldManager.CurrentWorldId == TidePlugin.WorldId)
+        if (WorldManager.CurrentWorldId != TidePlugin.WorldId) return;
+        var position = __instance.Position;
+        float scale = OutputMultiplier;
+        // Fog and eclipses cover the same surface layer, including tall bases.
+        if (position.y < 1000f)
         {
-            float yield = TideLunarSite.Contains(__instance.Position) ? TideSpaceWeather.LunarYield :
-                __instance.Position.y < 1000f ? 1f - 0.90f * TideMoon.Eclipse : 1f;
-            __result *= OutputMultiplier * yield;
+            scale *= TideClimate.Current.Solar * (1f - 0.90f * TideMoon.Eclipse);
+            if (TideWeatherFront.FogCalm) scale *= FogMultiplier;
         }
+        else if (TideLunarSite.Contains(position))
+            scale *= TideSpaceWeather.LunarYield;
+        __result *= scale;
     }
 
     public void Dispose() => patches.UnpatchSelf();

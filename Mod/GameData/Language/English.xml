@@ -13,7 +13,7 @@
     <Record><Key>MillerTideBrutalCommunityName</Key><Value>Brutal Community (Miller's Tide)</Value></Record>
     <Record><Key>MillerTideBrutalBrutalName</Key><Value>Brutal Brutal (Miller's Tide)</Value></Record>
     <Record><Key>MillerTideBrutalBrutalCommunityName</Key><Value>Brutal Brutal Community (Miller's Tide)</Value></Record>
-    <Record><Key>MillerTideDescription</Key><Value>New worlds begin at night after the wake clears. Bring supplies into airtight shelter before the 210 m wave reaches Landing Shelf at the next sunset. Gargantua's accretion disk gives the surface a dim light. An hour here corresponds to roughly seven years far from the black hole. Days reach 150 °C and nights cool to 10 °C. The outdoor air starts with 10% oxygen, 2% steam, 0.5% hydrochloric acid, 0.75% ozone, 3% carbon dioxide and 1% pollutant. Rain brings stronger winds, lightning and thunder. Collect seawater and split it for fuel. Check the air before opening your helmet. The HARM Suit protects the wearer from the wave.</Value></Record>
+    <Record><Key>MillerTideDescription</Key><Value>New worlds begin at night after the wake clears. Bring supplies into airtight shelter before the 210 m wave reaches Landing Shelf at the next sunset. Gargantua's accretion disk gives the surface a dim light. An hour here corresponds to roughly seven years far from the black hole. Seasons are on by default. Summer days reach 150 °C. Winter nights can drop to −35 °C. Protect still water from freezing and look for sea ice offshore. The outdoor air starts with 2% oxygen, 0.2% steam, 0.5% hydrochloric acid, 0.75% ozone, 3% carbon dioxide and 1% pollutant. Filter oxygen and purify seawater. Store power for windless periods. Check the air before opening your helmet. The HARM Suit protects the wearer from the wave.</Value></Record>
     <Record><Key>MillerTideStandardDescription</Key><Value>Share one Mk II lander with 60 steel frames, 150 steel sheets in total, one Mk II oxygen tank and a 12 L water canister in the green hydroponics crate. The crate also holds five switchgrass seeds and five soybean seeds. Finish the welded starter autolathe near your landing site with cable, plastic and a screwdriver. Move the supplies into an airtight shelter before the first wave. The airlock crate includes two door kits and four steel sheets. The electrical crate includes six upright wind turbine kits, a station battery kit and two steel sheets. The portable AC needs coolant.</Value></Record>
     <Record><Key>MillerTideStandardCommunityDescription</Key><Value>Each new Stationeer receives a personal Mk II lander with 60 steel frames, 150 steel sheets, one Mk II oxygen tank and a 12 L water canister in the green crate alongside five switchgrass seeds and five soybean seeds. The orange crate includes six upright wind turbine kits. The yellow crate carries an Autolathe kit and two iron sheets for its first weld. The portable AC needs coolant. Respawns do not grant another lander.</Value></Record>
     <Record><Key>MillerTideBrutalCommunityDescription</Key><Value>Each new Stationeer gets a bag of six cereal bars in their landing capsule and a personal Brutal crate with 30 steel frames, 60 steel sheets, an upright turbine kit, one door kit and one iron sheet for a manual hatch. Your tool belt includes an Arc Welder with a charged large battery. Respawns do not grant another bag or crate.</Value></Record>
@@ -21,8 +21,8 @@
     <Record><Key>MillerTideBrutalPowerPackageName</Key><Value>Wind Power Package</Value></Record>
     <Record><Key>MillerTideMoonBrutalPowerPackageName</Key><Value>Solar Power Package</Value></Record>
     <Record><Key>MillerTideBrutalHatchSuppliesName</Key><Value>Manual Hatch Supplies</Value></Record>
-    <Record><Key>MillerTideBrutalBrutalDescription</Key><Value>Drinking water is your only ration. Your landing capsule has four water packets. Find food ashore after a wave. You keep your Brutal suit and tools, with one shared construction crate for the whole crew. Only lunar arrivals get cereal bars and potato seeds.</Value></Record>
-    <Record><Key>MillerTideBrutalBrutalCommunityDescription</Key><Value>Each new player gets Brutal gear, a personal construction crate and drinking water. Look for forage after a wave. Only lunar arrivals get cereal bars and potato seeds. Respawns do not grant another crate.</Value></Record>
+    <Record><Key>MillerTideBrutalBrutalDescription</Key><Value>Electrolyzers run at realistic rates. At 3.6 kW, each makes 0.54 mol of hydrogen and 0.27 mol of oxygen per minute. On the islands, share 20 steel frames, 40 sheets, a hatch kit, one turbine, fabrication supplies and an emergency bottle. Humans land with a personal bottle, 12 MPa of oxygen and a 75% welder battery. Print your own vent. Find potatoes after the first wave. Nightfall keeps its orbital supplies. Moon arrivals get food and seeds.</Value></Record>
+    <Record><Key>MillerTideBrutalBrutalCommunityDescription</Key><Value>Electrolyzers run at realistic rates. At 3.6 kW, each makes 0.54 mol of hydrogen and 0.27 mol of oxygen per minute. Each new island arrival gets 20 steel frames, 40 sheets, a hatch kit, one turbine, fabrication supplies and an emergency bottle. Humans also carry a personal bottle and 12 MPa of oxygen. Print your own vent and forage after the wave. Nightfall keeps its orbital supplies. Moon arrivals get food and seeds. Respawns give no extra crate.</Value></Record>
     <Record><Key>MillerTideFarWatchName</Key><Value>Far Watch</Value></Record>
     <Record><Key>MillerTideFarWatchDescription</Key><Value>An isolated low island 1.85 km from Landing Shelf. The coast is close, but the first wave reaches this end of the sea early. Secure your supplies quickly.</Value></Record>
     <Record><Key>MillerTideLastLightName</Key><Value>Last Light</Value></Record>
@@ -30,7 +30,7 @@
     <Record><Key>MillerTideNightfallName</Key><Value>Nightfall</Value></Record>
     <Record><Key>MillerTideNightfallDescription</Key><Value>Everyone starts on the farthest asteroid in 0.05 g. Each new arrival gets personal supplies for the selected tier, even on shared starts. Standard includes a portable Autolathe kit. If no clear pad remains, you land on Landing Shelf. Respawns give no extra cargo.</Value></Record>
     <Record><Key>MillerTideMoonName</Key><Value>Miller's Moon</Value></Record>
-    <Record><Key>MillerTideMoonDescription</Key><Value>Land in vacuum on the lunar plateau in 0.165 g. Bring solar power online before your battery runs out. Each arrival gets personal supplies. All lunar Brutal starts include food, water and potato seeds. Build a laser to protect your base from asteroid showers.</Value></Record>
+    <Record><Key>MillerTideMoonDescription</Key><Value>Land in vacuum on the lunar plateau with the same gravity as the Moon map (1.62 m/s²). Look for iron, copper, silicon and coal within 100 m of the landing area. Bring solar power online before your battery runs out. Each arrival gets personal supplies. All lunar Brutal starts include food, water and potato seeds. Build a laser to protect your base from asteroid showers.</Value></Record>
     <Record><Key>MillerTideRoundRobinName</Key><Value>Round Robin</Value></Record>
     <Record><Key>MillerTideRoundRobinDescription</Key><Value>New players take turns on five islands, starting at Landing Shelf. Choose Nightfall or Miller's Moon on Start Conditions or Join Server for a personal orbital landing that leaves the next island available. Shared supplies stay at Landing Shelf. Choose Community for supplies on each island. Respawns keep your location unless you set a spawn point.</Value></Record>
     <Record><Key>MillerTideLandingShelfName</Key><Value>Landing Shelf</Value></Record>
@@ -71,6 +71,11 @@
       <Description>Fires only at asteroids whose impact area threatens exposed player structures. Covers a 25 m radius and 25 m above or below the base. Supply 500 W and turn on the orange switch. Keep batteries charged for solar storms. Rocks that reach open ground can leave mineable cobalt.</Description>
     </RecordThing>
     <RecordThing>
+      <Key>ItemMillerTideSeaIce</Key>
+      <Value>Sea Ice</Value>
+      <Description>Mine winter floes with a pickaxe or powered mining drill. Melt or crush the ice to recover 99% polluted water and 1% clean water. Purify it before drinking.</Description>
+    </RecordThing>
+    <RecordThing>
       <Key>ItemMillerTideLightningRodKit</Key>
       <Value>Kit (Lightning Rod)</Value>
       <Description>A folded steel mast in an orange case. Print one at an {THING:StructureAutolathe} using 2 g of steel. Deploy the kit to build a {THING:StructureMillerTideLightningRod}.</Description>
@@ -79,6 +84,38 @@
       <Key>StructureMillerTideLightningRod</Key>
       <Value>Lightning Rod</Value>
       <Description>A 6 m steel mast with a copper collector and a cable output at its base. Weld it with 8 steel sheets. Use a screwdriver to install 10 regular cable coils and wire cutters to remove the wiring. A finished, intact rod with its tip exposed to the sky intercepts every direct strike within 25 m horizontally, even without a cable connection. Connect it to a {THING:StructureBattery} to collect 5 kW for one second from each of the first five strikes per grid per continuous storm.</Description>
+    </RecordThing>
+    <RecordThing>
+      <Key>ItemKitWeatherStation</Key>
+      <Value>Kit (Weather Station)</Value>
+      <Description>On Miller's Tide, build a {THING:StructureWeatherStation} outdoors to track multiple storms, or a {THING:StructureTidalWeatherStation} indoors or outside to guard against waves. See {LINK:MillerTideStormLookup;Storm lookup table}, {LINK:MillerTideStormIDs;Storm IDs and IC10 hashes} and {LINK:MillerTideWeatherDoors;IC10 door controls}.</Description>
+    </RecordThing>
+    <RecordThing>
+      <Key>StructureWeatherStation</Key>
+      <Value>Weather Station</Value>
+      <Description><![CDATA[<b>Miller's Tide</b>   {LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideStormIDs;Storm IDs and IC10 hashes}   •   {LINK:MillerTideWeatherDoors;IC10 door controls}
+Install outdoors with power and data. Read <b>NextWeatherHash</b> for the event and <b>Mode</b> for its stage. Leave <b>Setting</b> at 0 for automatic doors. Filtering to a gale alone hides the wave.
+
+<b>Miller</b>
+Wave and King Tide   HASH("Wave") = 2050359991
+Dawn Gale   HASH("MillerTideDawnGale") = -1501978875
+Electrical superstorm   HASH("MillerTideSuperstorm") = -1742359342
+Rain   HASH("Rain") = 392177043
+Ocean fog   HASH("MillerTideOceanFog") = -2049367035
+Dead calm   HASH("MillerTideDeadCalm") = 1286626644
+Native snow (read only)   HASH("Snow") = -1766782323
+
+<b>Moon</b>
+Asteroid shower   HASH("MillerTideAsteroidShower") = 1651614148
+Solar storm   HASH("MillerTideSolarStorm") = -1085189298]]></Description>
+    </RecordThing>
+    <RecordThing>
+      <Key>StructureTidalWeatherStation</Key>
+      <Value>Tidal Weather Station</Value>
+      <Description><![CDATA[<b>Waves only</b>   HASH("Wave") = 2050359991
+Regular waves and King Tides share this ID. For gales and other storms use a standard {THING:StructureWeatherStation}. See {LINK:MillerTideStormLookup;Storm lookup table}, {LINK:MillerTideStormIDs;Storm IDs and IC10 hashes} and {LINK:MillerTideWeatherDoors;IC10 door controls}.
+
+Choose this variant from {THING:ItemKitWeatherStation} and weld it with three plastic sheets. Install it near your gates on Miller, indoors or outside. Connect power and data. Output goes high 30 seconds before the local crest, stays high through the wake and also signals a fault. Time counts down to the crest, reads 0 during the wave and -1 when unavailable. See {LINK:MillerTideWeatherGuide;Tidal Weather Station setup}.]]></Description>
     </RecordThing>
     <RecordThing>
       <Key>StructureMillerTidePipeOverflow</Key>
@@ -98,53 +135,346 @@
   </Things>
   <HelpPage>
     <StationpediaPage>
+      <Key>MillerTideStormLookup</Key>
+      <Title>Weather Station • Storm Lookup Table</Title>
+      <DisplayFilter>Guides</DisplayFilter>
+      <Text><![CDATA[Match <b>NextWeatherHash</b> to the signed number. Select an event for details and an IC10 example, or search Stationpedia for the number, including any minus sign.
+
+<size=88%><b>Miller{POS:32%}Signed hash{POS:57%}Event ID</b>
+{LINK:MillerTideWaveHash;Wave / King Tide}{POS:32%}2050359991{POS:57%}Wave
+{LINK:MillerTideDawnGaleHash;Dawn Gale}{POS:32%}-1501978875{POS:57%}MillerTideDawnGale
+{LINK:MillerTideSuperstormHash;Electrical superstorm}{POS:32%}-1742359342{POS:57%}MillerTideSuperstorm
+{LINK:MillerTideRainHash;Rain}{POS:32%}392177043{POS:57%}Rain
+{LINK:MillerTideOceanFogHash;Ocean fog}{POS:32%}-2049367035{POS:57%}MillerTideOceanFog
+{LINK:MillerTideDeadCalmHash;Dead calm}{POS:32%}1286626644{POS:57%}MillerTideDeadCalm
+{LINK:MillerTideSnowHash;Native snow}{POS:32%}-1766782323{POS:57%}Snow
+
+<b>Moon{POS:32%}Signed hash{POS:57%}Event ID</b>
+{LINK:MillerTideAsteroidShowerHash;Asteroid shower}{POS:32%}1651614148{POS:57%}MillerTideAsteroidShower
+{LINK:MillerTideSolarStormHash;Solar storm}{POS:32%}-1085189298{POS:57%}MillerTideSolarStorm</size>
+
+<b>0 • No event reported</b>
+Check power, the On switch and the filter before treating 0 as clear. Mode 1 means a warning and Mode 2 means the event is active.
+
+For example, HASH("Wave") and 2050359991 mean the same thing in IC10. Both waves and King Tides use that ID. Native snow and Moon events are read-only. Keep Setting at 0 to receive local alerts in priority order.
+
+{LINK:MillerTideStormIDs;Forecasts and filters}   •   {LINK:MillerTideWeatherDoors;IC10 door controls}]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideWaveHash</Key>
+      <Title>Wave / King Tide • 2050359991</Title>
+      <Text><![CDATA[<b>HASH("Wave")</b> = 2050359991
+
+On Miller, close gates 30 seconds before the local crest and keep them closed through the wake. King Tides share the same hash. The tidal variant always follows this event.
+
+If r1 holds NextWeatherHash, this sets r3 to 1 for this event and 0 otherwise.
+
+seq r3 r1 HASH("Wave")
+
+{LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideStormIDs;Read the forecast}   •   {LINK:MillerTideWeatherDoors;IC10 door controls}]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideDawnGaleHash</Key>
+      <Title>Dawn Gale • -1501978875</Title>
+      <Text><![CDATA[<b>HASH("MillerTideDawnGale")</b> = -1501978875
+
+On Miller, the warning starts up to 120 seconds before the gale. To close gates for both waves and gales, leave the standard station at Setting 0 and check both IDs.
+
+If r1 holds NextWeatherHash, this sets r3 to 1 for this event and 0 otherwise.
+
+seq r3 r1 HASH("MillerTideDawnGale")
+
+{LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideStormIDs;Read the forecast}   •   {LINK:MillerTideWeatherDoors;IC10 door controls}]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideSuperstormHash</Key>
+      <Title>Electrical superstorm • -1742359342</Title>
+      <Text><![CDATA[<b>HASH("MillerTideSuperstorm")</b> = -1742359342
+
+On Miller, the warning starts 90 seconds before the electrical storm. Rain effects can appear during this event. Use the superstorm ID for lightning protection.
+
+If r1 holds NextWeatherHash, this sets r3 to 1 for this event and 0 otherwise.
+
+seq r3 r1 HASH("MillerTideSuperstorm")
+
+{LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideStormIDs;Read the forecast}   •   {LINK:MillerTideWeatherDoors;IC10 door controls}]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideRainHash</Key>
+      <Title>Rain • 392177043</Title>
+      <Text><![CDATA[<b>HASH("Rain")</b> = 392177043
+
+On Miller, scheduled rain normally gives 30–60 seconds of warning. For a shelter that stays open during ordinary rain, leave Rain out of its close rules.
+
+If r1 holds NextWeatherHash, this sets r3 to 1 for this event and 0 otherwise.
+
+seq r3 r1 HASH("Rain")
+
+{LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideStormIDs;Read the forecast}   •   {LINK:MillerTideWeatherDoors;IC10 door controls}]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideOceanFogHash</Key>
+      <Title>Ocean fog • -2049367035</Title>
+      <Text><![CDATA[<b>HASH("MillerTideOceanFog")</b> = -2049367035
+
+On Miller, the warning starts 45 seconds before the fog. Wind stops during fog. Prepare backup power before the fog arrives.
+
+If r1 holds NextWeatherHash, this sets r3 to 1 for this event and 0 otherwise.
+
+seq r3 r1 HASH("MillerTideOceanFog")
+
+{LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideStormIDs;Read the forecast}   •   {LINK:MillerTideWeatherDoors;IC10 door controls}]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideDeadCalmHash</Key>
+      <Title>Dead calm • 1286626644</Title>
+      <Text><![CDATA[<b>HASH("MillerTideDeadCalm")</b> = 1286626644
+
+On Miller, the warning starts 60 seconds before a dead calm. Wind stops for 2–5 minutes. Check backup power before the warning ends.
+
+If r1 holds NextWeatherHash, this sets r3 to 1 for this event and 0 otherwise.
+
+seq r3 r1 HASH("MillerTideDeadCalm")
+
+{LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideStormIDs;Read the forecast}   •   {LINK:MillerTideWeatherDoors;IC10 door controls}]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideSnowHash</Key>
+      <Title>Native snow • -1766782323</Title>
+      <Text><![CDATA[<b>HASH("Snow")</b> = -1766782323
+
+On Miller, the standard station can report a native snow event with Setting 0. This ID is read-only. Winter rain and electrical storms can also look snowy while keeping their own IDs.
+
+If r1 holds NextWeatherHash, this sets r3 to 1 for this event and 0 otherwise.
+
+seq r3 r1 HASH("Snow")
+
+{LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideStormIDs;Read the forecast}   •   {LINK:MillerTideWeatherDoors;IC10 door controls}]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideAsteroidShowerHash</Key>
+      <Title>Asteroid shower • 1651614148</Title>
+      <Text><![CDATA[<b>HASH("MillerTideAsteroidShower")</b> = 1651614148
+
+On the Moon, a powered outdoor Weather Station gives 30 seconds of warning. A shower takes priority over a solar storm. Lunar readings ignore the surface filter.
+
+If r1 holds NextWeatherHash, this sets r3 to 1 for this event and 0 otherwise.
+
+seq r3 r1 HASH("MillerTideAsteroidShower")
+
+{LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideStormIDs;Read the forecast}]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideSolarStormHash</Key>
+      <Title>Solar storm • -1085189298</Title>
+      <Text><![CDATA[<b>HASH("MillerTideSolarStorm")</b> = -1085189298
+
+On the Moon, a powered outdoor Weather Station gives 30 seconds of warning. During an asteroid shower the station reports the shower first. Lunar readings ignore the surface filter.
+
+If r1 holds NextWeatherHash, this sets r3 to 1 for this event and 0 otherwise.
+
+seq r3 r1 HASH("MillerTideSolarStorm")
+
+{LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideStormIDs;Read the forecast}]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideStormIDs</Key>
+      <Title>Weather Station • Storm IDs and IC10 Hashes</Title>
+      <DisplayFilter>Guides</DisplayFilter>
+      <Text><![CDATA[<b>Which storm is coming?</b>   {LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideWeatherDoors;Write a door script}
+Read <b>NextWeatherHash</b>. The text inside the quotes is the exact, case-sensitive event ID. IC10 converts HASH("MillerTideDawnGale") to -1501978875. Both mean Dawn Gale. Use either the HASH expression or the signed number in your script. Leave out the equals sign.
+
+If r1 holds NextWeatherHash, this line sets r3 to 1 for a gale warning or active gale and 0 otherwise.
+
+seq r3 r1 HASH("MillerTideDawnGale")
+
+<b>Miller • six events you can filter</b>
+<b>Wave and King Tide</b> • 30 s before the local crest
+HASH("Wave") = 2050359991
+
+<b>Dawn Gale</b> • up to 120 s warning
+HASH("MillerTideDawnGale") = -1501978875
+
+<b>Electrical superstorm</b> • 90 s warning
+HASH("MillerTideSuperstorm") = -1742359342
+
+<b>Ordinary rain</b> • normally 30–60 s warning
+HASH("Rain") = 392177043
+Rain effects alone do not trigger a Rain alarm during an electrical superstorm.
+
+<b>Ocean fog</b> • 45 s warning
+HASH("MillerTideOceanFog") = -2049367035
+
+<b>Dead calm</b> • 60 s warning
+HASH("MillerTideDeadCalm") = 1286626644
+
+<b>Native snow • read only</b>
+HASH("Snow") = -1766782323
+If the game reports its own snow event, compare NextWeatherHash with this value on a station set to 0. Snow cannot be selected as a filter. Falling snow in winter can also be the visual effect of rain or a superstorm. Check the reported ID.
+
+<b>Moon • standard outdoor Weather Station</b>
+Both events give 30 s warning. The Moon reports both hazards automatically and ignores Setting. A shower takes priority during an overlap.
+
+<b>Asteroid shower</b>
+HASH("MillerTideAsteroidShower") = 1651614148
+
+<b>Solar storm</b>
+HASH("MillerTideSolarStorm") = -1085189298
+
+<b>Read a live forecast</b>
+Name one powered outdoor {THING:StructureWeatherStation} <b>Tide Sensor</b>. Connect it to the IC housing's data network. Use Number mode on the housing to see the signed event hash. No device screws are needed.
+
+define WS HASH("StructureWeatherStation")
+define Sensor HASH("Tide Sensor")
+loop:
+yield
+lbn r0 WS Sensor Mode Maximum
+lbn r1 WS Sensor NextWeatherHash Maximum
+lbn r2 WS Sensor NextWeatherEventTime Maximum
+s db Setting r1
+j loop
+
+<b>r0 • Mode</b>   0 clear, 1 warning, 2 active.
+<b>r1 • NextWeatherHash</b>   Compare this number with a HASH above. A valid clear reading is 0.
+<b>r2 • NextWeatherEventTime</b>   Positive seconds until the event, 0 at onset, negative seconds since it started.
+
+<b>Example 1</b>   r0 = 1, r1 = -1501978875, r2 = 45
+A Dawn Gale starts in 45 seconds.
+
+<b>Example 2</b>   r0 = 2, r1 = 392177043, r2 = -12
+Rain started 12 seconds ago.
+
+A station without power can also return zeros. Use the {LINK:MillerTideWeatherDoors;door controller} to check the station before opening.
+
+<b>Why did my storm disappear?</b>
+On Miller, Setting 0 reports one event at a time. A local wave always wins. A gale or native snow takes priority over a superstorm. A superstorm takes priority over rain. Fog and dead calm have the lowest priority. After the wake passes, the station reports any remaining weather. A {THING:StructureTidalWeatherStation} always tracks waves alone.
+
+<b>Which timer should I use?</b>
+The automatic logic list can omit fields added on Miller. On the standard station with Setting 0 or HASH("Wave"), <b>Time</b> always counts down to the local wave, even during a gale. It stays at 0 through the wake and reads -1 when unavailable. <b>Output</b> follows the wave across the whole map. For the storm shown by NextWeatherHash, read <b>NextWeatherEventTime</b> instead.
+
+<b>Track two events at once</b>
+Keep Tide Sensor at Setting 0. To follow rain through a wave, put a second standard station outdoors named <b>Rain Sensor</b>. Run this once on Miller.
+
+define WS HASH("StructureWeatherStation")
+define RainUnit HASH("Rain Sensor")
+sbn WS RainUnit Setting HASH("Rain")
+
+The filter persists across saves. Read Mode on Rain Sensor to see rain even when Tide Sensor reports a wave. Substitute any of the six filterable Miller hashes to track that event alone. To remove the filter, use this last line instead.
+
+sbn WS RainUnit Setting 0
+
+<b>Setting</b> on a station selects a filter. Writing <b>db Setting</b> only changes the IC housing display. To reset Tide Sensor itself, insert this line above loop in the forecast script.
+
+sbn WS Sensor Setting 0
+
+To ignore rain when closing gates, leave the main station unfiltered and choose which events to act on in {LINK:MillerTideWeatherDoors;IC10 door controls}.]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
+      <Key>MillerTideWeatherDoors</Key>
+      <Title>Weather Station • IC10 Door Controls</Title>
+      <DisplayFilter>Guides</DisplayFilter>
+      <Text><![CDATA[<b>Choose which storms close your doors</b>   {LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideStormIDs;All storm IDs and hashes}
+Use one standard {THING:StructureWeatherStation} outdoors on Miller. Set its name to <b>Tide Sensor</b> and leave Setting at 0. The tidal variant cannot detect gales.
+
+Name each {THING:StructureAirlockGate} for its job.
+<b>Tide Gate</b> closes for waves and King Tides.
+<b>Storm Gate</b> closes for waves, King Tides and Dawn Gales.
+Both stay open during ordinary rain. Connect the station, all door pieces and the {THING:StructureCircuitHousing} to the same data network. Give all three backup power. No device screws or sirens are needed.
+
+<b>How to change the rules</b>
+In the starter script, r1 controls Tide Gate and r2 controls Storm Gate. Each starts at 0 (close). A move to 1 allows that group to open. Each beq line checks for one event ID. A match jumps straight to drive with the current door commands.
+
+To close Storm Gate for electrical storms too, insert this line just below the Dawn Gale line.
+
+beq r0 HASH("MillerTideSuperstorm") drive
+
+To close both groups for rain, insert the next line just below the Wave line, before move r1 1.
+
+beq r0 HASH("Rain") drive
+
+For waves only, delete the Dawn Gale line. To swap the gale for fog, replace HASH("MillerTideDawnGale") with HASH("MillerTideOceanFog"). Keep the Time and Wave checks for flood protection. A single station shows the highest priority event. Use {LINK:MillerTideStormIDs;separate filtered stations} if a lower priority event must stay visible throughout another storm.
+
+<b>Two groups • complete starter script</b>
+This version keeps the motors powered. For automatic motor shutoff and a stalled countdown check, use Examples/WaveAndGaleDoors.ic10 with the same names.
+
+define WS HASH("StructureWeatherStation")
+define Sensor HASH("Tide Sensor")
+define Gate HASH("StructureAirlockGate")
+define A HASH("Tide Gate")
+define B HASH("Storm Gate")
+loop:
+yield
+move r1 0
+move r2 0
+lbn r0 WS Sensor PrefabHash Sum
+bne r0 WS drive
+lbn r0 WS Sensor Power Maximum
+bne r0 1 drive
+lbn r0 WS Sensor On Maximum
+bne r0 1 drive
+lbn r0 WS Sensor Setting Maximum
+bnez r0 drive
+lbn r4 WS Sensor Time Minimum
+sub r0 r4 r4
+bnan r0 drive
+ble r4 30 drive
+lbn r0 WS Sensor NextWeatherHash Maximum
+beq r0 HASH("Wave") drive
+move r1 1
+beq r0 HASH("MillerTideDawnGale") drive
+move r2 1
+drive:
+sbn Gate A On 1
+sbn Gate B On 1
+sbn Gate A Open r1
+sbn Gate B Open r2
+j loop
+
+<b>Why the wave check comes first</b>
+Time is the local wave countdown on an unfiltered station. Both groups close at 30 seconds and stay closed through the wake. If the gale continues afterward, only Tide Gate reopens. Output on a standard station covers the whole map crossing. Use Time for local doors.
+
+<b>Test in clear weather</b>
+Switch off only Tide Sensor. Both groups should close. Restore power and both should reopen. If they stay closed, check for duplicate names on stations, an indoor sensor, a nonzero filter or disconnected data cables. An unpowered IC or door cannot protect the bay. For wave-only indoor sensing see {LINK:MillerTideWeatherGuide;Tidal Weather Station setup}.]]></Text>
+    </StationpediaPage>
+    <StationpediaPage>
       <Key>MillerTideWeatherGuide</Key>
       <Title>Miller's Tide Weather</Title>
       <DisplayFilter>Guides</DisplayFilter>
-      <Text><![CDATA[Build a {THING:StructureWeatherStation} outdoors near your base. Finish it, switch it on, and keep it powered. For automation, connect the station and your {THING:StructureCircuitHousing} to the same cable network.
+      <Text><![CDATA[<b>Weather Station programming</b>
+{LINK:MillerTideStormLookup;Storm lookup table}   •   {LINK:MillerTideStormIDs;Storm IDs and IC10 hashes}   •   {LINK:MillerTideWeatherDoors;Choose which storms close your doors}
 
-<b>IC10 example • Read the weather</b>
-Assign the outdoor Weather Station to d0. A new station reports the local wave first, then any remaining weather after the wake clears. This loop shows the weather mode on the IC housing and works with any filter.
+<b>Wave protection for Small Hangar Doors</b>
+Select {THING:StructureTidalWeatherStation} in the Weather Station kit. Install it inside or outside near your doors. Use one station named <b>Tide Sensor</b> and name each Small Hangar Door <b>Tide Gate</b>. Keep the station switched on. Wire the station, doors and IC housing to the same data network and provide backup power for all three.
 
-loop:
-yield
-l r0 d0 Mode
-l r1 d0 NextWeatherHash
-l r2 d0 NextWeatherEventTime
-s db Setting r0
-j loop
+Use Examples/TidalHangarDoors.ic10. The doors close 30 seconds before the local crest and stay closed until the wake has passed. Other weather cannot cancel that warning. The motors switch off after every door is open and idle. Test by switching off just the sensor while the doors are open. A disconnected gate or unpowered IC cannot close a door.
 
-For example, 20 seconds before the wave hits, the housing shows <b>1</b>, r1 matches HASH("Wave") and r2 reads <b>20</b>.
+<b>Tidal Weather Station readings</b>
+Mode 0 means clear, 1 means a wave is approaching and 2 means keep closed. Time counts down to the crest in seconds and stays at zero during the crest and wake. A fault gives Time -1, Error 1 and Mode 2. Output is 1 whenever the gates should close. Setting is fixed at HASH("Wave").
 
-<b>r0</b> is 0 for clear, 1 for incoming and 2 for active.
-<b>r1</b> identifies the event. Default priority is HASH("Wave"), HASH("MillerTideDawnGale"), HASH("MillerTideSuperstorm"), HASH("Rain"), then HASH("MillerTideOceanFog").
-<b>r2</b> counts down in seconds, reaches zero at the start and goes negative while the event is active. All three readings are zero in clear weather. Check station power before opening gates.
+<b>Standard Weather Station</b>
+Your existing {THING:StructureWeatherStation} can still warn of waves. Keep it outdoors, finished, powered and switched on near your base. Use Setting 0 for all weather or HASH("Wave") for waves alone. Connect the station and your {THING:StructureCircuitHousing} to the same cable network.
+
+Open {LINK:MillerTideStormIDs;Storm IDs and IC10 hashes} for a working forecast display and a second sensor that follows one event through a wave. See Examples/WeatherFilters.ic10 for three independent alarms.
 
 <b>IC10 example • Wave warning light</b>
-Assign a powered light on the same network to d1. Insert these lines immediately before j loop in the example above.
+Use the forecast display script from that guide with an unfiltered station. Name a powered {THING:StructureWallLight} on the same network <b>Wave Light</b>. Insert these lines immediately before j loop.
 
 seq r3 r1 HASH("Wave")
-sgtz r4 r0
-and r3 r3 r4
-s d1 On r3
+sbn HASH("StructureWallLight") HASH("Wave Light") On r3
 
-Use a default or wave station for this example. The light turns on 30 seconds before the local crest and stays on through the wake. Rain or wind alone leaves it off.
-
-<b>Optional event filters</b>
-Assign separate powered outdoor Weather Stations to d0, d1 and d2. Run these lines once, using only the lines for the stations you have. Each selection stays with its station across saves and server restarts.
-
-s d0 Setting HASH("Wave")
-s d1 Setting HASH("Rain")
-s d2 Setting HASH("MillerTideDawnGale")
-
-For a separate electrical storm alarm use s d3 Setting HASH("MillerTideSuperstorm") on a fourth station. For a fog alarm use s d4 Setting HASH("MillerTideOceanFog") on a fifth.
-
-Use the same three reads from the first example on each station. A station ignores every event except the one you chose. All three readings are zero when that event is absent. Setting returns the selected hash. Write s d0 Setting 0 to restore the default on d0 alone.
-
-For example, if rain started 12 seconds ago and the wave arrives in 20 seconds, d0 reports Mode 1 with 20 seconds remaining. At the same moment d1 reports Mode 2 with a timer of -12 and d2 reads clear. See Examples/WeatherFilters.ic10.
+With a working station the light turns on 30 seconds before the local crest and stays on through the wake. Keep a separate fault check on any doors.
 
 <b>Upgrading an older controller</b>
 Replace scripts that read wave alert bits from Setting before the next wave. Standard weather scripts can keep their usual reads. The updated WaveDoors.ic10 closes for waves only. WeatherDoorControl.ic10 closes for waves and dawn gales.
+
+<b>Seasons and sea ice</b>
+Each season lasts 15 local days. Watch the forecast for a warning late in autumn. Store power before solar output falls to 35% of its summer level. The coldest winter days reach −8 °C and nights fall to −35 °C. Heat your tanks, pipes and rooms. Still water can freeze once it cools enough. The open ocean stays liquid and the wave still arrives at sunset.
+
+Winter air arrives dry. Aim a powered mining drill at a frozen polluted puddle outdoors and hold Primary Action for up to five units of polluted water ice per hit. Release and press again to dig the ground once the ice is gone. If there are already 30 loose water ice stacks, pick some up to make room.
+
+Look for pale blue floes around the islands when the forecast shows Coastal ice. Swim to a floe, aim with a pickaxe or charged mining drill and press Primary Action. Each floe yields five units of {THING:ItemMillerTideSeaIce}. The thin ice cannot support you. The wave clears the coast and ice can return at dawn. Each island shares up to 15 floes per day.
+
+Melt or crush each unit for 24.75 mol of polluted water and 0.25 mol of clean water. Purify the meltwater. The Seasons checkbox on the difficulty screen starts checked. Dedicated hosts can disable seasons for the entire server by setting Seasons = false in the Server section of BepInEx/config/local.millerstide.cfg and restarting.
 
 <b>Seaweed bloom</b>
 Every tenth sunrise, a sighting notice appears at the top of the screen. Look offshore for green seaweed with amber pods floating on the surface. Equip wire cutters, aim at a clump and press Primary Action. Pick up the stack of 10 switchgrass that drops in front of you.
@@ -154,15 +484,27 @@ Each island has up to 15 clumps. The Island harvest counter shows how much of th
 <b>Miller's Moon</b>
 Select the Moon at arrival or fly toward X 1152, Y 2592, Z -1152 in EVA or a piloted shuttle. Seat all passengers and secure your cargo. At 100 m from the globe you transfer to a clear spot 76 m above the lunar plateau. Descend to land. Climb more than 108 m above the plateau to return to orbit. Crewed rockets use launch mounts.
 
-Allow for low gravity and vacuum. Asteroid showers return every 6 to 10 days. The first exposed iron or steel frame in each column of a 3 by 3 impact can take up to 20% or 5% damage respectively. Keep the lunar defense laser powered at 500 W. Solar storms can cut panel output by 80% for part of a 90 second storm.
+Allow for low gravity and vacuum. Asteroid showers return every 6 to 10 days. The first exposed iron or steel frame in each column of a 3 by 3 impact can take up to 20% or 5% damage respectively. Supply 500 W to the Lunar Defense Laser and look for the green indicator under its switch. Solar storms can cut panel output by 80% for part of a 90 second storm.
+
+<b>Lunar weather and IC10</b>
+Place a standard Weather Station outdoors on the Moon. Switch it on and supply power. Use the forecast display in {LINK:MillerTideStormIDs;Storm IDs and IC10 hashes}. NextWeatherHash reports HASH("MillerTideAsteroidShower") or HASH("MillerTideSolarStorm"). Mode 1 gives 30 seconds of warning. Mode 2 means the event is active. NextWeatherEventTime counts down to zero and goes negative during the event. A shower takes priority if they overlap. The Tidal Weather Station only monitors waves on Miller.
+
+<b>Opening a rocket route</b>
+In Survival, send an uncrewed rocket with an Orbital Launch Mount Payload inside a Payload Bay Large. Stop at the main destination, open the powered bay and use Deploy. All nine named destinations support this, including Mann, Edmunds, Cooper and Endurance. Survey deposits are separate. For a crewed flight, select the finished mount under Low Orbit. Creative crews can select a chart destination directly if they have a route home.
+
+Select Moon • First landing to fly to the Moon. In Survival and Creative, the launch mount finishes automatically on touchdown. Loading a save also finishes any incomplete lunar mount under a parked rocket.
+
+Starting on the Moon? To land on Miller by rocket, someone must first build a regular Launch Mount on the islands. Use EVA or a shuttle to reach the surface. An orbital payload only creates a mount in space.
 
 <b>Lunar mining</b>
-Dark seams yield coal. Deep regolith contains 20% hydrocarbon, which a centrifuge separates into coal. The Moon's only local cobalt comes from asteroid impacts on open rock. Mine the clusters before they decay. Each starts with up to five nodes and loses its outer nodes first. The center lasts two planetary days. Defense lasers let harmless rocks land.
+Dark seams yield coal. Deep regolith contains 20% hydrocarbon, which a centrifuge separates into coal. The Moon's only local cobalt comes from asteroid impacts on open rock. Look for a blue glint on nearby clusters. Each starts with up to five nodes and loses its outer nodes first. The center lasts two planetary days. Defense lasers let harmless rocks land. For exotic ices, visit the physical asteroids in Low Orbit. Each has nine surface ice varieties and three deep-mining varieties.
 
 <b>Nightly wave</b>
 On your first multiplayer arrival in this save, you, your capsule, lander and starter supplies are protected from wave impacts for 10 planetary hours. Your green <b>WAVE IMMUNITY</b> timer at the top shows the remaining minutes and seconds (08:20 on a 20-minute day). It disappears when protection ends. The clock runs while the world advances, even if you leave. Rejoining, respawning or another player's landing cannot restart it. Shared supplies use the first arrival's timer. Build shelter for anything you place.
 
-The sea begins to retreat 100 seconds before your local crest. Watch for strong currents as it pulls back and again in the wake. Full and new moons bring the largest crests (210 m, 360 psi), half moons the smallest (150 m, 270 psi). Other nights reach 180 m and 315 psi.
+The sea begins to retreat 100 seconds before your local crest. Watch for strong currents as it pulls back and again in the wake. Most full and new moons bring 210 m crests at 360 psi. Half moons bring 150 m crests at 270 psi. Other nights reach 180 m and 315 psi.
+
+The first King Tide falls on night 20 or 24. After that, the wait is 16, 20 or 24 nights. The sea drops 6 m before a 300 m crest at up to 540 psi. The wake lasts about 24 seconds, twice as long as usual. Look for KING TIDE in the next forecast on your HUD or weather station. Your existing HASH("Wave") warning stays active until five seconds after the local wake.
 
 The <b>WAVE IN</b> box counts down to the crest at your location in real minutes and seconds. With less than 90 seconds left, the box pulses red every three seconds. At impact it holds at zero, then shows how long the wake will last. Each default Weather Station tracks arrival at its own location in real seconds. Keep exterior doors shut until the station warning clears. For a map-wide klaxon, Output reads 1 throughout the crossing on a default or wave station and 0 otherwise.
 
@@ -175,6 +517,12 @@ Exposed lockers break and drop their inventory. Collect those items before the n
 
 Optional tide measurements on default and wave stations include Time for seconds to the local crest, Horizontal for the source bearing (90 east or 270 west), and Pressure for the maximum exposed load in psi at the station's height. Time reads 0 during the crest and wake. These extra measurements read -1 when unavailable. Walls, terrain and the angle of impact change how much pressure a structure actually takes.
 
+Stock steel frames and Advanced Airtight Frames steel supports, stairs, solid ramps, fillers and end caps survive waves and King Tides at every build stage. This includes lit and unlit models. Weld them to keep water out. Steel frames, stairs and solid ramps also resist direct lightning ignition.
+
+Each exposed, unsupported thin steel piece from Advanced Airtight Frames loses 20 health points per wave hit, even in a King Tide. This includes thin walls, floor plates, roof panels and hollow shells. Brace them against an intact full frame.
+
+Exposed iron frames, stairs and solid ramps lose 50% of their maximum health per wave and 100% on a King Tide. One wave breaks any exposed, unsupported iron wall or iron wall-kit window.
+
 Concrete frames from Advanced Airtight Frames are immune to wave damage at every build stage. Finish sealing them to keep water out.
 
 <b>Keep a tunnel open</b>
@@ -184,6 +532,8 @@ The wave fills exposed ground as it passes over a dig. Place a frame inside a tu
 Runways, taxiways, thresholds and approach waypoints survive the wave. Seal the hangar to protect the landing pad and visiting trader. An incoming shuttle can still get caught outside.
 
 <b>Protect your power and air supply</b>
+On a Brutal Brutal island, build a small sealed room where you can safely drink. Keep the battery charged and save welding power for machines. Use the Arc Furnace and Autolathe to make a Hydraulic Pipe Bender, then print an Active Vent. Filter the air and check it before opening your helmet.
+
 The crest destroys exposed machines built from {THING:ItemKitAtmospherics}, area power controllers and transformers of every size. Water entering through an open door can destroy them even after the crest passes. Keep the machines on the dry side of a sealed wall. You can also lose batteries and filters left inside them.
 
 Close an intact {THING:CompositeRollCover} before the wave hits. The cover and everything that fits inside survive the crest and active wave flooding. Mount APCs, small or medium transformers and IC housings on the roller side. You can build the cover or the APC first. Open the roller to reach the backing plate and keep the APC inside the opening. Keep every section of the cable run sheltered. Equipment behind the plate or sticking out past the opening gets no protection from the roller.
@@ -191,9 +541,24 @@ Close an intact {THING:CompositeRollCover} before the wave hits. The cover and e
 Keep normal and smart canisters and Mk I and Mk II portable tanks in a sealed, dry room. Direct wave hits and flooding can burst them, even in a storage mount or on a connector. Pressurized containers explode and release their contents. Empty containers pop without blast damage.
 
 <b>Catch water from the wave</b>
+New seawater contains 1% Water and 99% Polluted Water. Separate the clean fraction or feed the mixture through a Water Purifier with charcoal. Passive inlets draw from the open sea at a quarter of their old rate. A captured wave drains at full speed.
+
+For charcoal on the islands, gather switchgrass hay after the wave. Feed it through a Recycler and a Centrifuge to recover biomass, then process the biomass in an Arc Furnace.
+
 For an open basin, weld the floor and sides airtight and leave the top open to the sky. Steel frames are airtight before the plastic finish. The basin holds water up to the lowest opening. Fit a {THING:StructureFloorDrain} at the bottom and collect the water after the wake.
 
 Build a catch chamber above the calm sea, with a wave-facing door above its floor and an airtight wall between the chamber and your base. Connect a {THING:StructureFloorDrain} at the low point to a liquid tank. Open the intake just before the crest and close it once the chamber floods. Use Time and Horizontal to automate the intake, and close it when either reading is unavailable. Keep the controller and power supply in a dry room.
+
+<b>Split water into fuel and oxygen</b>
+Feed clean liquid water to the Electrolyzer. For every 2 mol of water it uses, the shared outlet delivers 2 mol of hydrogen and 1 mol of oxygen. Filter the gases before routing oxygen to life support. Polluted water stays in the feed pipe. The machine pauses at 6 MPa and resumes as the outlet clears.
+
+Allow 3.6 kW of power and about 1 kW of room cooling per machine at full load. Brutal Brutal and Brutal Brutal Community use realistic electrolysis. At full power each machine produces about 0.54 mol of hydrogen and 0.27 mol of oxygen per minute. Standard and Brutal starts keep normal production rates.
+
+<b>Plan for a power loss</b>
+One 3.6 kW electrolyzer fed with 20 °C water supports 1.8 kW from a {THING:StructureGasGenerator} on every start. Stored fuel lets the generator reach about 12.8 kW with two parts hydrogen to one part oxygen at 20 °C. At that rate it burns 7.1 times one electrolyzer's output and sends just as many moles of hot steam into the exhaust. Brutal Brutal uses smaller amounts of gas for both machines. Give the exhaust room to vent and keep a separate power supply for electrolysis and cooling.
+
+<b>Cool the machine room</b>
+At full load the electrolyzer releases about 1.02 kW of waste heat into the surrounding air. Its hydrogen and oxygen enter the shared pipe at 20 °C. Heating weakens in thin air and stops in vacuum. The Gas Fuel Generator keeps its normal cooling and can still send hot exhaust into its own pipe.
 
 <b>Check a liquid radiator</b>
 The {THING:StructureMediumRadiatorLiquid} and {THING:StructureMediumConvectionRadiatorLiquid} each have a separate 200 L chamber. Connect an empty radiator to a 20 L loop and about 91% of the water moves into the radiator. Point at it to see the liquid in the chamber and connected pipes. The total includes clean water, polluted water and steam. A pipe loop connected to both ports counts once. Check separate tanks and other radiators individually.
@@ -201,13 +566,19 @@ The {THING:StructureMediumRadiatorLiquid} and {THING:StructureMediumConvectionRa
 <b>Drain a flooded room</b>
 You can watch the passing wave from behind glass. Its waterline stays outside sealed rooms. Water that entered through a leak or an opening can still collect inside.
 
-At 50% damage, a closed wall, door or frame exposed to water can leak. Repair the damage before pumping out the room. Saltwater corrosion is a separate, optional difficulty setting. Paint slows corrosion on unsealed iron and steel.
+Nearby damaged structures glow yellow. At 50% damage, a closed wall, door or frame exposed to water can leak. Listen for a hiss and follow the spray to the damaged part. Aim a powered Atmos Analyser tablet at the leak to check integrity and estimated flow. Repair it below 50% damage before pumping out the room. Saltwater corrosion is a separate, optional difficulty setting. Paint slows corrosion on unsealed iron and steel.
 
 Sealing a flooded room traps the water inside, even across several floors. Close every opening to the sea or wave. Connect a {THING:StructureFloorDrain} at the lowest point to a liquid tank. Use a {THING:ItemLiquidVacuum} in inward mode to pick up puddles. Opening a door below sea level lets water back in.
 
+<b>Water seepage</b> starts checked on the difficulty screen. Below sea level, exposed terrain and porous frames can let groundwater in. The host can open F3 and run seepage off or seepage on. Type seepage to check the current setting. Your next world save records the change.
+
+To dry every room once, the host can run clearroomwater. This removes loose clean and polluted water. Water in pipes and tanks stays put. An active leak, a wave or a connection to the sea can refill a room.
+
 <b>Electrical superstorms</b> give 90 seconds of warning. During the next two minutes, lightning can switch off exposed equipment. Keep it under cover or within 25 m of a working lightning rod. Check the On switch after a strike.
 
-<b>Ocean fog</b> gives 45 seconds of warning and lasts three minutes. You can see the fog through exterior windows and glass doors while the air inside stays clear. Mark a route home before visibility drops.
+<b>Ocean fog</b> only arrives in daylight. The HUD and weather station give 45 seconds of warning. For the next three minutes, the wind drops to 0 m/s, wind turbines produce no power and surface solar panels supply 10% of their usual output. Keep batteries charged or use a backup generator. You can see fog through exterior windows and glass doors while the air inside stays clear.
+
+<b>Dead calm</b> gives one minute of warning before wind turbines stop for two to five minutes. Solar panels still work in sunlight. A continuous 100 W load uses 30 kJ over five minutes. Switch off nonessential loads to keep air and water systems running.
 
 <b>Sound while digging</b> continues for one second when air pressure drops below 1 kPa. If air fills the new space in time, you keep hearing waves and wind. Suit alerts remain audible even in vacuum.
 
@@ -221,7 +592,7 @@ Follow the normal dive bearing to orange lockers. Each flooded laboratory has a 
 
 Use the warning to stow loose items, protect exposed solar panels and retract each {THING:StructureLargeExtendableRadiator}. Once the gale starts, Stationeers applies the same storm damage rules as a Mars dust storm. Reinforced solar panels resist this damage. A lightning rod can intercept bolts but cannot prevent storm damage.
 
-Outdoor air drops to 10 °C for the duration of the gale. The usual temperature cycle resumes when it passes. Winds start at 36 m/s and gust up to 60 m/s. Using a jetpack in exposed air can fling you upward and downwind repeatedly. Low clouds race overhead as lightning spreads across the sky. These cloud flashes do not charge lightning rods or start fires.
+The gale holds outdoor air at the seasonal night temperature, or 10 °C with Seasons off. The usual temperature cycle resumes when it passes. Winds start at 36 m/s and gust up to 60 m/s. Using a jetpack in exposed air can fling you upward and downwind repeatedly. Low clouds race overhead as lightning spreads across the sky. These cloud flashes do not charge lightning rods or start fires.
 
 Gale lightning can strike every few seconds. Place enough rods to cover your entire roof. Exposed areas outside their reach can still catch fire.
 

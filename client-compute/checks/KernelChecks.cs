@@ -40,8 +40,10 @@ internal sealed class KernelChecks
                 verify.Sky();
                 verify.Particles();
                 verify.Orbit();
+                verify.WorldColor();
+                verify.Visibility();
             }
-            Console.WriteLine($"All 12 effects passes at 3 levels. {verify.runs} dispatches, {verify.timings} valid GPU timestamps.");
+            Console.WriteLine($"All 12 map passes at 3 levels, 3 world color presets and visibility grids. {verify.runs} dispatches, {verify.timings} valid GPU timestamps.");
         }
         // The compatibility renderer owns a different binding layout.
         using var legacy = Open();
@@ -210,6 +212,71 @@ internal sealed class KernelChecks
         Check(!globe.SequenceEqual(Render(40, v, 127, 65)), "Static orbital clouds");
         v[0].w = 0;
         Check(Mean(Render(40, v, 127, 65), 3, .8f) > Mean(globe, 3, .8f), "Eclipse");
+    }
+
+    private void Visibility()
+    {
+        var v = new Vector4[15];
+        v[0] = new(1,0,0,1);
+        v[1] = new(0,1,0,1);
+        v[2] = new(0,0,1,0);
+        static int Cell(int x,int y,int z) => x + 32*y + 1024*z;
+        byte[] clear = Render(60,v,128,64);
+        for (int k=3; k<v.Length; k++) v[k] = new(5,5,5,5);
+        byte[] wall = Render(60,v,128,64);
+        for (int i=0; i<wall.Length; i++)
+        {
+            int x = Math.Abs((i%32)*4-62), y = Math.Abs(((i/32)%32)*4-62), z=(i/1024)*4-62;
+            bool side=Math.Max(x,y)>Math.Max(z,0)+20;
+            Check(clear[i]==(side ? 1 : 0), "Visibility cell order / frustum");
+            Check(wall[i]==(side ? 1 : (z>=14 && x<z && y<z ? 2 : 0)), "Terrain coverage");
+        }
+        v[7].w=0; // A single missing sample (x=3, y=2) must keep the central cell visible.
+        var gap=Render(60,v,128,64);
+        Check(gap[Cell(16,16,27)]==0 && wall[Cell(16,16,27)]==2, "Opening did not invalidate coverage");
+        v[0] = new(0,0,-1,1);
+        v[2] = new(1,0,0,0);
+        v[7].w=5;
+        var turned=Render(60,v,128,64);
+        Check(turned[Cell(27,16,16)]==2 && turned[Cell(16,16,27)]==1,"Camera rotation");
+    }
+
+    private void WorldColor()
+    {
+        var lut = Render(50, [], 256, 16);
+        static int Offset(int r, int g, int b) => 4 * (r + 16 * g + 256 * b);
+        int Gray(int level) => lut[Offset(level, level, level)];
+
+        // Check every ramp along each axis, including near-saturated colors.
+        // Strictly increasing channels rule out clipping and flat spots.
+        for (int b = 0; b < 16; b++)
+        for (int g = 0; g < 16; g++)
+        for (int r = 0; r < 16; r++)
+        {
+            int i = Offset(r, g, b);
+            Check(lut[i + 3] == 255, "World color alpha");
+            if (r > 0) Check(lut[i] > lut[i - 4], "World color red ramp");
+            if (g > 0) Check(lut[i + 1] > lut[i + 1 - 64], "World color green ramp");
+            if (b > 0) Check(lut[i + 2] > lut[i + 2 - 1024], "World color blue ramp");
+            if (r == g && g == b)
+                Check(lut[i] == lut[i + 1] && lut[i] == lut[i + 2], "World color gray cast");
+        }
+        Check(Gray(0) == 0 && Gray(15) == 255, "World color black or white point");
+        if (quality == 1)
+        {
+            Check(Gray(2) is > 34 and <= 44 && Gray(13) is >= 211 and < 221, "Natural shadow and highlight detail");
+            Check(Gray(10) - Gray(5) > 85, "Natural midtone contrast");
+        }
+        else if (quality == 2)
+        {
+            Check(Gray(2) >= 50 && Gray(4) >= 90 && Gray(13) == 221, "Shadow detail or bright panel visibility");
+        }
+        else
+        {
+            int warm = Offset(10, 7, 5);
+            Check(lut[warm] - lut[warm + 2] is > 90 and < 110, "Vivid midtone chroma");
+            Check(Gray(11) - Gray(4) > 119, "Vivid contrast");
+        }
     }
 
     // Compare the same shading work, with the map's precomputed CPU normals.

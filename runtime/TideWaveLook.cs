@@ -239,7 +239,7 @@ internal static class TideWaveLook
         }
 
         internal void GetRenderPoint(int row, float crestHeight, in Shoulder side,
-            out float y, out float z, out float v)
+            out float y, out float z, out float v, float wakeScale = 1f)
         {
             int body = row - SurfRows;
             float bow = 2.1f + 0.24f * wake + 0.18f * curl;
@@ -275,7 +275,7 @@ internal static class TideWaveLook
                 v = MeshV(body);
             }
             y = side.Elevation(y);
-            z = side.Forward(z);
+            z = side.Forward(body > MeshHighestRow ? z * wakeScale : z);
         }
 
         // Monotone cubic interpolation keeps even the strongest curl inside its endpoints.

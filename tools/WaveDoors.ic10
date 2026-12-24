@@ -1,35 +1,43 @@
-# Assign an outdoor Weather Station to d0, unfiltered or set to Wave.
+# Name one outdoor Weather Station Tide Sensor, unfiltered or set to Wave.
 # The doors only close for the local wave. Horns cover the full crossing.
 # The housing shows signed wave time, 0 when clear or -1 on sensor loss.
 define GateName HASH("Tide Gate")
 define HornName HASH("Wave Horn")
 define Klaxon HASH("StructureKlaxon")
 define Wave HASH("Wave")
+define Sensor HASH("StructureWeatherStation")
+define SensorName HASH("Tide Sensor")
 
 loop:
 move r0 0
 move r1 0
 move r2 -1
-bdns d0 send
-l r3 d0 PrefabHash
-bne r3 HASH("StructureWeatherStation") send
-l r3 d0 Power
+lbn r3 Sensor SensorName PrefabHash Sum
+bne r3 Sensor send
+lbn r3 Sensor SensorName Power Maximum
 bne r3 1 send
-l r3 d0 On
+lbn r3 Sensor SensorName On Maximum
 bne r3 1 send
-l r3 d0 Setting
+lbn r3 Sensor SensorName Setting Maximum
 beqz r3 monitor
 bne r3 Wave send
 
 monitor:
-l r1 d0 Output
+lbn r1 Sensor SensorName Output Maximum
+lbn r3 Sensor SensorName Time Minimum
+sub r4 r3 r3
+bnan r4 send
+bltz r3 send
 move r2 0
-l r3 d0 NextWeatherHash
-sne r0 r3 Wave
-bnez r0 send
-l r2 d0 NextWeatherEventTime
+lbn r4 Sensor SensorName NextWeatherHash Maximum
+beq r4 Wave hold
+sgt r0 r3 30
+j send
+hold:
+lbn r2 Sensor SensorName NextWeatherEventTime Maximum
 
 send:
+sbn HASH("StructureAirlockGate") GateName On 1
 sbn HASH("StructureAirlock") GateName Open r0
 sbn HASH("StructureAirlockWide") GateName Open r0
 sbn HASH("StructureBlastDoor") GateName Open r0

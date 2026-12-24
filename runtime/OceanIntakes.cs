@@ -31,10 +31,12 @@ internal sealed class OceanIntakes : IDisposable
 
         try
         {
-            patches.Patch(inlet, postfix: new HarmonyMethod(typeof(OceanIntakes), nameof(FillInlet)));
+            patches.Patch(inlet, prefix: new HarmonyMethod(typeof(OceanIntakes), nameof(BeforeSweep)),
+                postfix: new HarmonyMethod(typeof(OceanIntakes), nameof(FillInlet)));
             patches.Patch(inletTick, transpiler: new HarmonyMethod(typeof(OceanIntakes), nameof(PatchInletGasMix)));
             patches.Patch(shell, transpiler: new HarmonyMethod(typeof(OceanIntakes), nameof(PatchInletTransfers)));
             patches.Patch(vacuum, transpiler: new HarmonyMethod(typeof(OceanIntakes), nameof(PatchVacuumTransfers)));
+            TideAirlockDrain.Register(patches);
         }
         catch
         {
@@ -76,8 +78,18 @@ internal sealed class OceanIntakes : IDisposable
             AtmosphereHelper.Mix(source, target, state);
     }
 
-    private static void FillInlet(FloorDrain __instance, Atmosphere __0, ref VolumeLitres __1)
+    // Skip only the liquid search. The native tick still reaches MixInletGas,
+    // so releasing backpressure can let this inlet collect again next tick.
+    internal static bool BeforeSweep(FloorDrain __instance, out bool __state)
     {
+        __state = WorldManager.CurrentWorldId == TidePlugin.WorldId &&
+            !TidePassiveDrain.CanSweep(__instance.PipeNetwork?.Atmosphere);
+        return !__state;
+    }
+
+    private static void FillInlet(FloorDrain __instance, Atmosphere __0, ref VolumeLitres __1, bool __state)
+    {
+        if (__state) return;
         double worldLitres = __1.ToDouble();
         if (worldLitres < 0.10d || !IsOpenOcean(__0, __instance.Position))
             return;
@@ -86,11 +98,12 @@ internal sealed class OceanIntakes : IDisposable
         if (pipe == null || pipe.Mode != AtmosphereHelper.AtmosphereMode.Network)
             return;
 
-        // The inlet has already drained real world liquid, and its native budget is in world-litres.
+        // Only the leftover budget can draw from the sea. Debit the world
+        // volume of the actual blend admitted after pipe safety limits.
         double oceanScale = TideSeawater.WorldScale;
         if (oceanScale > 0d)
         {
-            double collected = TidePassiveDrain.CollectOcean(__0, pipe, worldLitres / oceanScale,
+            double collected = TidePassiveDrain.CollectOcean(__0, pipe, __1,
                 TideVentTemperature.At(__instance.Position));
             __1 = new VolumeLitres(Math.Max(0d, worldLitres - collected * oceanScale));
         }
@@ -178,7 +191,8 @@ internal sealed class OceanIntakes : IDisposable
         var intakeGrid = new WorldGrid(intake);
         return world != null && rooms != null && source.ParentGridController == world &&
                rooms.GetRoom(grid) == null && (grid.Equals(intakeGrid) || rooms.GetRoom(intakeGrid) == null) &&
-               world.CanContainAtmos(grid, allowCrewModules: false) && !Cell.IsInCrewModule(grid, out _);
+               world.CanContainAtmos(grid, allowCrewModules: false) && !Cell.IsInCrewModule(grid, out _) &&
+               TideOpenOcean.Connected(world, intakeGrid);
     }
 
     private static double StoreWater(Atmosphere destination, double realLitres, float safetyRatio, Vector3 position)

@@ -145,7 +145,8 @@ internal sealed class TideWeatherFilterNetwork : IDisposable
                 snapshot.Clear();
                 foreach (WeatherStation station in WeatherStation.AllWeatherStations)
                 {
-                    if (!station || station.IsCursor || station.IsBeingDestroyed || station.ReferenceId <= 0) continue;
+                    if (!station || station.IsCursor || station.IsBeingDestroyed || station.ReferenceId <= 0 ||
+                        TideWaveSignal.IsDedicated(station)) continue;
                     int hash = TideWeatherFilters.Read(station);
                     if (hash != 0 || includeResets) snapshot[station.ReferenceId] = hash;
                 }

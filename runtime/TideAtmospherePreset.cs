@@ -9,11 +9,30 @@ internal sealed class TideAtmosphereRevision
     internal static readonly TideAtmosphereRevision Pollutant = new(2);
     internal static readonly TideAtmosphereRevision ReducedOzone = new(3);
     internal static readonly TideAtmosphereRevision OxygenAndSteam = new(4);
-    internal static readonly TideAtmosphereRevision Current = new(5);
+    internal static readonly TideAtmosphereRevision ReducedAcid = new(5);
+    internal static readonly TideAtmosphereRevision LowOxygen = new(6);
+    internal static readonly TideAtmosphereRevision Current = LowOxygen;
 
     internal readonly int Version;
 
     private TideAtmosphereRevision(int version) => Version = version;
+}
+
+internal readonly struct TideAtmosphereUpgrade
+{
+    internal readonly TideAtmosphereRevision Source;
+    internal readonly TideAtmosphereRevision Target;
+
+    internal TideAtmosphereUpgrade(TideAtmosphereRevision source, TideAtmosphereRevision target)
+    {
+        Source = source;
+        Target = target;
+    }
+
+    internal bool Needed => Source.Version < Target.Version;
+    internal bool ReduceAcid => Source.Version < TideAtmosphereRevision.ReducedAcid.Version;
+    internal bool LowerOxygen => Source.Version < TideAtmosphereRevision.LowOxygen.Version &&
+        Target.Version >= TideAtmosphereRevision.LowOxygen.Version;
 }
 
 internal readonly struct TideAtmosphereQuantities
@@ -45,11 +64,13 @@ internal readonly struct TideAtmosphereQuantities
 internal static class TideAtmospherePreset
 {
     internal const double OzoneFraction = 0.0075d;
-    internal const double OxygenFraction = 0.10d;
-    internal const double SteamFraction = 0.02d;
+    private const double LegacyOxygenFraction = 0.10d;
+    private const double LegacySteamFraction = 0.02d;
+    private const double OxygenFraction = 0.02d;
+    private const double SteamFraction = 0.002d;
     private const double AmbientMatchTolerance = 0.001d;
 
-    internal static bool TryGetQuantities(double total, TideAtmosphereQuantities source, TideAtmosphereRevision revision,
+    internal static bool TryGetQuantities(double total, TideAtmosphereQuantities source, TideAtmosphereUpgrade upgrade,
         out TideAtmosphereQuantities quantities, bool cachedCell = false, bool seedLegacyAcid = true)
     {
         quantities = default;
@@ -59,10 +80,11 @@ internal static class TideAtmospherePreset
             !IsQuantity(source.Pollutant))
             return false;
 
+        var revision = upgrade.Source;
         bool includeLegacyGases = revision == TideAtmosphereRevision.Original;
         double newCarbonDioxide = includeLegacyGases ? Math.Max(source.CarbonDioxide, total * 0.03d) : source.CarbonDioxide;
         double newAcid = source.Acid;
-        if (revision.Version < TideAtmosphereRevision.Current.Version)
+        if (upgrade.ReduceAcid)
         {
             newAcid *= 0.5d;
             if (includeLegacyGases && seedLegacyAcid)
@@ -77,9 +99,20 @@ internal static class TideAtmospherePreset
             // Existing exterior cells may already have less ozone after local mixing.
             newOzone = cachedCell && !includeLegacyGases ? Math.Min(source.Ozone, target) : target;
         }
-        bool updateOxygenAndSteam = revision.Version < TideAtmosphereRevision.OxygenAndSteam.Version;
-        double newOxygen = updateOxygenAndSteam ? total * OxygenFraction : source.Oxygen;
-        double newSteam = updateOxygenAndSteam ? total * SteamFraction : source.Steam;
+        double newOxygen = source.Oxygen, newSteam = source.Steam;
+        if (upgrade.LowerOxygen)
+        {
+            newOxygen = total * OxygenFraction;
+            newSteam = total * SteamFraction;
+            // Water can already have condensed locally. Keep that depletion in cached outdoor air.
+            if (cachedCell)
+                newSteam = Math.Min(newSteam, source.Steam);
+        }
+        else if (revision.Version < TideAtmosphereRevision.OxygenAndSteam.Version)
+        {
+            newOxygen = total * LegacyOxygenFraction;
+            newSteam = total * LegacySteamFraction;
+        }
         double nitrogenDebit = newOxygen - source.Oxygen + (newSteam - source.Steam) +
             (newCarbonDioxide - source.CarbonDioxide) + (newAcid - source.Acid) + (newOzone - source.Ozone) +
             (newPollutant - source.Pollutant);

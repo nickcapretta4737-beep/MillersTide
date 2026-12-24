@@ -11,6 +11,7 @@ internal sealed class TideFlightDust : IDisposable
     private const int TrailStep = 4;
     private const int Quads = Count + Count / TrailStep;
     private const float BeltFade = 1f / 45f;
+    private const float MaxSpeed = 24f;
     private static readonly Vector3 Axis = new(.042f, 1f, -.025f);
 
     // Progress is per leg and replicated at half precision. Interpolate
@@ -19,9 +20,10 @@ internal sealed class TideFlightDust : IDisposable
     {
         private bool sampled, passedNode;
         private float previous, pending, fade;
+        internal bool Vertical { get; private set; }
         internal float Distance { get; private set; }
         internal float Speed { get; private set; }
-        internal float Intensity => fade * Math.Clamp(Speed * .65f, 0f, 1f);
+        internal float Intensity => fade * Math.Min(Math.Abs(Speed) * .65f, 1f);
 
         // Fade rocks at the actual start and stop only. Both sides of a
         // waypoint share the same belt, even on a frame at exactly 0 or 1.
@@ -44,22 +46,50 @@ internal sealed class TideFlightDust : IDisposable
                 delta += 1f;
                 passedNode = true;
             }
-            if (!sampled || delta < 0f || delta > maxStep)
+            if (!sampled || Vertical || delta < 0f || delta > maxStep)
             {
                 this = new Motion { sampled = true, previous = progress };
                 return false;
             }
             previous = progress;
+            return Step(delta * 2400f, dt);
+        }
+
+        // The pad legs report altitude even when the physical hull has
+        // reached its height limit. Keep the sign, including on an abort.
+        internal bool AdvanceVertical(float altitude, float dt)
+        {
+            if (!float.IsFinite(altitude) || altitude < 0f)
+            {
+                this = default;
+                return false;
+            }
+            if (!(dt > 0f) || !float.IsFinite(dt)) return false;
+            float delta = altitude - previous;
+            if (!Vertical || Math.Abs(delta) > 1024f)
+            {
+                this = new Motion { sampled = true, Vertical = true, previous = altitude };
+                return false;
+            }
+            previous = altitude;
+            // Drop unfinished travel on reversal so the field turns with
+            // the ship. A 200 m/s burn passes the cabin at a visible 20 m/s.
+            if (delta * pending < 0f) pending = 0f;
+            return Step(delta * .1f, dt);
+        }
+
+        private bool Step(float distance, float dt)
+        {
             dt = Math.Min(dt, .05f);
             // A very short route or a delayed update must not turn the
             // foreground into a tunnel of streaks.
-            pending = Math.Min(8f, pending + delta * 2400f);
-            float step = Math.Min(24f * dt, pending * (1f - MathF.Exp(-6f * dt)));
+            pending = Math.Clamp(pending + distance, -8f, 8f);
+            float step = Math.Clamp(pending * (1f - MathF.Exp(-6f * dt)), -MaxSpeed * dt, MaxSpeed * dt);
             pending -= step;
-            if (pending < .001f) pending = 0f;
+            if (Math.Abs(pending) < .001f) pending = 0f;
             Distance += step;
             Speed = step / dt;
-            fade = Speed < .01f ? 0f : Math.Min(1f, fade + 5f * dt);
+            fade = Math.Abs(Speed) < .01f ? 0f : Math.Min(1f, fade + 5f * dt);
             return Intensity > .01f;
         }
     }
@@ -199,6 +229,22 @@ internal sealed class TideFlightDust : IDisposable
         }
         bool moving = motion.Advance(progress, Time.unscaledDeltaTime);
         if (motion.Distance <= 0f) return;
+        Draw(camera, origin, moving, 1f);
+    }
+
+    internal void TickVertical(Camera camera, Vector3 origin, float altitude, float strength)
+    {
+        if (!(strength > 0f) || disabled || !camera || camera.orthographic || !float.IsFinite(origin.sqrMagnitude))
+        {
+            Hide();
+            return;
+        }
+        if (motion.AdvanceVertical(altitude, Time.unscaledDeltaTime))
+            Draw(camera, origin, true, Math.Min(strength, 1f));
+    }
+
+    private void Draw(Camera camera, Vector3 origin, bool moving, float strength)
+    {
         int layer = TideVisuals.WorldLayer(camera.cullingMask);
         if (layer < 0 || (!mesh && !Initialize())) return;
 
@@ -206,11 +252,13 @@ internal sealed class TideFlightDust : IDisposable
         Vector3 eye = view.position - origin;
         // Keep the rocks in place if the engines cut out partway through
         // a leg. Dust trails disappear as the last update settles.
-        DrawFragments(camera, layer, origin, eye, view.forward, motion.BeltProgress(TideDestinationView.FinalLeg));
+        if (!motion.Vertical)
+            DrawFragments(camera, layer, origin, eye, view.forward, motion.BeltProgress(TideDestinationView.FinalLeg));
         if (!moving) return;
         Vector3 right = view.right, up = view.up;
-        float brightness = motion.Intensity;
-        float blur = motion.Speed / 24f;
+        float brightness = motion.Intensity * strength;
+        float blur = Math.Abs(motion.Speed) / MaxSpeed;
+        Vector3 tail = motion.Speed < 0f ? -Axis : Axis;
         for (int i = 0; i < Count; i++)
         {
             var mote = motes[i];
@@ -226,10 +274,10 @@ internal sealed class TideFlightDust : IDisposable
             if (i % TrailStep != 0) continue;
             // The upper half of the same soft spot tapers away from the
             // head. Real depth shortens the trail when viewed end-on.
-            Vector3 side = Vector3.Cross(ray, Axis).normalized;
+            Vector3 side = Vector3.Cross(ray, tail).normalized;
             float length = Math.Min(.65f, .016f * range) * blur * (.6f + .4f * mote.Size);
             tint.a = (byte)(tint.a * .48f * blur);
-            Quad(Count + i / TrailStep, point, point + Axis * length, side * (radius * .68f), tint);
+            Quad(Count + i / TrailStep, point, point + tail * length, side * (radius * .68f), tint);
         }
         mesh.SetVertices(vertices, 0, vertices.Length, MeshUpdateFlags.DontRecalculateBounds);
         mesh.SetColors(colors, 0, colors.Length, MeshUpdateFlags.DontRecalculateBounds);

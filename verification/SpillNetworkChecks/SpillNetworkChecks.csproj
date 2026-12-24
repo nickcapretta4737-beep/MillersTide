@@ -7,10 +7,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../runtime/TideSpillNetwork.cs" />
+    <Compile Include="../../runtime/TideLeakSource.cs" />
+    <Compile Include="../../runtime/TideLeakNetwork.cs" />
     <Compile Include="../../runtime/TideDrainNetwork.cs" />
     <Compile Include="../../runtime/TideDrainCurrent.cs" />
     <Compile Include="../../runtime/TideSpillStream.cs" />
     <Compile Include="../../runtime/TideSurgeCell.cs" />
     <Compile Include="../../runtime/TideSurgeNetwork.cs" />
+    <Compile Include="../../runtime/TideSeasonSettings.cs" />
   </ItemGroup>
 </Project>

@@ -167,6 +167,49 @@ for (int f = 101; f <= 300; f++) Draw(f, batch);
 long allocated = GC.GetAllocatedBytesForCurrentThread() - baseline;
 Check(allocated == 0, $"{allocated} bytes allocated during steady rendering");
 Check(world.Queries == 200, "Redundant face lookups");
+// Reuse native buffers and change even the last flow without changing
+// the settled matrices. The camera and live passages can move independently.
+var still = new Vector4[batch.Length];
+var last = batch.Length - 1;
+var farEye = new Vector3(batch[last].m03, 2, 1);
+var poolWithSteps = batch.ToArray();
+poolWithSteps[last] = Wet(farEye.x, .5f);
+Draw(400, poolWithSteps);
+Check(surface.CollectSpills(world, still, farEye, sheets) == 0, "Still step flowed");
+Draw(401, poolWithSteps);
+still[last] = eastFlow[1];
+Check(surface.CollectSpills(world, still, eye, sheets) == 0 &&
+    surface.CollectSpills(world, still, farEye, sheets) == 1 &&
+    Near(sheets[0].Strength, .25f), "Missed late flow or camera change");
+world.Buried = true;
+Check(surface.CollectSpills(world, still, farEye, sheets) == 0, "A new obstruction was ignored");
+world.Buried = false;
+Check(surface.CollectSpills(world, still, farEye, sheets) == 1, "Removed obstruction still blocks the spill");
+still[last] = new(.25f, 0, 0, 0);
+Check(surface.CollectSpills(world, still, farEye, sheets) == 0, "In-place reversal ignored");
+still[last] = eastFlow[1];
+Check(surface.CollectSpills(world, still[..last], farEye, sheets) == 0 &&
+    surface.CollectSpills(world, still, farEye, sheets) == 1, "Flow length change ignored");
+still[1] = eastFlow[1];
+Check(surface.CollectSpills(world, still, eye, sheets.AsSpan(0, 1)) == 1 &&
+    surface.CollectSpills(world, still, farEye, sheets) == 1, "A full output buffer cached only the first spill");
+still[1] = default;
+Check(surface.CollectSpills(world, still, farEye, sheets) == 1, "The far spill disappeared");
+(poolWithSteps[last], poolWithSteps[last - 1]) = (poolWithSteps[last - 1], poolWithSteps[last]);
+Draw(402, poolWithSteps);
+Check(surface.CollectSpills(world, still, farEye, sheets) == 0, "Reordered matrices kept the old donor");
+still[last] = default;
+Draw(410, batch);
+Check(surface.CollectSpills(world, still, eye, sheets) == 0, "Static water inherited motion");
+long spillBaseline = GC.GetAllocatedBytesForCurrentThread();
+for (int f = 411; f <= 610; f++)
+{
+    Draw(f, batch);
+    still[1] = f % 4 < 2 ? eastFlow[1] : default;
+    Check(surface.CollectSpills(world, still, eye, sheets) == (f % 4 < 2 ? 1 : 0), "In-place flow update missed");
+}
+long spillBytes = GC.GetAllocatedBytesForCurrentThread() - spillBaseline;
+Check(spillBytes == 0, $"{spillBytes} bytes allocated during repeated spill checks");
 // A tank can keep the same footprint while every height changes. Compare
 // the rendered batches including a closed door, a reorder, and a new cell.
 void ChangingBatch(bool shuffle, int frames)
@@ -205,6 +248,17 @@ if (args.Contains("--profile"))
         var watch = System.Diagnostics.Stopwatch.StartNew();
         for (int f = first; f < first + 3000; f++) Draw(f, batch);
         Console.WriteLine($"1,023 settled cells including a door, 3000 batches: {watch.Elapsed.TotalMilliseconds:F2} ms");
+    }
+    for (int run = 0; run < 4; run++)
+    {
+        still[1] = run % 2 == 0 ? default : eastFlow[1];
+        int sum = 0;
+        const int samples = 30000;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (int f = 0; f < samples; f++) sum += surface.CollectSpills(world, still, eye, sheets);
+        watch.Stop();
+        Check(sum == (run % 2) * samples, "Spill profile changed results");
+        Console.WriteLine($"1,023 settled cells, {run % 2} cascade(s), {samples} spill scans: {watch.Elapsed.TotalMilliseconds:F2} ms");
     }
 }
 surface.Reset();

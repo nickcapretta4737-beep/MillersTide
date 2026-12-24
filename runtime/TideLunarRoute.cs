@@ -9,7 +9,7 @@ internal static class TideLunarRoute
     internal enum Trip { None, Arrive, Depart }
     internal const float EntryRadius = TideLunarProjection.GlobeRadius + 100f;
     internal const float ArrivalHeight = 76f;
-    internal const float DepartureHeight = 108f;
+    internal const float DepartureHeight = TideLunarSite.DepartureHeight;
     internal static float ExitY => TideLunarSite.Spawn.y + DepartureHeight;
     internal static float Remaining(Vector3 point) =>
         Mathf.Max(0f, (point - TideLunarProjection.OrbitalCenter).magnitude - EntryRadius);
@@ -36,7 +36,7 @@ internal static class TideLunarRoute
     internal static bool TryLowerBoundary(Vector3 point, out float bottom)
     {
         Vector3 d = point - TideLunarSite.Center;
-        float reach = TideLunarSite.Radius + 36f;
+        float reach = TideLunarSite.Radius + TideLunarSite.RimBuffer;
         float r2 = (d.x * d.x + d.z * d.z) / (reach * reach);
         bottom = r2 <= 1f ? TideLunarSite.Center.y - 136f * Mathf.Sqrt(1f - r2) - 30f : 0f;
         return r2 <= 1f;

@@ -239,9 +239,11 @@ internal sealed class TideGroundLightning
         int seed = random.Next();
         try
         {
-            // Preserve the bolt and thunder. Neither the hub nor the air at
-            // its contact point should be ignited by a direct strike.
-            if (!contact.Target || contact.Target.PrefabName != "StructureNaniteMiningHub")
+            // Keep the bolt and thunder, but skip direct ignition at protected
+            // contact points. This does not protect neighboring equipment.
+            bool protectedHit = contact.Target && (contact.Target.PrefabName == "StructureNaniteMiningHub" ||
+                contact.Target is Structure part && WaveImpact.BlocksSteelIgnition(part));
+            if (!protectedHit)
                 TideLightningIgnition.TryIgnite(contact.Target, contact.Point, contact.Normal);
         }
         finally

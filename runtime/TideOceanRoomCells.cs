@@ -73,27 +73,23 @@ internal sealed class TideOceanRoomCells
                     nextCellsBelow.Add(column);
             }
         }
-        // Concurrent lookup order is usually stable. Compare the unsorted
-        // columns exactly before paying for a sort on every quarter-second scan.
-        if (SameCells(previous, nextCells) && SameCells(previousAbove, nextCellsAbove) &&
-            SameCells(previousBelow, nextCellsBelow))
-            return revision;
-        previous.Clear();
-        previous.AddRange(nextCells);
-        previousAbove.Clear();
-        previousAbove.AddRange(nextCellsAbove);
-        previousBelow.Clear();
-        previousBelow.AddRange(nextCellsBelow);
-        nextCells.Sort(CompareColumns);
-        nextCellsAbove.Sort(CompareColumns);
-        nextCellsBelow.Sort(CompareColumns);
-        if (SameCells(cells, nextCells) && SameCells(cellsAbove, nextCellsAbove) && SameCells(cellsBelow, nextCellsBelow))
-            return revision;
+        // Opening a door on one level need not re-sort the other two.
+        // Evaluate every level, but publish just one revision per refresh.
+        bool changed = UpdateLayer(previous, ref cells, ref nextCells);
+        changed |= UpdateLayer(previousAbove, ref cellsAbove, ref nextCellsAbove);
+        changed |= UpdateLayer(previousBelow, ref cellsBelow, ref nextCellsBelow);
+        return changed ? ++revision : revision;
+    }
 
-        (cells, nextCells) = (nextCells, cells);
-        (cellsAbove, nextCellsAbove) = (nextCellsAbove, cellsAbove);
-        (cellsBelow, nextCellsBelow) = (nextCellsBelow, cellsBelow);
-        return ++revision;
+    private static bool UpdateLayer(List<Vector2Int> previous, ref List<Vector2Int> current, ref List<Vector2Int> next)
+    {
+        if (SameCells(previous, next)) return false;
+        previous.Clear();
+        previous.AddRange(next);
+        next.Sort(CompareColumns);
+        if (SameCells(current, next)) return false;
+        (current, next) = (next, current);
+        return true;
     }
 
     private static int CompareColumns(Vector2Int a, Vector2Int b) => a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x);

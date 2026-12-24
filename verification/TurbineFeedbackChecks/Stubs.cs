@@ -9,8 +9,12 @@ using UnityEngine;
 namespace UnityEngine
 {
     public static class Application { public static bool isBatchMode; }
-    public static class Mathf { public static float Min(float a, float b) => Math.Min(a, b); }
-    public static class Time { public static float deltaTime = 1f / 60f; }
+    public static class Mathf
+    {
+        public static float Min(float a, float b) => Math.Min(a, b);
+        public static float Clamp(float value, float min, float max) => Math.Clamp(value, min, max);
+    }
+    public static class Time { public static float time, deltaTime = 1f / 60f; }
     public enum Space { Self }
     public sealed class GameObject { public bool activeInHierarchy = true; }
     public sealed class Transform
@@ -36,14 +40,27 @@ namespace UnityEngine
     public sealed class Camera
     {
         public readonly Transform transform = new();
-        public sealed class Transform { public Vector3 position; }
+        public sealed class Transform
+        {
+            public int Reads;
+            private Vector3 location;
+            public Vector3 position
+            {
+                get { Reads++; return location; }
+                set => location = value;
+            }
+        }
         public static implicit operator bool(Camera camera) => camera != null;
     }
 }
 
 namespace Assets.Scripts
 {
-    public static class GameManager { public static bool IsBatchMode; }
+    public static class GameManager
+    {
+        public static bool IsBatchMode, RunSimulation;
+        public const float GameTickSpeedSeconds = .5f;
+    }
     public static class WorldManager { public static string CurrentWorldId = TidePlugin.WorldId; }
 }
 
@@ -54,16 +71,27 @@ namespace Assets.Scripts.Objects
         public readonly Transform transform = new();
         public static readonly Dictionary<long, Thing> Registry = new();
         public long ReferenceId;
-        public Vector3 CenterPosition;
+        public static int Lookups, CenterReads;
+        private Vector3 center;
+        public Vector3 CenterPosition
+        {
+            get { CenterReads++; return center; }
+            set => center = value;
+        }
         public bool IsBeingDestroyed;
         public string PrefabName, DisplayName;
-        public static bool TryFind(long id, out Thing thing) => Registry.TryGetValue(id, out thing);
+        public static bool TryFind(long id, out Thing thing)
+        {
+            Lookups++;
+            return Registry.TryGetValue(id, out thing);
+        }
         public static implicit operator bool(Thing thing) => thing != null;
     }
     public record struct PassiveTooltip(string Title, string State, string Extended);
 }
 namespace Assets.Scripts.Objects.Pipes
 {
+    public sealed class FloorDrain : Thing { public Vector3 Position => CenterPosition; }
     public sealed class Port
     {
         public Cable Cable;
@@ -92,7 +120,7 @@ namespace Assets.Scripts.Objects.Entities
     public sealed class Human : Thing
     {
         public static readonly List<Human> AllHumans = new();
-        public long OwnerClientId;
+        public ulong OwnerClientId;
         public Human OrganBrain => this;
         public bool IsOnline = true;
     }
@@ -139,8 +167,10 @@ namespace HarmonyLib
 
 namespace Assets.Scripts.Networking
 {
+    public enum NetworkRole { Server, Client }
     public static class NetworkManager
     {
+        public static NetworkRole NetworkRole;
         private static long _hostId;
         public static void SetHost(long host) => _hostId = host;
         public static bool IsClient, IsServer;
@@ -148,7 +178,7 @@ namespace Assets.Scripts.Networking
     public enum ClientState { Joining, Ready }
     public sealed class Client
     {
-        public long ClientId;
+        public ulong ClientId;
         public bool IsHost;
         public ClientState state = ClientState.Ready;
         public Thing RegisteredHuman;
@@ -160,6 +190,7 @@ namespace Assets.Scripts.Networking
         public void WriteInt64(long value) => Write(value);
         public void WriteInt32(int value) => Write(value);
         public void WriteSingle(float value) => Write(value);
+        public void WriteByte(byte value) => Write(value);
     }
     public sealed class RocketBinaryReader(Stream stream) : BinaryReader(stream) { }
 }
@@ -203,6 +234,15 @@ namespace LaunchPadBooster.Networking
 
 namespace MillersTide
 {
+    internal static class TideOverflowBuildable
+    {
+        internal static bool IsEmitter(FloorDrain drain) => drain.PrefabName == "Overflow";
+    }
+    internal static class TideOverflowVisuals
+    {
+        public static (bool Liquid, bool Gas) Cap;
+        internal static void SetFlow(Transform transform, bool liquid, bool gas) => Cap = (liquid, gas);
+    }
     internal static class TidePlugin
     {
         internal const string ModId = "test";

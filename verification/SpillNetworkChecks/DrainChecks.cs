@@ -55,7 +55,9 @@ internal static class DrainChecks
         relay.SendCurrents([grate]);
         WorldManager.CurrentWorldId = TidePlugin.WorldId;
         check(sent.Count == 0, "Idle, off-world, paused or client current sent");
+        Human.Scans = 0;
         relay.SendCurrents([grate, far, boundary, beyond]);
+        check(Human.Scans == 1, "A drain batch rescanned humans per connection");
         check(sent.Count == 2 && sent.Single(p => p.Target == remote).Packet.Cells.SequenceEqual([far]) &&
             sent.Single(p => p.Target == local).Packet.Cells.SequenceEqual([grate, boundary]),
             "Currents must go only to ready human owners within 16 m");

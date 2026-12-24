@@ -152,8 +152,14 @@ namespace Weather
     }
 }
 
+namespace Objects.Structures { internal sealed class Frame : Structure; }
+
 namespace MillersTide
 {
+    internal sealed partial class WaveImpact
+    {
+        private static bool CanAffectStructure(Structure structure) => throw new NotSupportedException();
+    }
     internal static class TidePlugin { public const string WorldId = "MillerTide"; }
     internal static class TideSchedule
     {

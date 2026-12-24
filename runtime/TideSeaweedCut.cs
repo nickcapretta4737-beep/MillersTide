@@ -35,13 +35,15 @@ internal static class TideSeaweedCut
         return left?.SlotIndex == active && IsCutter(left) || right?.SlotIndex == active && IsCutter(right);
     }
 
-    internal static bool Pressed() =>
+    internal static bool Pressed() => CanUseTool() && KeyManager.GetButtonDown(KeyMap.PrimaryAction);
+
+    internal static bool CanUseTool() =>
         !GameManager.IsBatchMode && GameManager.GameState == GameState.Running && !WorldManager.IsGamePaused &&
         InventoryManager.Instance && InventoryManager.EnablePlayerKeys && InventoryManager.AllowMouseControl &&
         KeyManager.InputState == KeyInputState.Game && !Cursor.visible && !InputWindowBase.IsInputWindow &&
         !CharacterCustomisationManager.IsSceneLoaded && !Stationpedia.IsOpenAndLocked &&
         !InventoryManager.Instance.InGameMenuOpen && InventoryManager.CurrentMode == InventoryManager.Mode.Normal &&
-        InventoryManager.Instance.ActionCoroutine == null && KeyManager.GetButtonDown(KeyMap.PrimaryAction);
+        InventoryManager.Instance.ActionCoroutine == null;
 
     // The local aim prompt also uses this before a player equips cutters.
     internal static bool CanReach(Human player, Vector3 surface)

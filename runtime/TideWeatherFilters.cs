@@ -18,6 +18,7 @@ internal static class TideWeatherFilters
     internal static readonly int Gale = Animator.StringToHash(TideDawnStorm.EventId);
     internal static readonly int Superstorm = Animator.StringToHash(TideWeatherFront.SuperstormId);
     internal static readonly int OceanFog = Animator.StringToHash(TideWeatherFront.FogId);
+    internal static readonly int DeadCalm = Animator.StringToHash(TideWeatherFront.CalmId);
 
     // A host can restore the device before its network ID is assigned. Clients
     // can receive the selected hash before the station is instantiated.
@@ -43,10 +44,11 @@ internal static class TideWeatherFilters
     }
 
     internal static bool IsSupported(int hash) => hash == 0 || hash == Wave || hash == Rain || hash == Gale ||
-        hash == Superstorm || hash == OceanFog;
+        hash == Superstorm || hash == OceanFog || hash == DeadCalm;
 
     internal static int Read(WeatherStation station)
     {
+        if (TideWaveSignal.IsDedicated(station)) return Wave;
         if (GameManager.RunSimulation)
             return local.TryGetValue(station, out var selection) ? selection.Hash : 0;
         return remote.TryGetValue(station.ReferenceId, out int hash) ? hash : 0;
@@ -70,13 +72,19 @@ internal static class TideWeatherFilters
 
     private static void AllowFilterWrite(WeatherStation __instance, LogicType __0, ref bool __result)
     {
+        if (__0 == LogicType.Setting && TideWaveSignal.IsDedicated(__instance))
+        {
+            __result = false;
+            return;
+        }
         if (__0 == LogicType.Setting && Configurable(__instance)) __result = true;
     }
 
     private static bool WriteFilter(Device __instance, LogicType __0, double __1)
     {
-        if (__0 != LogicType.Setting || __instance is not WeatherStation station || !Configurable(station))
-            return true;
+        if (__0 != LogicType.Setting || __instance is not WeatherStation station) return true;
+        if (TideWaveSignal.IsDedicated(station)) return false;
+        if (!Configurable(station)) return true;
         // IC10 hashes are signed integers. Never round-trip them through a float.
         if (!GameManager.RunSimulation || !double.IsFinite(__1) || __1 < int.MinValue || __1 > int.MaxValue ||
             __1 != (int)__1 || !IsSupported((int)__1))
@@ -91,7 +99,7 @@ internal static class TideWeatherFilters
     private static void SaveFilter(Structure __instance, ThingSaveData __result)
     {
         if (__instance is not WeatherStation station || !GameManager.RunSimulation ||
-            !TideWaveSignal.IsMillerStation(station) || __result?.States == null) return;
+            !TideWaveSignal.IsMillerStation(station) || TideWaveSignal.IsDedicated(station) || __result?.States == null) return;
         int hash = Read(station);
         if (hash != 0)
             __result.States.Add(new InteractableState { StateName = SaveKey, State = hash });
@@ -99,7 +107,7 @@ internal static class TideWeatherFilters
 
     private static void LoadFilter(Structure __instance, ThingSaveData __0)
     {
-        if (__instance is not WeatherStation station || __0?.States == null) return;
+        if (__instance is not WeatherStation station || __0?.States == null || TideWaveSignal.IsDedicated(station)) return;
         local.Remove(station);
         foreach (var state in __0.States)
         {

@@ -105,7 +105,9 @@ var single = Graphics.Last.Vertices.Length;
 var positions = Graphics.Last.Vertices;
 var colors = Graphics.Last.Colors;
 var indices = Graphics.Last.Triangles;
+Plane.Checks = 0;
 Draw("Stationary view");
+Require(Plane.Checks == 0, "Stationary fog considered offscreen faces again");
 Require(positions == Graphics.Last.Vertices && colors == Graphics.Last.Colors && indices == Graphics.Last.Triangles,
     "Stationary view uploaded identical fog geometry");
 // Deliberately avoid sampling the shared edge of adjacent triangles.
@@ -130,6 +132,16 @@ Draw("Daylight tint");
 tint = new Color(.042f, .085f, .13f);
 Draw("Night tint");
 var originalEye = eye;
+Time.unscaledTime += 1f;
+WorldGrid.Conversions = 0;
+for (int i = 0; i < 20; i++)
+{
+    eye = originalEye + new Vector3(i * .005f, 0, 0);
+    Draw("Moving eye with a drifting fog bank", farDistance: end + .02f * i);
+}
+Require(WorldGrid.Conversions == 2 && indices == Graphics.Last.Triangles, "Repeated fixed face conversion or mesh upload");
+Console.WriteLine($"PASS 20 moving fog draws, {WorldGrid.Conversions} conversions to room cells");
+eye = originalEye;
 eye += new Vector3(.1f, 0, .1f);
 Draw("Moving without changing tessellation");
 Require(positions != Graphics.Last.Vertices && indices == Graphics.Last.Triangles,

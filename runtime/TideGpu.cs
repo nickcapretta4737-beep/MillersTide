@@ -13,11 +13,14 @@ internal static class TideGpu
     private static float next;
     private static int lastFrame = -1;
     private static readonly int[] levels = new int[12];
+    internal static bool Connected => active != null;
+    internal static bool ReceivedOutput { get; private set; }
 
     internal static void Begin()
     {
         if (Time.frameCount == lastFrame) return;
         lastFrame = Time.frameCount;
+        ReceivedOutput = false;
         if (active == null && Time.unscaledTime < next) return;
         var found = AppDomain.CurrentDomain.GetData(Slot) as Link;
         if (found == null || ReferenceEquals(found, rejected))
@@ -46,7 +49,12 @@ internal static class TideGpu
     private static object Call(int effect, int pass, int w, int h, float hz, int flags, Vector4[] args)
     {
         if (active == null || Level(effect) == 0) return null;
-        try { return active.Item2(effect, pass, w, h, hz, flags, args); }
+        try
+        {
+            object result = active.Item2(effect, pass, w, h, hz, flags, args);
+            ReceivedOutput |= (flags & 8) != 0 ? result is uint[] : result is Texture2D;
+            return result;
+        }
         catch (Exception e) { Fail(e); return null; }
     }
 
@@ -54,7 +62,17 @@ internal static class TideGpu
     {
         rejected = active;
         End();
-        Debug.LogWarning("Optional graphics disabled. " + e.Message);
+        Debug.LogWarning("Optional graphics disabled. " + e);
+    }
+
+    internal static void LeaveWorld()
+    {
+        // Quarantine only for this session. The add-on can stay loaded
+        // between worlds, including reconnects to the same server.
+        End();
+        rejected = null;
+        ReceivedOutput = false;
+        next = 0;
     }
 
     internal static void End()

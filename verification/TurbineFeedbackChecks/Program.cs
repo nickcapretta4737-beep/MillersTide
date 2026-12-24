@@ -5,6 +5,7 @@ using Assets.Scripts.Networking;
 using Assets.Scripts.Objects;
 using Assets.Scripts.Objects.Electrical;
 using Assets.Scripts.Objects.Entities;
+using Assets.Scripts.Objects.Pipes;
 using MillersTide;
 using UnityEngine;
 
@@ -86,6 +87,59 @@ using (var server = new TideTurbineFeedback())
             latest.Reading.Describe() != waiting, $"Host sends a readable update for {state}.");
     }
     samples[11] = stopped;
+    NetworkBase.Clients.Clear();
+    NetworkBase.Clients.Add(local);
+    NetworkBase.Clients.Add(new Client { state = ClientState.Joining });
+    var pending = Unit(90, 3);
+    pending.OpenEnds[0].Cable = new Cable();
+    samples[90] = new TideTurbineReading(TurbineState.GridPending);
+    for (long id = 100; id < 164; id++) samples[id] = stopped;
+    Thing.Lookups = Thing.CenterReads = 0;
+    Poll(server, null, refresh: true);
+    Check(Thing.Lookups == 1 && Thing.CenterReads == 0 && pending.PowerCable == pending.OpenEnds[0].Cable,
+        "With no ready peers, a batch of 70 readings resolves only the pending cable and no positions.");
+    for (long id = 100; id < 164; id++) samples.Remove(id);
+    samples.Remove(90);
+    var joined = Player(0);
+    Poll(server, null, refresh: true);
+    Check(joined.Received.Count == 2, "A newly ready peer receives the next scheduled refresh.");
+
+    NetworkBase.Clients.Clear();
+    Human.AllHumans.Clear();
+    for (ulong id = 1; id <= 32; id++)
+    {
+        Player(500).ClientId = id;
+        Human.AllHumans.Add(new Human { OwnerClientId = id, CenterPosition = new(500) });
+    }
+    var saved = samples.ToArray();
+    samples.Clear();
+    for (long id = 100; id < 164; id++)
+    {
+        Unit(id, 0);
+        samples[id] = running;
+    }
+    Thing.CenterReads = 0;
+    Poll(server, null, refresh: true);
+    Console.WriteLine($"64 turbines, 32 distant peers, {Thing.CenterReads} position reads.");
+    Check(Thing.CenterReads <= 128, "Turbines share one registered and one fallback position per peer per poll.");
+    Check(NetworkBase.Clients.All(c => c.Received.Count == 0), "Distant peers receive no turbine traffic.");
+    var first = NetworkBase.Clients[0];
+    Human.AllHumans.Add(new Human { OwnerClientId = 1, CenterPosition = new(24) });
+    Human.AllHumans.Add(new Human { OwnerClientId = 2, CenterPosition = new(0), IsOnline = false });
+    Human.AllHumans.Add(new Human { OwnerClientId = 3, CenterPosition = new(0), IsBeingDestroyed = true });
+    Human.AllHumans.Add(new Human { OwnerClientId = 4, CenterPosition = new(24.001f) });
+    Poll(server, null, refresh: true);
+    Check(first.Received.Count == 64 && NetworkBase.Clients.Skip(1).All(c => c.Received.Count == 0),
+        "A second live body on the 24 m boundary receives updates, unlike offline, destroyed and distant bodies.");
+    first.RegisteredHuman.CenterPosition = new(0);
+    Poll(server, null, refresh: true);
+    Check(first.Received.Count == 128, "Overlapping registered and live positions receive a single packet per device.");
+    first.RegisteredHuman.CenterPosition = new(500);
+    Human.AllHumans.Clear();
+    Poll(server, null, refresh: true);
+    Check(first.Received.Count == 128, "The next poll discards a departed character's position.");
+    samples.Clear();
+    foreach (var pair in saved) samples[pair.Key] = pair.Value;
 }
 var update = nearby.Received.Select(Read).First(packet => packet.TurbineId == 11);
 Check(update.Reading == partial, "Serialization preserves the turbine ID, actual watts and litres per second.");
@@ -126,7 +180,9 @@ using (var client = new TideTurbineFeedback())
         "Connected ports alone cannot claim generation.");
     update.Process(host);
     nearby.Received.Select(Read).First(packet => packet.TurbineId == 12).Process(host);
+    cam.transform.Reads = 0;
     Poll(client, cam);
+    Check(cam.transform.Reads == 1, "All flowing turbines in a poll share one observer position sample.");
     Check(TideTurbineAudio.Flow == .25f && TideTurbineAudio.Position == near.CenterPosition,
         "Nearest running turbine uses its own fraction of the rated flow.");
     Check(near.transform.Angle == 1f && far.transform.Angle == 4f,
@@ -207,6 +263,55 @@ using (var solo = new TideTurbineFeedback())
     Check(Remote(solo).Count == 0 && near.GetPassiveTooltip(null).State == stopped.Describe() &&
         TideTurbineAudio.Position == far.CenterPosition && TideTurbineAudio.Flow == 1f,
         "Standalone play reads only the local simulation.");
+}
+
+NetworkBase.Clients.Clear();
+Human.AllHumans.Clear();
+NetworkManager.NetworkRole = NetworkRole.Server;
+GameManager.RunSimulation = GameManager.IsBatchMode = true;
+using (var overflow = new TideOverflowFeedback())
+{
+    overflow.Tick();
+    var drain = new FloorDrain { ReferenceId = 1000, PrefabName = "Overflow", CenterPosition = new(0) };
+    Thing.Registry.Add(drain.ReferenceId, drain);
+    Thing.Lookups = 0;
+    TideOverflowFeedback.Report(drain, true, false);
+    Time.time++;
+    overflow.Tick();
+    Check(Thing.Lookups == 0, "Dedicated hosts skip overflow device lookups without ready peers.");
+    var peer = Player(500);
+    peer.ClientId = 20;
+    var respawn = new Human { OwnerClientId = 20, CenterPosition = new(24) };
+    Human.AllHumans.Add(respawn);
+    var outsider = Player(-24.1f);
+    Player(0).state = ClientState.Joining;
+    TideOverflowFeedback.Report(drain, true, false);
+    TideOverflowFeedback.Report(drain, false, true);
+    Time.time++;
+    overflow.Tick();
+    Check(peer.Received.Count == 1 && peer.Received[0].Length == 9 && peer.Received[0][8] == 3 &&
+        NetworkBase.Clients.Skip(1).All(p => p.Received.Count == 0) && TideOverflowVisuals.Cap == default,
+        "Overflow coalesces both phases for a live respawn within 24 m and skips rendering on a dedicated host.");
+    respawn.CenterPosition = new(500);
+    outsider.RegisteredHuman.CenterPosition = new(0);
+    TideOverflowFeedback.Report(drain, true, false);
+    Time.time++;
+    overflow.Tick();
+    Check(peer.Received.Count == 1 && outsider.Received.Count == 1 && outsider.Received[0][8] == 1,
+        "The next overflow poll uses the latest player positions.");
+
+    overflow.ResetSession();
+    NetworkManager.NetworkRole = NetworkRole.Client;
+    GameManager.RunSimulation = GameManager.IsBatchMode = false;
+    overflow.Tick();
+    TideOverflowFeedback.Receive(drain.ReferenceId, 3, host);
+    Time.time += .2f;
+    overflow.Tick();
+    Check(TideOverflowVisuals.Cap == (true, true) && peer.Received.Count == 1 && outsider.Received.Count == 1,
+        "A local client displays the remote cap without retransmitting.");
+    Time.time++;
+    overflow.Tick();
+    Check(TideOverflowVisuals.Cap == default, "The cap closes when the last report expires.");
 }
 
 static void Check(bool ok, string name)

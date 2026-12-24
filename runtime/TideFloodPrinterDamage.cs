@@ -19,7 +19,7 @@ internal static class TideFloodPrinterDamage
             OrganicsPrinter or SecurityPrinter or RocketManufactory or TerraformingManufactory;
 
     // Call on the main thread with the active crest's persisted damage set.
-    internal static void Apply(Structure printer, GridController world, HashSet<long> damagedIds)
+    internal static void Apply(Structure printer, GridController world, HashSet<long> damagedIds, bool kingTide)
     {
         if (world == null || world != GridController.World || !GameManager.RunSimulation || NetworkManager.IsClient ||
             WorldManager.CurrentWorldId != TidePlugin.WorldId || damagedIds.Count >= WaveImpact.MaximumFloodDamagedPrinters ||
@@ -36,7 +36,8 @@ internal static class TideFloodPrinterDamage
 
         // Native damage is saved and replicated. Keep the printer in a repairable state instead of producing wreckage.
         float before = damage.Total;
-        float amount = Mathf.Min(DamageFraction * damage.MaxDamage, RepairableDamageLimit * damage.MaxDamage - before);
+        float fraction = kingTide ? DamageFraction * WaveImpact.KingTideDamageScale : DamageFraction;
+        float amount = Mathf.Min(fraction * damage.MaxDamage, RepairableDamageLimit * damage.MaxDamage - before);
         if (!(amount > 0f) || !HasFloodedFootprint(printer, world) ||
             TideRollCover.Contains(printer, printer.CenterPosition))
             return;

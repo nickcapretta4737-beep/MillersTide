@@ -21,14 +21,29 @@ internal sealed partial class TideRoomWater : IDisposable
     private readonly Harmony patches = new(TidePlugin.ModId + ".roomwater");
     private FloodSelection selection;
     private LeakBatch pendingLeaks;
+    private bool hadLeaks;
+    private readonly List<TideLeakSource> flowingLeaks = new();
+    private LeakSnapshot confirmedLeaks;
     // Only the simulation worker touches the room snapshots and search buffers.
     private readonly HashSet<Grid3> previouslySealed = new();
     private readonly HashSet<Room> existingRooms = new();
+    private readonly List<(WorldGrid Grid, Room Room)> newlySealed = new();
     private RoomController roomsBeforeCheck;
     private FloodSelection waveBeforeCheck;
     private RoomController indexedRooms;
+    private readonly List<WorldGrid> nextSubmerged = new();
     private readonly HashSet<WorldGrid> submerged = new();
+    private readonly HashSet<WorldGrid> seaBoundary = new();
     private readonly TideFloodFlow flow = new();
+    private TideStillWaterBudget winter = new();
+    internal TideStillWaterBudget Winter => Volatile.Read(ref winter);
+
+    internal static TideStillWaterBudget WinterFor(GridController world)
+    {
+        var budget = Volatile.Read(ref instance)?.Winter;
+        return world != null && world == GridController.World && budget?.World == world && CanSimulate ? budget : null;
+    }
+
     private sealed class Discharge
     {
         internal readonly GridController World;
@@ -36,7 +51,11 @@ internal sealed partial class TideRoomWater : IDisposable
         internal Discharge(GridController world, TideSpillStream[] streams) { World = world; Streams = streams; }
     }
     private Discharge discharge;
+    private Discharge emptyDischarge;
     private int loggedFailure;
+    internal bool MeasureServerMix { get; set; }
+    private long mixTicks;
+    internal long TakeMixTime() => Interlocked.Exchange(ref mixTicks, 0);
     private static TideRoomWater instance;
 
     internal TideRoomWater()
@@ -80,12 +99,16 @@ internal sealed partial class TideRoomWater : IDisposable
         internal readonly WorldGrid Inside, Outside;
         internal readonly IndestructableDamageState Damage;
         internal readonly double Litres;
+        internal readonly long Id;
+        internal readonly Vector3 Face;
 
-        internal Leak(WorldGrid inside, WorldGrid outside, IndestructableDamageState damage, double litres)
+        internal Leak(WorldGrid inside, WorldGrid outside, Structure panel, double litres, Vector3 face)
         {
             Inside = inside;
             Outside = outside;
-            Damage = damage;
+            Damage = panel.DamageState;
+            Id = panel.ReferenceId;
+            Face = face;
             Litres = litres;
         }
     }
@@ -101,15 +124,45 @@ internal sealed partial class TideRoomWater : IDisposable
         }
     }
 
-    internal void PublishLeaks(GridController world, List<Leak> leaks) =>
-        Volatile.Write(ref pendingLeaks, leaks.Count == 0 ? null : new LeakBatch(world, leaks));
+    internal void PublishLeaks(GridController world, List<Leak> leaks)
+    {
+        // Send one explicit stop when the last exposed panel dries out.
+        // An idle survey must not discard a stop still waiting for the worker.
+        if (!hadLeaks && leaks.Count == 0) return;
+        hadLeaks = leaks.Count != 0;
+        Volatile.Write(ref pendingLeaks, new LeakBatch(world, leaks));
+    }
+
+    private sealed class LeakSnapshot
+    {
+        internal readonly GridController World;
+        internal readonly TideLeakSource[] Sources;
+        internal LeakSnapshot(GridController world, List<TideLeakSource> leaks)
+        {
+            World = world;
+            Sources = leaks.ToArray();
+        }
+    }
+
+    internal static TideLeakSource[] TakeLeaks(GridController world)
+    {
+        var owner = Volatile.Read(ref instance);
+        if (owner == null) return null;
+        var batch = Interlocked.Exchange(ref owner.confirmedLeaks, null);
+        return batch != null && batch.World == world ? batch.Sources : null;
+    }
 
     internal void ResetSession()
     {
         Clear();
+        ResetRoomClear();
+        Interlocked.Exchange(ref winter, new TideStillWaterBudget());
         Interlocked.Exchange(ref discharge, null);
+        emptyDischarge = null;
         Interlocked.Exchange(ref drains, new DrainSession());
         Volatile.Write(ref pendingLeaks, null);
+        hadLeaks = false;
+        Interlocked.Exchange(ref confirmedLeaks, null);
         Volatile.Write(ref indexedRooms, null);
     }
 
@@ -121,7 +174,12 @@ internal sealed partial class TideRoomWater : IDisposable
         return batch != null && batch.World == world ? batch.Streams : null;
     }
 
-    internal static bool IsFlooded(GridController world, WorldGrid grid)
+    internal static bool IsFlooded(GridController world, WorldGrid grid) =>
+        WaveWaterAt(world, grid, PrinterFloodFraction);
+
+    // A partial surge can already cause overpressure. A dry cell in the
+    // selected compartment does not qualify until water actually reaches it.
+    internal static bool WaveWaterAt(GridController world, WorldGrid grid, double minimumFraction = 0.0001d)
     {
         TideRoomWater owner = Volatile.Read(ref instance);
         FloodSelection current = owner == null ? null : Volatile.Read(ref owner.selection);
@@ -130,13 +188,13 @@ internal sealed partial class TideRoomWater : IDisposable
 
         var atmosphere = AtmosphericsController.World?.GetAtmosphereLocal(grid, allowCrewModules: false);
         if (atmosphere == null || atmosphere.BeingDestroyed || atmosphere.Mode != AtmosphereHelper.AtmosphereMode.World ||
-            atmosphere.LiquidVolumeRatio < PrinterFloodFraction)
+            atmosphere.LiquidVolumeRatio < minimumFraction)
             return false;
 
         double capacity = atmosphere.Volume.ToDouble();
         double waterLitres = (atmosphere.GasMixture.Water.Quantity.ToDouble() +
             atmosphere.GasMixture.PollutedWater.Quantity.ToDouble()) * TideSeawater.MolarVolume * atmosphere.LiquidWorldVolumeScale;
-        return capacity >= MinimumCellLitres && waterLitres >= capacity * PrinterFloodFraction;
+        return capacity >= MinimumCellLitres && waterLitres >= capacity * minimumFraction;
     }
 
     private static bool CanSimulate => GameManager.GameState == GameState.Running && GameManager.RunSimulation && !NetworkManager.IsClient &&
@@ -193,6 +251,10 @@ internal sealed partial class TideRoomWater : IDisposable
         var current = Volatile.Read(ref owner.selection);
         if (current == null || current.World != GridController.World) return;
         var surge = current.Surge;
+        // The original level of each unreached cell is fixed until first
+        // contact. A dropped branch leaves a gap and needs a new sample.
+        if (ReferenceEquals(surge.Sampled, current.Cells) &&
+            surge.Before.Count + surge.Crossing.Count == current.Cells.Count) return;
         surge.Unreached.Clear();
         try
         {
@@ -206,6 +268,7 @@ internal sealed partial class TideRoomWater : IDisposable
                 surge.Unreached.Add(grid, initial);
             }
             (surge.Before, surge.Unreached) = (surge.Unreached, surge.Before);
+            surge.Sampled = current.Cells;
         }
         catch (Exception ex)
         {
@@ -229,17 +292,46 @@ internal sealed partial class TideRoomWater : IDisposable
         if (world?.RoomController == null || !CanSimulate)
             return;
 
+        long started = owner.MeasureServerMix ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
+        try
+        {
+            MixRoomWater(owner, __instance, world, previousRooms, previousWave, current);
+            // A one-shot cleanup also runs when MixRoomWater had no work
+            // below sea level. Only this worker has atmosphere write access.
+            owner.ApplyRoomClear(__instance, world);
+        }
+        finally
+        {
+            if (started != 0) Interlocked.Add(ref owner.mixTicks, System.Diagnostics.Stopwatch.GetTimestamp() - started);
+        }
+    }
+
+    private static void MixRoomWater(TideRoomWater owner, AtmosphericsController __instance, GridController world,
+        RoomController previousRooms, FloodSelection previousWave, FloodSelection current)
+    {
+        if (Volatile.Read(ref owner.indexedRooms) != world.RoomController)
+        {
+            owner.flowingLeaks.Clear();
+            owner.reportedSeep = false;
+        }
         bool evaluated = previousRooms == world.RoomController;
         bool refresh = evaluated || Volatile.Read(ref owner.indexedRooms) != world.RoomController;
         var leaks = Interlocked.Exchange(ref owner.pendingLeaks, null);
         var drains = Volatile.Read(ref owner.drains);
         var wave = current?.World == world ? current.Cells : null;
+        var winter = owner.Winter;
+        winter.BeginMix(world, wave, owner.flow.SeaFed);
         // Finite water keeps moving between room evaluations, including after
         // the wave has receded and above the ocean's high-water mark.
         try
         {
             var streams = owner.flow.Step(__instance, world, wave);
-            Interlocked.Exchange(ref owner.discharge, new Discharge(world, streams));
+            // An empty batch stops any old streams. Share the immutable
+            // empty result while this world has no visible discharge.
+            var batch = owner.emptyDischarge;
+            if (streams.Length != 0) batch = new Discharge(world, streams);
+            else if (batch?.World != world) batch = owner.emptyDischarge = new Discharge(world, streams);
+            Interlocked.Exchange(ref owner.discharge, batch);
         }
         catch (Exception exception)
         {
@@ -256,6 +348,7 @@ internal sealed partial class TideRoomWater : IDisposable
         var displacedGas = GasMixtureHelper.Create();
         try
         {
+            owner.oceanAccess.BeginSample();
             if (refresh)
                 owner.RefreshRooms(__instance, world, evaluated, previousWave, current, ref displacedGas);
             if (owner.submerged.Count > 0)
@@ -263,14 +356,24 @@ internal sealed partial class TideRoomWater : IDisposable
             if (current?.World == world)
                 owner.RefillConnected(__instance, world, current.Cells, current, ref displacedGas);
             if (leaks?.World == world)
+            {
+                owner.flowingLeaks.Clear();
+                // Surveys are slower than mixes. Keep the last confirmed inlets
+                // protected between doses, even while the receiving cell is full.
+                winter.Leaks.Clear();
                 foreach (var leak in leaks.Leaks)
                 {
                     // Repairs and topology changes can precede this worker tick.
-                    if (WaveImpact.LeakRate(leak.Damage) > 0d &&
-                        RoomController.IsRoomValid(world.RoomController.GetRoom(leak.Inside)) &&
-                        world.RoomController.GetRoom(leak.Outside) == null)
-                        owner.TryFill(__instance, world, leak.Inside, ref displacedGas, full: true, limitLitres: leak.Litres);
+                    if (!(WaveImpact.LeakRate(leak.Damage) > 0d) ||
+                        !RoomController.IsRoomValid(world.RoomController.GetRoom(leak.Inside)) ||
+                        world.RoomController.GetRoom(leak.Outside) != null) continue;
+                    winter.Leaks.Add(leak.Inside);
+                    if (owner.TryFill(__instance, world, leak.Inside, ref displacedGas, full: true, limitLitres: leak.Litres))
+                        owner.flowingLeaks.Add(new TideLeakSource(leak.Id, leak.Face,
+                            leak.Inside.Value.ToVector3() - leak.Face, leak.Damage.Total / leak.Damage.MaxDamage));
                 }
+            }
+            owner.SupplyGroundwater(__instance, world, wave, leaks?.World == world, ref displacedGas);
         }
         catch (Exception exception)
         {
@@ -295,29 +398,31 @@ internal sealed partial class TideRoomWater : IDisposable
         FloodSelection previousWave, FloodSelection current, ref GasMixture displacedGas)
     {
         var rooms = world.RoomController;
-        // Removing a frame inside a sealed base adds an air cell to an existing
-        // room. It never contained ocean water. Real wave water is tracked separately.
+        // GetRoom is a lookup into this same map. Record overlaps while
+        // indexing it, then process additions in their original order. A new
+        // cell can occur before the first old cell of its replacement room.
         existingRooms.Clear();
-        if (evaluated)
-            foreach (Grid3 position in previouslySealed)
-            {
-                var room = rooms.GetRoom(position);
-                if (RoomController.IsRoomValid(room))
-                    existingRooms.Add(room);
-            }
-
-        submerged.Clear();
+        newlySealed.Clear();
+        nextSubmerged.Clear();
         foreach (var entry in rooms.RoomLookup)
         {
             if (!RoomController.IsRoomValid(entry.Value))
                 continue;
 
-            var grid = new WorldGrid(entry.Key);
+            var grid = Center(entry.Key);
             if (entry.Key.y <= (TideSchedule.SeaLevel - 1f) * 10f)
-                submerged.Add(grid);
-            if (!evaluated || previouslySealed.Contains(entry.Key))
-                continue;
+                nextSubmerged.Add(grid);
+            if (!evaluated) continue;
+            if (previouslySealed.Contains(entry.Key))
+                existingRooms.Add(entry.Value);
+            else if (entry.Key.y < (TideSchedule.SeaLevel + 1f) * 10f || previousWave != null || current != null)
+                newlySealed.Add((grid, entry.Value));
+        }
 
+        // Removing a frame inside a sealed base adds an air cell to an existing
+        // room. It never contained ocean water. Real wave water is tracked separately.
+        foreach (var (grid, room) in newlySealed)
+        {
             if ((previousWave?.World == world && previousWave.Cells.Contains(grid)) ||
                 (current?.World == world && current.Cells.Contains(grid)))
             {
@@ -326,28 +431,70 @@ internal sealed partial class TideRoomWater : IDisposable
                 if (atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false)?.LiquidVolumeRatio >= .97f)
                     TryFill(atmospheres, world, grid, ref displacedGas, full: true);
             }
-            else if (!existingRooms.Contains(entry.Value))
+            else if (grid.Value.y < (TideSchedule.SeaLevel + 1f) * 10f && !existingRooms.Contains(room))
             {
-                double fraction = SeaFraction(entry.Key);
-                if (fraction > 0d)
+                double fraction = SeaFraction(grid.Value);
+                if (fraction > 0d && TideSeaAccess.WasOpenWater(world, grid.Value))
                     TryFill(atmospheres, world, grid, ref displacedGas, full: true, fraction: fraction);
             }
         }
         existingRooms.Clear();
+        newlySealed.Clear();
+        if (SeaFootprintChanged()) IndexSeaBoundary();
         Volatile.Write(ref indexedRooms, rooms);
     }
 
+    // The evaluator also runs for edits above water or replacements of
+    // whole rooms with the same footprint. Compare positions in order:
+    // equal-time inlet paths must still win ties in the original order.
+    private bool SeaFootprintChanged()
+    {
+        if (nextSubmerged.Count != submerged.Count) return true;
+        int i = 0;
+        foreach (var grid in submerged)
+            if (nextSubmerged[i++] != grid) return true;
+        return false;
+    }
 
-    private void TryFill(AtmosphericsController atmospheres, GridController world, WorldGrid grid,
-        ref GasMixture displacedGas, bool full, double fraction = 1d, double limitLitres = double.PositiveInfinity)
+    // An exterior link must be cardinal, outside the submerged set and
+    // below the highest possible waterline. Keep possible entries in the
+    // same order as the full search. A door can open without a room edit,
+    // so never cache its state, the native air links or current tide here.
+    private void IndexSeaBoundary()
+    {
+        submerged.Clear();
+        foreach (var grid in nextSubmerged) submerged.Add(grid);
+        seaBoundary.Clear();
+        soilFaces.Clear();
+        Span<Grid3> adjacent = stackalloc Grid3[GridController.CARDINAL_NEIGHBOUR_COUNT];
+        foreach (var grid in submerged)
+        {
+            int count = 0;
+            GridController.PopulateGridNeighbours(adjacent, ref count, grid.Value);
+            for (int i = 0; i < count; i++)
+            {
+                var next = adjacent[i];
+                if (submerged.Contains(Center(next))) continue;
+                if (next.y < (TideSchedule.SeaLevel + 1f) * 10f) seaBoundary.Add(grid);
+                if ((grid.Value.y + next.y) * .05f < TideSchedule.SeaLevel)
+                    soilFaces.Add((grid, next));
+            }
+        }
+    }
+
+
+    private bool TryFill(AtmosphericsController atmospheres, GridController world, WorldGrid grid,
+        ref GasMixture displacedGas, bool full, double fraction = 1d, double limitLitres = double.PositiveInfinity,
+        Atmosphere knownCell = null, bool groundwater = false)
     {
         try
         {
-            FillCell(atmospheres, world, grid, ref displacedGas, full, fraction, limitLitres);
+            return FillCell(atmospheres, world, grid, ref displacedGas, full, fraction, limitLitres, knownCell, groundwater);
         }
         catch (Exception exception)
         {
             LogFailure(exception);
+            return false;
         }
     }
 
@@ -357,23 +504,23 @@ internal sealed partial class TideRoomWater : IDisposable
     private static double FillTarget(double cellVolume, double minimumGas, bool full, double fraction) =>
         Math.Min(Capacity(cellVolume, minimumGas), cellVolume * (full ? fraction : Math.Min(FillFraction, fraction)));
 
-    private static void FillCell(AtmosphericsController atmospheres, GridController world, WorldGrid grid,
-        ref GasMixture displacedGas, bool full, double fraction, double limitLitres)
+    private static bool FillCell(AtmosphericsController atmospheres, GridController world, WorldGrid grid,
+        ref GasMixture displacedGas, bool full, double fraction, double limitLitres, Atmosphere knownCell, bool groundwater)
     {
         // Don't allocate air or expel room gas to replace water that
         // would be absorbed at the next mix.
-        if (TideSoil.Touches(world, grid)) return;
-        Atmosphere atmosphere = atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false);
+        if (!groundwater && TideSoil.Absorbs(world, grid)) return false;
+        Atmosphere atmosphere = knownCell ?? atmospheres.GetAtmosphereLocal(grid, allowCrewModules: false);
         bool needsCellCheck = atmosphere != null;
         if (!needsCellCheck)
         {
             if (!CanFillCell(world, grid) || AtmosphereHelper.GetWorldVolume(grid.Value.ToVector3()).ToDouble() < MinimumCellLitres)
-                return;
+                return false;
             atmosphere = atmospheres.CloneGlobalAtmosphere(grid, allowCrewModules: false);
         }
         if (atmosphere == null || atmosphere.BeingDestroyed || atmosphere.Mode != AtmosphereHelper.AtmosphereMode.World ||
             atmosphere.ParentGridController != world)
-            return;
+            return false;
 
         double cellVolume = atmosphere.Volume.ToDouble();
         double minimumGas = Atmosphere.GetMinimumGasVolume(atmosphere.Mode).ToDouble();
@@ -384,16 +531,16 @@ internal sealed partial class TideRoomWater : IDisposable
         // A partial step can leave a fraction of a litre to fill. Finish
         // that last increment while still ignoring floating-point noise.
         if (!double.IsFinite(cellVolume) || cellVolume < MinimumCellLitres ||
-            targetLiquids - existingLiquids < MinimumFillIncrement)
-            return;
+            targetLiquids - existingLiquids < (groundwater ? 1e-7d : MinimumFillIncrement))
+            return false;
         if (needsCellCheck && !CanFillCell(world, grid))
-            return;
+            return false;
 
         GasMixture mix = atmosphere.GasMixture;
         double waterMoles = WaterMolesToFill(targetLiquids, liquidVolume, mix.GetTotalMolesLiquids.ToDouble(),
             scale, TideSeawater.MolarVolume, TideSeawater.WorldScale);
         if (waterMoles <= 0d)
-            return;
+            return false;
 
         var waterTemperature = TideOceanTemperature.Current;
         double originalTemperature = mix.Temperature.ToDouble();
@@ -403,7 +550,16 @@ internal sealed partial class TideRoomWater : IDisposable
         double filledLitres = mix.VolumeLiquids.ToDouble() * mix.InWorldLiquidVolumeMultiplier();
         if (!double.IsFinite(filledLitres) || filledLitres <= existingLiquids || filledLitres > targetLiquids + HeadspaceRoundingMargin ||
             filledLitres > cellVolume - minimumGas)
-            return;
+            return false;
+
+        // A seep is not a vent. Trapped air stays in the room and its
+        // pressure pushes back against subsequent doses.
+        if (groundwater)
+        {
+            atmosphere.GasMixture = mix;
+            atmosphere.UpdateCache();
+            return true;
+        }
 
         // Let the incoming water displace air instead of squeezing it into the remaining headspace.
         double gasRatio = GasRetention(oldHeadspace, cellVolume - filledLitres, originalTemperature, waterTemperature.ToDouble());
@@ -411,6 +567,7 @@ internal sealed partial class TideRoomWater : IDisposable
         atmosphere.GasMixture = mix;
         atmosphere.UpdateCache();
         displacedGas.Add(expelled);
+        return true;
     }
 
     private static bool CanFillCell(GridController world, WorldGrid grid)
@@ -445,7 +602,7 @@ internal sealed partial class TideRoomWater : IDisposable
         internal readonly GridController World;
         internal readonly HashSet<WorldGrid> Cells;
         internal readonly Dictionary<Grid3, double> Inlets;
-        internal readonly HashSet<Grid3> InletCells;
+        internal readonly HashSet<WorldGrid> InletCells;
         internal readonly double FirstInlet;
 
         internal readonly SurgeState Surge;
@@ -461,17 +618,25 @@ internal sealed partial class TideRoomWater : IDisposable
                 // Sparse openings often feed hundreds of interior cells.
                 // Index the possible first cells once per published crest.
                 // The worker still validates live doors and air links.
-                if (Inlets.Count * 2 < Cells.Count) InletCells = new HashSet<Grid3>();
+                var sides = Inlets.Count * 2 < Cells.Count ? new HashSet<Grid3>() : null;
                 foreach (var inlet in Inlets)
                 {
                     if (double.IsFinite(inlet.Value)) FirstInlet = Math.Min(inlet.Value, FirstInlet);
-                    if (InletCells == null) continue;
+                    if (sides == null) continue;
                     if (TideFloodEntrances.TryGetSides(inlet.Key, out var a, out var b))
                     {
-                        InletCells.Add(a);
-                        InletCells.Add(b);
+                        sides.Add(a);
+                        sides.Add(b);
                     }
-                    else InletCells = null;
+                    else sides = null;
+                }
+                if (sides != null)
+                {
+                    // Preserve candidate order for equal-time fronts, but
+                    // avoid walking every held cell on every later mix.
+                    InletCells = new HashSet<WorldGrid>(sides.Count);
+                    foreach (var grid in Cells)
+                        if (sides.Contains(grid.Value)) InletCells.Add(grid);
                 }
             }
             Surge = surge;

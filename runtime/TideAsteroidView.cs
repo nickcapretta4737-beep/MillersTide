@@ -299,14 +299,17 @@ internal sealed class TideAsteroidView : IDisposable
         int layer = TideVisuals.WorldLayer(camera.cullingMask);
         if (layer < 0) return;
 
-        if (distant || !TideAsteroidTerrain.LunarTerrainLoaded())
+        // Surface cameras use the sky Moon. Skip the eight lunar terrain
+        // lookups until a globe or the local lunar map can actually be seen.
+        var view = distant ? default : TideLunarProjection.From(camera.transform.position, onMap);
+        if (distant || (!view.ShowTerrain && (view.Opacity <= 0f || globeFailed)) ||
+            !TideAsteroidTerrain.LunarTerrainLoaded())
         {
             SetLunarHidden(true);
             return;
         }
-        var view = TideLunarProjection.From(camera.transform.position, onMap);
         SetLunarHidden(!view.ShowTerrain);
-        if (view.ShowTerrain || globeFailed || view.Opacity <= 0f) return;
+        if (view.ShowTerrain) return;
         try
         {
             globe ??= new TideLunarGlobe();

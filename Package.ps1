@@ -155,6 +155,10 @@ try {
                 'MillerTide/Examples/WeatherStation.ic10', [IO.Compression.CompressionLevel]::Optimal) | Out-Null
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $PSScriptRoot 'tools/WaveDoors.ic10'),
                 'MillerTide/Examples/WaveDoors.ic10', [IO.Compression.CompressionLevel]::Optimal) | Out-Null
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $PSScriptRoot 'tools/TidalHangarDoors.ic10'),
+                'MillerTide/Examples/TidalHangarDoors.ic10', [IO.Compression.CompressionLevel]::Optimal) | Out-Null
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $PSScriptRoot 'tools/WaveAndGaleDoors.ic10'),
+                'MillerTide/Examples/WaveAndGaleDoors.ic10', [IO.Compression.CompressionLevel]::Optimal) | Out-Null
         }
     }
     finally { $archive.Dispose() }
@@ -184,7 +188,8 @@ try {
             ForEach-Object { "GameData/Worlds/MillerTide/Turret/$_" }
         if ($Workshop) {
             $required += @('About/Preview.png', 'About/thumb.png', 'CHANGELOG.md', 'MOON.md', 'Examples/TurbineShelter.ic10',
-                'Examples/WeatherDoorControl.ic10', 'Examples/WeatherFilters.ic10', 'Examples/WeatherStation.ic10', 'Examples/WaveDoors.ic10')
+                'Examples/WeatherDoorControl.ic10', 'Examples/WeatherFilters.ic10', 'Examples/WeatherStation.ic10',
+                'Examples/WaveDoors.ic10', 'Examples/TidalHangarDoors.ic10', 'Examples/WaveAndGaleDoors.ic10')
         }
         $required += $tileNames | ForEach-Object { "GameData/Worlds/MillerTide/Terrain/$_" }
         foreach ($entry in $required) {

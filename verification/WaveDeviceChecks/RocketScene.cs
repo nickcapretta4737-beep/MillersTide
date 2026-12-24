@@ -5,6 +5,8 @@ using UnityEngine;
 internal sealed class GridBounds(params Grid3[] offsets)
 {
     public readonly Grid3[] _grids = offsets;
+    public Grid3[] _gridsSmall;
+    public Grid3[] GetLocalSmallGrid(Vector3 position, Quaternion rotation) => _gridsSmall;
     public void GetLocalGrids(Vector3 position, Quaternion rotation, Span<Grid3> cells)
     {
         for (int i = 0; i < _grids.Length; i++)

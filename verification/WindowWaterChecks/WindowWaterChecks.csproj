@@ -6,6 +6,7 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../runtime/TideWindowWater.cs;../../runtime/TideDayCycle.cs;../../runtime/TideSchedule.cs" />
+    <Compile Include="../../runtime/TideWindowWater.cs;../../runtime/TideDayCycle.cs;../../runtime/TideSchedule.cs;../../runtime/TidePaneView.cs;../../runtime/TidePaneLayout.cs" />
+    <Compile Include="../../runtime/TideOpenOcean.cs;../SeaAccessStub.cs" />
   </ItemGroup>
 </Project>

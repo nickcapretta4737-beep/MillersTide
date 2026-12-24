@@ -20,7 +20,9 @@ internal sealed class TideEvaFlight : IDisposable
     private static Human pilot;
     private static Quaternion attitude;
     private static int lastTurn = -1;
-    private static bool left, right, down, readingLook, readingOrbit, orbitActive;
+    internal static KeyCode RollLeft = KeyCode.Q, RollRight = KeyCode.E, DescendKey = KeyCode.C;
+    private static KeyCode left, right, down, rocket;
+    private static bool readingLook, readingOrbit, orbitActive;
 
     internal TideEvaFlight()
     {
@@ -70,31 +72,43 @@ internal sealed class TideEvaFlight : IDisposable
     private static bool CanFly() => CanLook() && InventoryManager.CurrentMode == InventoryManager.Mode.Normal &&
         !Input.GetKey(KeyCode.LeftAlt) && !Input.GetKey(KeyCode.RightAlt);
 
-    // Ownership lasts through key-up, even if we enter gravity while holding Q.
+    // Ownership lasts through key-up, even after a rebind or a return to gravity.
     // Releasing a roll must never throw the item in the active hand.
-    internal static bool Capture(bool captured, bool pressed, bool held, bool released, bool allowed) =>
-        pressed ? allowed : captured && (held || released);
+    private static KeyCode Capture(KeyCode captured, KeyCode binding, bool pressed, bool allowed)
+    {
+        if (captured != KeyCode.None && (captured != binding || !pressed) &&
+            (Input.GetKey(captured) || Input.GetKeyUp(captured))) return captured;
+        return pressed && allowed ? binding : KeyCode.None;
+    }
 
     private static void Poll()
     {
-        bool allowed = (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.C))
-            && ActivePilot() && CanFly();
-        bool Read(KeyCode key, bool prior) =>
-            Capture(prior, Input.GetKeyDown(key), Input.GetKey(key), Input.GetKeyUp(key), allowed);
-        left = Read(KeyCode.Q, left);
-        right = Read(KeyCode.E, right);
-        down = Read(KeyCode.C, down);
+        bool pressLeft = Input.GetKeyDown(RollLeft), pressRight = Input.GetKeyDown(RollRight),
+            pressDown = Input.GetKeyDown(DescendKey);
+        bool allowed = (pressLeft || pressRight || pressDown) && ActivePilot() && CanFly();
+        left = Capture(left, RollLeft, pressLeft, allowed);
+        right = Capture(right, RollRight, pressRight, allowed);
+        down = Capture(down, DescendKey, pressDown, allowed);
+        // Swapping the rocket key with a roll key must not drop a tool while boarding.
+        KeyCode eva = TideRocketEva.EvaKey;
+        if (rocket != KeyCode.None || eva == KeyMap._Drop?.Key || eva == KeyMap._SwapHands?.Key)
+        {
+            bool pressed = Input.GetKeyDown(eva);
+            rocket = Capture(rocket, eva, pressed, pressed && TideRocketEva.HasPrompt && CanLook() &&
+                !Input.GetKey(KeyCode.LeftAlt) && !Input.GetKey(KeyCode.RightAlt));
+        }
     }
 
     private static bool AllowAction(KeyWrap __instance)
     {
         if (__instance != KeyMap._Drop && __instance != KeyMap._SwapHands) return true;
-        return !(__instance.Key == KeyCode.Q && left || __instance.Key == KeyCode.E && right);
+        KeyCode key = __instance.Key;
+        return key == KeyCode.None || key != left && key != right && key != down && key != rocket;
     }
 
     private static void Descend(ref float __result)
     {
-        if (down && Input.GetKey(KeyCode.C) && __result < 1f && ActivePilot() && CanFly() &&
+        if (down == DescendKey && Input.GetKey(down) && __result < 1f && ActivePilot() && CanFly() &&
             !KeyManager.GetButton(KeyMap.PrimaryAction) && !KeyManager.GetButton(KeyMap.SecondaryAction))
             __result = 1f;
     }
@@ -106,8 +120,8 @@ internal sealed class TideEvaFlight : IDisposable
     {
         if (lastTurn == Time.frameCount) return;
         lastTurn = Time.frameCount;
-        int roll = CanFly() ? (left && Input.GetKey(KeyCode.Q) ? 1 : 0) -
-                              (right && Input.GetKey(KeyCode.E) ? 1 : 0) : 0;
+        int roll = CanFly() ? (left == RollLeft && Input.GetKey(left) ? 1 : 0) -
+                              (right == RollRight && Input.GetKey(right) ? 1 : 0) : 0;
         attitude = Steer(attitude, yaw, pitch, roll, Time.deltaTime);
     }
 
@@ -243,7 +257,7 @@ internal sealed class TideEvaFlight : IDisposable
     public void Dispose()
     {
         Release();
-        left = right = down = false;
+        left = right = down = rocket = KeyCode.None;
         patches.UnpatchSelf();
     }
 }

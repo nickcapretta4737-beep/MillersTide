@@ -25,6 +25,7 @@ namespace UnityEngine
 namespace Assets.Scripts
 {
     internal sealed class GridController { internal static readonly GridController World = new(); }
+    internal static class GameManager { internal static int FixedUpdateFrame; }
     internal sealed class RoomController
     {
         internal static RoomController World = new();

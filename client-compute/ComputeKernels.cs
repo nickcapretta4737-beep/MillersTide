@@ -10,7 +10,7 @@ namespace ComputeShaders;
 // Cache the native buffers by size so alternating passes do not cause reallocations.
 internal sealed partial class ComputeDevice
 {
-    private readonly IntPtr[] programs = new IntPtr[5];
+    private readonly IntPtr[] programs = new IntPtr[7];
     private readonly Dictionary<int, Buffers> targets = new();
     private readonly float[] parameters = new float[4 + 64 * 4];
     private IntPtr uniform, disjoint, start, end;
@@ -56,6 +56,8 @@ internal sealed partial class ComputeDevice
         if (programs[index] == IntPtr.Zero)
         {
             string name = index switch { 1 => "Water.cso", 2 => "Sky.cso", 3 => "Particles.cso", 4 => "Orbit.cso",
+                5 => "WorldColor.cso",
+                6 => "Visibility.cso",
                 _ => throw new ArgumentOutOfRangeException(nameof(index)) };
             using var resource = typeof(ComputeDevice).Assembly.GetManifestResourceStream(name);
             using var stream = new MemoryStream();

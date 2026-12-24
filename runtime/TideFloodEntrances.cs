@@ -48,8 +48,11 @@ internal sealed class TideFloodEntrances
     internal int LastVisitCount => MaximumVisitBudget - visitsRemaining;
 
     // Every door and aperture in one post-impact sweep sees the same voxel terrain.
-    internal void BeginSweep()
+    private float tailReach = TideSchedule.WaveTailReach;
+
+    internal void BeginSweep(float reach = TideSchedule.WaveTailReach)
     {
+        tailReach = reach;
         voxelFaces.Clear();
         cacheVoxelFaces = true;
     }
@@ -301,7 +304,7 @@ internal sealed class TideFloodEntrances
     private bool IsUnderSurge(Vector3 position, float crestTop)
     {
         float sinceFront = sweepFront - Vector3.Dot(position, sweepNormal);
-        return sinceFront >= 0f && sinceFront < TideSchedule.WaveTailReach && position.y < crestTop;
+        return sinceFront >= 0f && sinceFront < tailReach && position.y < crestTop;
     }
 
     private int MarkSearch(int room)

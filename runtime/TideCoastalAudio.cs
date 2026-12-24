@@ -33,7 +33,7 @@ internal sealed class TideCoastalAudio : IDisposable
     }
 
     internal void Tick(Vector3 listener, Vector3 coastSource, float surfGain, float crestEtaSeconds,
-        int crestSourceBearing, bool sheltered)
+        int crestSourceBearing, bool sheltered, bool king = false)
     {
         if (TideSound.Vacuum)
         {
@@ -48,21 +48,22 @@ internal sealed class TideCoastalAudio : IDisposable
         float roarTransmission = (sheltered ? 0.49f : 1f) * TideSound.Gain;
 
         surf.Update(coastSource, enabled ? 0.45f * surfGain * surfTransmission : 0f, cutoff, fallbackGain);
-        float crestGain = CrestGain(crestEtaSeconds);
+        float crestGain = CrestGain(crestEtaSeconds, king);
         float direction = crestSourceBearing == 90 ? -1f : 1f;
         float offset = crestGain > 0f ? Mathf.Clamp(crestEtaSeconds * 1.65f, -22f, 70f) : 0f;
         Vector3 front = new(listener.x + direction * offset, TideSchedule.SeaLevel + 5f, listener.z);
-        roar.Update(front, enabled ? 0.74f * crestGain * roarTransmission : 0f, cutoff, fallbackGain);
+        roar.Update(front, enabled ? (king ? 0.96f : 0.74f) * crestGain * roarTransmission : 0f, king ? Math.Min(2300f, cutoff) : cutoff, fallbackGain);
     }
 
-    internal static float CrestGain(float localEtaSeconds)
+    internal static float CrestGain(float localEtaSeconds, bool king = false)
     {
-        if (!float.IsFinite(localEtaSeconds) || localEtaSeconds >= ApproachSeconds || localEtaSeconds <= -WakeSeconds)
+        float wake = king ? WakeSeconds * 2f : WakeSeconds;
+        if (!float.IsFinite(localEtaSeconds) || localEtaSeconds >= ApproachSeconds || localEtaSeconds <= -wake)
             return 0f;
 
         return localEtaSeconds >= 0f
             ? Mathf.SmoothStep(1f, 0f, localEtaSeconds / ApproachSeconds)
-            : Mathf.SmoothStep(1f, 0f, -localEtaSeconds / WakeSeconds);
+            : Mathf.SmoothStep(1f, 0f, -localEtaSeconds / wake);
     }
 
     internal void Stop()

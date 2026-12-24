@@ -6,6 +6,7 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../runtime/TideWaterCommands.cs" />
     <Compile Include="../../runtime/TideFlowTiming.cs" />
     <Compile Include="../../runtime/TideFloodApertures.cs" />
     <Compile Include="../../runtime/TideFloodEntrances.cs" />
@@ -16,9 +17,14 @@
     <Compile Include="../../runtime/TideSpillStream.cs" />
     <Compile Include="../../runtime/TideOutflow.cs" />
     <Compile Include="../../runtime/TideOpenBasins.cs" />
+    <Compile Include="../../runtime/TideClimate.cs" />
     <Compile Include="../../runtime/TideOceanTemperature.cs" />
     <Compile Include="../../runtime/TideSeawater.cs" />
     <Compile Include="../../runtime/TideRoomWater.cs" />
+    <Compile Include="../../runtime/TideRoomClear.cs" />
+    <Compile Include="../../runtime/TideRoomGroundwater.cs" />
+    <Compile Include="../../runtime/TideGroundwater.cs" />
+    <Compile Include="../../runtime/TideStillWaterBudget.cs" />
     <Compile Include="../../runtime/TideLiquidCapacity.cs" />
     <Compile Include="../../runtime/TideRoomIngress.cs" />
     <Compile Include="../../runtime/TideSurgeCell.cs" />
@@ -26,6 +32,7 @@
     <Compile Include="../../runtime/TideSchedule.cs" />
     <Compile Include="../../runtime/TideWaveLook.cs" />
     <Compile Include="../../runtime/TideWaterExposure.cs" />
+    <Compile Include="../../runtime/TideLeakSource.cs" />
     <Compile Include="../../runtime/TideFrameProtection.cs" />
     <Compile Include="../../runtime/TideSeaAccess.cs" />
   </ItemGroup>

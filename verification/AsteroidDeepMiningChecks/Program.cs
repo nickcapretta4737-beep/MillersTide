@@ -70,7 +70,22 @@ var veins = XDocument.Load(Path.Combine(data, "MillerTideAsteroidMineables.xml")
     .Concat(XDocument.Load(Path.Combine(data, "MillerTideLunar.xml")).Root.Elements("OreVein"))
     .ToDictionary(e => (string)e.Attribute("Id"), e => (string)e.Attribute("Type"));
 var coalRoots = TideLunarLayout.OrePatches.Where(p => p.VeinId == coal).Select(p => p.Root).ToHashSet();
-Check(coalRoots.Count == 88 && veins[coal] == "Coal", "Permanent lunar coal seams changed.");
+Check(coalRoots.Count == 176 && veins[coal] == "Coal", "Permanent lunar coal seams changed.");
+var original = TideLunarLayout.OrePatches.Take(1553).ToArray();
+var added = TideLunarLayout.OrePatches.Skip(original.Length).ToArray();
+var doubled = new[] { "Iron", "Copper", "Silicon", "Coal", "Nickel", "Silver", "Gold", "Lead" };
+Check(added.Length == 971 && added.All(p => doubled.Contains(veins[p.VeinId])), "Unexpected lunar additions");
+foreach (string mineral in doubled)
+{
+    int baseline = original.Count(p => veins[p.VeinId] == mineral);
+    var more = added.Where(p => veins[p.VeinId] == mineral).ToArray();
+    Check(more.Length == baseline && more.Any(p => Horizontal(p.Root) <= 100f),
+        $"Expected twice the {mineral} seams and a source near the landing zone");
+}
+static float Horizontal(Vector3Int p) => new Vector2(p.x + 768, p.z + 768).magnitude;
+Check(added.All(p => Horizontal(p.Root) is >= 80f and <= 955f && Math.Abs(p.Root.z + 768) <= 753),
+    "New vein in the landing zone, polar ice or outer rim");
+Console.WriteLine("PASS doubled eight minerals, all within 100 m of landing, original ice and uranium counts");
 var orbitalCobalt = TideAsteroidLayout.OrePatches.Where(p => p.VeinId == cobalt).Select(p => p.Root)
     .Concat(TideAsteroidLayout.LegacyDeposits.Where(p => p.VeinId == cobalt).Select(p => p.Position)).ToArray();
 Check(veins[cobalt] == "Cobalt" && orbitalCobalt.Length > 0 && !coalRoots.Overlaps(orbitalCobalt) &&
@@ -89,6 +104,7 @@ foreach (var (root, id, packed) in TideLunarLayout.OrePatches)
     for (int k = 0; k < offsets.Length; k += 3)
     {
         var point = TerrainSystem.Minable.WorldPositionInt(offsets[k], offsets[k+1], offsets[k+2], root);
+        Check(Math.Abs(point.x - root.x) <= 3 && Math.Abs(point.z - root.z) <= 3, "Seam exceeds the impact exclusion check");
         foundRoot |= point == root;
         if (!lunarNodes.Add(point) || VoxelTerrain.GetDensityWorldSpace(point) < 0.5f)
             throw new InvalidOperationException($"Overlapping or unsupported lunar ore at {point}.");

@@ -21,11 +21,11 @@ internal sealed class TideWaveShore
     internal readonly record struct ShoreContact(Vector3 Point, Vector3 Offshore, float Steepness, int Seed);
 
     internal ReadOnlySpan<ShoreContact> ContactsNear(TideOceanCoast coast, Vector3 eye, Vector3 forward,
-        Vector3 across, float front, float seaLevel)
+        Vector3 across, float front, float seaLevel, float tailSeconds)
     {
         float localAge = (front - Vector3.Dot(eye, forward)) / CrestSpeed;
         if (coast.Revision == 0 || Mathf.Abs(eye.y - seaLevel) > TideOceanNearMesh.MaximumViewerElevation ||
-            localAge < -2.4f || localAge > TideSchedule.TailSeconds + FoamDuration + 2.5f)
+            localAge < -2.4f || localAge > tailSeconds + FoamDuration + 2.5f)
             return ReadOnlySpan<ShoreContact>.Empty;
 
         Vector2Int anchor = new(Mathf.RoundToInt(Vector3.Dot(eye, forward) / AnchorSpacing),
@@ -40,7 +40,7 @@ internal sealed class TideWaveShore
         return contacts.AsSpan(0, count);
     }
 
-    internal static float FoamAge(float secondsSinceCrest) => (secondsSinceCrest - (float)TideSchedule.TailSeconds) / FoamDuration;
+    internal static float FoamAge(float secondsSinceCrest, float tailSeconds) => (secondsSinceCrest - tailSeconds) / FoamDuration;
 
     private void Collect(TideOceanCoast coast, Vector3 forward, Vector3 across, float seaLevel, Vector2Int anchor)
     {

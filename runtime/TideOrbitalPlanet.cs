@@ -99,7 +99,8 @@ internal sealed class TideOrbitalPlanet : IDisposable
         camera && camera.isActiveAndEnabled && TideVisuals.WorldLayer(camera.cullingMask) >= 0;
 
     private static bool InOrbit(Camera camera, float blend) => float.IsFinite(blend) && CanDraw(camera) &&
-        (TideDestinationView.Flying || blend > 0f && camera.transform.position.y >= PlanetaryAtmosphereSimulation.SpaceHeight);
+        (TideDestinationView.Flying || TideDestinationView.Vertical.AboveSurface ||
+         blend > 0f && camera.transform.position.y >= PlanetaryAtmosphereSimulation.SpaceHeight);
 
     internal static bool IsReplacingSurface(Camera camera) => instance is { visible: true } planet &&
         camera && planet.globeCamera == camera && planet.globe && planet.globe.activeInHierarchy &&
@@ -138,7 +139,14 @@ internal sealed class TideOrbitalPlanet : IDisposable
             return;
         // The stock renderer resets its far plane before this call on every
         // orbital frame. Keep Miller's asteroid belt and other sites offstage.
-        if (TideDestinationView.Distant)
+        if (TideDestinationView.Vertical.AboveSurface)
+        {
+            float clip = __0.farClipPlane;
+            TideDestinationView.Vertical.Project(__0.transform.position, ref clip, ref __2, ref __3);
+            __0.farClipPlane = clip;
+            __4 = __3 * .033f;
+        }
+        else if (TideDestinationView.Distant)
         {
             __0.farClipPlane = Mathf.Min(__0.farClipPlane, 680f);
             if (TideDestinationView.Flying)
@@ -286,7 +294,7 @@ internal sealed class TideOrbitalPlanet : IDisposable
         }
         if (scaleChanged)
         {
-            if (!TideDestinationView.Flying) nextLightingCheck = 0f;
+            if (!TideDestinationView.Travelling) nextLightingCheck = 0f;
             globeTransform.localScale = Vector3.one * radius;
             globeRadius = radius;
         }

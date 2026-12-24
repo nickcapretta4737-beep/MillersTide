@@ -21,7 +21,7 @@ internal sealed class TideLunarImpacts : IDisposable
     private const double Flight = 2.1d;
     private const double Intercept = 0.4d;
     private const double Afterglow = 0.65d;
-    private const double Duration = (Count - 1) * Spacing + Afterglow;
+    internal const double Duration = (Count - 1) * Spacing + Afterglow;
     private const int BuiltSectors = 4;
     private const int SectorStride = Count / BuiltSectors;
     private const int TileWidth = 6; // One disjoint square of 3 x 3 world cells.
@@ -51,6 +51,14 @@ internal sealed class TideLunarImpacts : IDisposable
     internal static long Day(int seed, long number) =>
         8L * number + (long)(Mix(seed, 0) % 3) + Mix(seed, number) % 3 - 2L;
 
+    // The forecast and the impact simulation must agree even before the first
+    // local visit. A station can be read remotely with no camera on the Moon.
+    internal static double Age(double elapsed, double dayLength, int seed, out long number)
+    {
+        number = (long)((elapsed / dayLength + 3d) / 8d);
+        return number < 1 ? double.NegativeInfinity : elapsed - Day(seed, number) * dayLength;
+    }
+
     internal void Tick(double elapsed, double dayLength)
     {
         Notice = null;
@@ -58,9 +66,7 @@ internal sealed class TideLunarImpacts : IDisposable
             !double.IsFinite(elapsed) || elapsed < 0d || !double.IsFinite(dayLength) || dayLength < 30d)
             return;
         int seed = WorldManager.Seed;
-        long number = (long)((elapsed / dayLength + 3d) / 8d);
-        if (number < 1) return;
-        double age = elapsed - Day(seed, number) * dayLength;
+        double age = Age(elapsed, dayLength, seed, out long number);
         if (age < -WarningSeconds || age > Duration + 1d) return;
         bool host = GameManager.RunSimulation && !NetworkManager.IsClient;
         Camera camera = Application.isBatchMode || GameManager.IsBatchMode ? null : CameraController.CurrentCamera;
@@ -131,8 +137,9 @@ internal sealed class TideLunarImpacts : IDisposable
         var reserved = new HashSet<(int x, int z)>();
         for (int i = 0; i < Count; i++)
         {
-            // One near the landing area, a few on the shelf and the rest across the plateau.
-            int range = i == 0 ? 1 : i % 5 == 0 ? 10 : (int)(TideLunarSite.Radius * 0.855f / TileWidth);
+            // Keep a nearby prospect, but sample 113 tiles instead of the same
+            // five at the landing pad. The other shelf and plateau slots stay.
+            int range = i == 0 ? 6 : i % 5 == 0 ? 10 : (int)(TideLunarSite.Radius * 0.855f / TileWidth);
             int x, z;
             do
             {

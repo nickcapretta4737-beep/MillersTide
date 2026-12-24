@@ -9,6 +9,11 @@ namespace MillersTide;
 internal static class TideLunarSite
 {
     internal const float Radius = 1000f;
+    // Stationeers Worlds/Lunar/Lunar.xml and WorldManager's Earth reference.
+    internal const float SurfaceGravity = 1.62f;
+    internal const float EarthReference = 9.8f;
+    internal const float DepartureHeight = 108f;
+    internal const float RimBuffer = 36f;
     // One whole vertical tile separates the two layouts. Keep a saved base
     // with its tunnels and mounts by selecting the layout before terrain loads.
     private static volatile bool legacy;
@@ -51,13 +56,25 @@ internal static class TideLunarSite
     internal static Vector3 Gravity(Vector3 point)
     {
         Vector3 d = point - Center;
-        float r2 = (d.x * d.x + d.z * d.z) / (Radius * Radius);
-        if (r2 > 1.17f) return default;
-        float cap = d.y >= 0f ? 140f * Mathf.Sqrt(Mathf.Max(0f, 1f - r2 * r2))
-            : 136f * Mathf.Sqrt(Mathf.Max(0f, 1f - r2));
-        float gap = Mathf.Max(Mathf.Abs(d.y) - cap, (Mathf.Sqrt(r2) - 1f) * Radius);
-        float pull = 9.81f * 0.165f * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(28f, 62f, gap));
-        pull *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(24f, 36f, point.y - Layer));
+        float distanceSquared = d.x * d.x + d.z * d.z;
+        float height = point.y - Spawn.y;
+        const float outer = Radius + RimBuffer;
+        if (!(distanceSquared < outer * outer && height < DepartureHeight && point.y > Layer + 24f)) return default;
+        // The entire playable plateau, including the 76 m arrival, has the
+        // stock downward field. Fade only at the transition back into orbit.
+        float pull = SurfaceGravity;
+        if (height > DepartureHeight - 8f)
+            pull *= Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(DepartureHeight - 8f, DepartureHeight, height));
+        if (distanceSquared > Radius * Radius)
+            pull *= Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(Radius * Radius, outer * outer, distanceSquared));
+        if (d.y >= 62f) return Vector3.down * pull;
+        if (d.y < 0f)
+        {
+            float r2 = distanceSquared / (Radius * Radius);
+            float bottom = -136f * Mathf.Sqrt(Mathf.Max(0f, 1f - r2));
+            pull *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(bottom - 30f, bottom, d.y));
+            pull *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(24f, 36f, point.y - Layer));
+        }
         if (pull <= 0f) return default;
         // Keep the construction plateau and its tunnels level. Round the pull
         // towards the centre near the limb and down to the underside.

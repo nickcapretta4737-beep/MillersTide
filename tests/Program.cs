@@ -258,13 +258,18 @@ Check(ShakeAt(firstSunset, height: TideSchedule.SeaLevel + TideSchedule.CrestHei
 Check(ShakeAt(firstSunset, sheltered: true) < nearApproach, "Sealed shelter dampens the surge.");
 Check(Math.Abs(ShakeAt(firstSunset, east: 300f) - ShakeAt(secondSunset, east: -300f)) < 0.0001f,
     "The same local approach has the same intensity in either wave direction.");
+static TideAtmosphereUpgrade LegacyUpgrade(TideAtmosphereRevision source) =>
+    new(source, TideAtmosphereRevision.ReducedAcid);
+static TideAtmosphereUpgrade LowOxygenUpgrade(TideAtmosphereRevision source) =>
+    new(source, TideAtmosphereRevision.LowOxygen);
+
 const double savedGasMoles = 1_478_600_011.4306874d;
 const double savedNitrogen = 1_174_000_015.258789d;
 const double savedCarbonDioxide = 599_999.986588955d;
 var originalGas = new TideAtmosphereQuantities(savedNitrogen, savedGasMoles - savedNitrogen - savedCarbonDioxide,
     0d, savedCarbonDioxide, 0d, 0d, 0d);
 Check(TideAtmospherePreset.TryGetQuantities(savedGasMoles, originalGas,
-    TideAtmosphereRevision.Original, out var migrated),
+    LegacyUpgrade(TideAtmosphereRevision.Original), out var migrated),
     "The original Miller's Tide outdoor mix is eligible for migration.");
 Check(Math.Abs(migrated.Acid / savedGasMoles - 0.005d) < 1e-10d &&
     Math.Abs(migrated.Ozone / savedGasMoles - 0.0075d) < 1e-10d &&
@@ -279,61 +284,81 @@ static TideAtmosphereQuantities Gas(double nitrogen, double carbonDioxide, doubl
     new(nitrogen, 10d, 2d, carbonDioxide, acid, ozone, pollutant);
 
 Check(TideAtmospherePreset.TryGetQuantities(100d, Gas(72d, 0.4d, 0.5d, 0.7d, 0.2d),
-    TideAtmosphereRevision.LegacyGases, out var revised) && Math.Abs(revised.Nitrogen - 71.4d) < 1e-10d &&
+    LegacyUpgrade(TideAtmosphereRevision.LegacyGases), out var revised) && Math.Abs(revised.Nitrogen - 71.4d) < 1e-10d &&
     revised.CarbonDioxide == 0.4d && revised.Acid == 0.25d && revised.Ozone == 0.75d && revised.Pollutant == 1d,
     "The first revision retains CO2 and applies the pollutant, ozone, and acid updates.");
 Check(TideAtmospherePreset.TryGetQuantities(100d, Gas(72d, 4d, 1d, 1.5d, 2d),
-    TideAtmosphereRevision.Original, out var enriched) && enriched.Nitrogen == 73.25d && enriched.CarbonDioxide == 4d &&
+    LegacyUpgrade(TideAtmosphereRevision.Original), out var enriched) && enriched.Nitrogen == 73.25d && enriched.CarbonDioxide == 4d &&
     enriched.Acid == 0.5d && enriched.Ozone == 0.75d && enriched.Pollutant == 2d,
     "The unversioned migration halves acid after applying the legacy floor and preserves excess CO2 and pollutant.");
 Check(TideAtmospherePreset.TryGetQuantities(100d, Gas(72d, 4d, 2.6d, 0.75d, 1d),
-    TideAtmosphereRevision.Original, out var acidRich) && Math.Abs(acidRich.Acid - 1.3d) < 1e-10d,
+    LegacyUpgrade(TideAtmosphereRevision.Original), out var acidRich) && Math.Abs(acidRich.Acid - 1.3d) < 1e-10d,
     "The unversioned migration halves a saved amount already above the original baseline.");
 Check(TideAtmospherePreset.TryGetQuantities(100d, Gas(72d, 4d, 0.5d, 1.5d, 0.2d),
-    TideAtmosphereRevision.Pollutant, out var ozoneAndAcid) && ozoneAndAcid.Nitrogen == 73d &&
+    LegacyUpgrade(TideAtmosphereRevision.Pollutant), out var ozoneAndAcid) && ozoneAndAcid.Nitrogen == 73d &&
     ozoneAndAcid.CarbonDioxide == 4d && ozoneAndAcid.Acid == 0.25d && ozoneAndAcid.Ozone == 0.75d && ozoneAndAcid.Pollutant == 0.2d,
     "The second revision balances removed ozone and acid with nitrogen.");
 Check(TideAtmospherePreset.TryGetQuantities(100d, Gas(72d, 4d, 0.5d, 1.5d, 0.25d),
-    TideAtmosphereRevision.LegacyGases, out var netZero) && netZero.Nitrogen == 72.25d && netZero.Acid == 0.25d &&
+    LegacyUpgrade(TideAtmosphereRevision.LegacyGases), out var netZero) && netZero.Nitrogen == 72.25d && netZero.Acid == 0.25d &&
     netZero.Ozone == 0.75d && netZero.Pollutant == 1d,
     "Opposite ozone and pollutant changes cancel, leaving only the acid reduction to rebalance nitrogen.");
 Check(TideAtmospherePreset.TryGetQuantities(100d, Gas(72d, 4d, 0.5d, 0.6d, 1d),
-    TideAtmosphereRevision.Pollutant, out var lowOzoneCell, cachedCell: true) && lowOzoneCell.Nitrogen == 72.25d &&
+    LegacyUpgrade(TideAtmosphereRevision.Pollutant), out var lowOzoneCell, cachedCell: true) && lowOzoneCell.Nitrogen == 72.25d &&
     lowOzoneCell.Acid == 0.25d && lowOzoneCell.Ozone == 0.6d,
     "Cached exterior air can retain its depleted ozone while halving its actual acid.");
 var previousOutdoor = new TideAtmosphereQuantities(217.7896d, 60.8d, 2.2d, 8.9376d, 2.9792d, 2.2344d, 2.9792d);
 const double outdoorTotal = 297.92d;
-Check(TideAtmospherePreset.TryGetQuantities(outdoorTotal, previousOutdoor, TideAtmosphereRevision.ReducedOzone,
+Check(TideAtmospherePreset.TryGetQuantities(outdoorTotal, previousOutdoor, LegacyUpgrade(TideAtmosphereRevision.ReducedOzone),
     out var newOutdoor) && Math.Abs(newOutdoor.Nitrogen - 246.5288d) < 1e-10d &&
     Math.Abs(newOutdoor.Oxygen - 29.792d) < 1e-10d && Math.Abs(newOutdoor.Steam - 5.9584d) < 1e-10d &&
     Math.Abs(newOutdoor.Total - outdoorTotal) < 1e-10d && newOutdoor.CarbonDioxide == previousOutdoor.CarbonDioxide &&
     newOutdoor.Acid == previousOutdoor.Acid * 0.5d && newOutdoor.Ozone == previousOutdoor.Ozone && newOutdoor.Pollutant == previousOutdoor.Pollutant,
     "The older outdoor mix reaches 10% oxygen and 2% steam and balances the acid reduction.");
 var changedOutdoor = new TideAtmosphereQuantities(72d, 18d, 1d, 4d, 0.5d, 1.5d, 0.2d);
-Check(TideAtmospherePreset.TryGetQuantities(changedOutdoor.Total, changedOutdoor, TideAtmosphereRevision.OxygenAndSteam,
+Check(TideAtmospherePreset.TryGetQuantities(changedOutdoor.Total, changedOutdoor, LegacyUpgrade(TideAtmosphereRevision.OxygenAndSteam),
     out var newerOutdoor) && newerOutdoor.Acid == 0.25d && newerOutdoor.Nitrogen == 72.25d &&
     newerOutdoor.Total == changedOutdoor.Total && newerOutdoor.Oxygen == changedOutdoor.Oxygen &&
     newerOutdoor.Steam == changedOutdoor.Steam && newerOutdoor.CarbonDioxide == changedOutdoor.CarbonDioxide &&
     newerOutdoor.Ozone == changedOutdoor.Ozone && newerOutdoor.Pollutant == changedOutdoor.Pollutant,
     "The previous revision halves only actual acid and preserves total moles and all other gases except carrier nitrogen.");
-Check(TideAtmospherePreset.TryGetQuantities(100d, changedOutdoor, TideAtmosphereRevision.Current, out var alreadyMigrated) &&
+Check(TideAtmospherePreset.TryGetQuantities(100d, changedOutdoor, LowOxygenUpgrade(TideAtmosphereRevision.Current), out var alreadyMigrated) &&
     alreadyMigrated.Nitrogen == 72d && alreadyMigrated.Oxygen == 18d && alreadyMigrated.Steam == 1d &&
     alreadyMigrated.Acid == 0.5d && alreadyMigrated.Ozone == 1.5d && alreadyMigrated.Pollutant == 0.2d,
     "The latest revision leaves later changes to the mix alone.");
-Check(!TideAtmospherePreset.TryGetQuantities(100d, Gas(0.3d, 0d, 0d, 0d, 0d), TideAtmosphereRevision.LegacyGases, out _),
+Check(!TideAtmospherePreset.TryGetQuantities(100d, Gas(0.3d, 0d, 0d, 0d, 0d), LegacyUpgrade(TideAtmosphereRevision.LegacyGases), out _),
     "An unusual atmosphere with insufficient nitrogen cannot acquire negative quantities.");
 var condensedAir = new TideAtmosphereQuantities(217.7896d, 60.8d, 0d, 8.9376d, 0d, 2.2344d, 2.9792d);
 var mixedSteam = new TideAtmosphereQuantities(217.7896d, 60.8d, 4d, 8.9376d, 2.9792d, 2.2344d, 2.9792d);
 Check(TideAtmospherePreset.IsAmbientCell(previousOutdoor.Total, previousOutdoor, outdoorTotal, previousOutdoor) &&
     TideAtmospherePreset.IsAmbientCell(condensedAir.Total, condensedAir, outdoorTotal, previousOutdoor),
     "Outdoor cells match the old ambient mix after native steam or acid condensation.");
-Check(TideAtmospherePreset.TryGetQuantities(condensedAir.Total, condensedAir, TideAtmosphereRevision.OxygenAndSteam,
+Check(TideAtmospherePreset.TryGetQuantities(condensedAir.Total, condensedAir, LegacyUpgrade(TideAtmosphereRevision.OxygenAndSteam),
     out var noAcid, cachedCell: true) && noAcid.Acid == 0d && noAcid.Total == condensedAir.Total,
     "A depleted outdoor cell keeps its zero acid concentration rather than receiving more acid.");
 Check(!TideAtmospherePreset.IsAmbientCell(mixedSteam.Total, mixedSteam, outdoorTotal, previousOutdoor) &&
     !TideAtmospherePreset.IsAmbientCell(previousOutdoor.Total + 1.2d, previousOutdoor, outdoorTotal, previousOutdoor) &&
     !TideAtmospherePreset.IsAmbientCell(changedOutdoor.Total, changedOutdoor, outdoorTotal, previousOutdoor),
     "Steam plumes, foreign gases and edited gas mixtures keep their saved composition.");
+
+var optIn = LowOxygenUpgrade(TideAtmosphereRevision.ReducedAcid);
+Check(optIn.Needed && !optIn.ReduceAcid && optIn.LowerOxygen &&
+    TideAtmospherePreset.TryGetQuantities(outdoorTotal, newOutdoor, optIn, out var converted) &&
+    Math.Abs(converted.Nitrogen - 275.72496d) < 1e-10d && Math.Abs(converted.Oxygen - 5.9584d) < 1e-10d &&
+    Math.Abs(converted.Steam - 0.59584d) < 1e-10d && Math.Abs(converted.Total - outdoorTotal) < 1e-10d &&
+    converted.Acid == newOutdoor.Acid && converted.CarbonDioxide == newOutdoor.CarbonDioxide &&
+    converted.Ozone == newOutdoor.Ozone && converted.Pollutant == newOutdoor.Pollutant,
+    "Opting in exchanges only oxygen and steam for nitrogen at the original outdoor pressure.");
+Check(TideAtmospherePreset.TryGetQuantities(savedGasMoles, originalGas, LowOxygenUpgrade(TideAtmosphereRevision.Original),
+    out var direct) && Math.Abs(direct.Oxygen / savedGasMoles - 0.02d) < 1e-10d &&
+    Math.Abs(direct.Steam / savedGasMoles - 0.002d) < 1e-10d && direct.Acid == migrated.Acid &&
+    Math.Abs(direct.Total - savedGasMoles) < 1e-5d,
+    "Even unmarked saves can opt in without a second pass over their gas reservoirs.");
+Check(TideAtmospherePreset.TryGetQuantities(condensedAir.Total, condensedAir, optIn, out var dry, cachedCell: true) &&
+    dry.Steam == 0d && dry.Acid == 0d && Math.Abs(dry.Total - condensedAir.Total) < 1e-10d,
+    "Cached outdoor cells retain locally depleted steam and acid after conversion.");
+Check(!TideAtmospherePreset.IsAmbientCell(changedOutdoor.Total, changedOutdoor, outdoorTotal, newOutdoor) &&
+    !TideAtmospherePreset.IsAmbientCell(100d, new(0d, 100d, 0d, 0d, 0d, 0d, 0d), outdoorTotal, newOutdoor),
+    "Player-mixed cells and oxygen stores cannot match the previous ambient mix.");
 
 for (int phase = 0; phase < 8; phase++)
 {
@@ -362,5 +387,42 @@ for (int phase = 0; phase < 8; phase++)
 TideSchedule.SetOceanFrame(null);
 Check(TideSchedule.SeaLevelAt(0) == 18 && TideSchedule.MoonPhase(0) == 0, "World exit clears the ocean state.");
 Console.WriteLine("PASS all eight tide phases, lunar date rollover and local ocean withdrawal");
+// Pass indices can be negative on Miller's retrograde orbit. Use the save's lunar epoch.
+foreach (int seed in new[] { 0, 1, -1, 41871, int.MinValue })
+{
+    const long origin = -137;
+    TideSchedule.SetMoonDate(new TideSchedule.Frame(0, origin, -10, period), 0, seed);
+    int lastKing = 0, hits = 0;
+    for (int night = 0; night < 2000; ++night)
+    {
+        long crossingId = origin + night;
+        if (!TideSchedule.IsKingTide(crossingId)) continue;
+        ++hits;
+        Check((night - lastKing is 16 or 20 or 24) && night >= 20 &&
+              TideSchedule.Pull(crossingId) == 1f && TideSchedule.HeightForPass(crossingId) == 300f &&
+              TideSchedule.PressureForPass(crossingId) == 540f, "King Tide must be a spaced spring tide.");
+        lastKing = night;
+        var before = new TideSchedule.Frame(100, crossingId, 30, period);
+        Check(TideSchedule.SeaLevelAt(before, 0) == 12f, "King Tide withdraws six metres at center.");
+        var wake = TideSchedule.AtSunsets(186, 66, period - 66, crossingId + 1);
+        float edge = wake.Direction * TideSchedule.HalfReach;
+        Check(wake.Pass == crossingId && wake.Front > TideSchedule.HalfReach + TideSchedule.WaveTailReach &&
+              wake.Active && TideSchedule.WaveOverlaps(wake, edge, edge) &&
+              TideWaveCountdown.At(wake, edge, true).Phase == TideWaveCountdown.Stage.Wake,
+              "Last shoreline must see the whole extended wake.");
+        var after = TideSchedule.AtSunsets(195, 75, period - 75, crossingId + 1);
+        Check(after.Pass == crossingId + 1 && !after.Active &&
+              TideSchedule.TryGetContinuousSweepEnd(wake, after, out double tailEnd) &&
+              Math.Abs(tailEnd - (100 + 2 * TideSchedule.TailSeconds)) < .00001, "Final flood sweep reaches the extended tail.");
+        TideSchedule.SetOceanFrame(null);
+        var initial = TideSchedule.AtSunsets(186, 66, period - 66, crossingId + 1);
+        Check(TideSchedule.SetMoonDate(initial, night + 1, seed) &&
+              TideSchedule.AtSunsets(186, 66, period - 66, crossingId + 1).Pass == crossingId &&
+              !TideSchedule.SetMoonDate(wake, night + 1, seed), "Late join during extra wake must recover the same night.");
+    }
+    Check(hits == 99, "Exactly one King Tide in every twenty-night window after the grace period.");
+    TideSchedule.SetOceanFrame(null);
+}
+Console.WriteLine("PASS 10,000 lunar dates, King Tide reloads, sweep rollover and doubled wake");
 WaveProfileChecks.Run();
 Console.WriteLine("Solar horizon, nightly tide, direction, countdown, sweep, camera shake, atmosphere migration and lightning rod budget checks passed.");

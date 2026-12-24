@@ -27,6 +27,7 @@ internal sealed partial class TideOceanNearMesh
     private readonly SurfaceAxis rows = new();
     private readonly TideOceanPattern.AxisSample[] rippleX = new TideOceanPattern.AxisSample[VerticesAcross];
     private readonly TideOceanPattern.AxisSample[] rippleZ = new TideOceanPattern.AxisSample[VerticesAcross];
+    private readonly TideLunar.BloomColumn[] bloomColumns = new TideLunar.BloomColumn[VerticesAcross];
     private readonly float[] distanceXSquared = new float[VerticesAcross];
     private readonly Vector3[] vertices = new Vector3[VertexCount];
     private readonly Vector2[] uvs = new Vector2[VertexCount];
@@ -417,6 +418,10 @@ internal sealed partial class TideOceanNearMesh
         bool drawFoam = foamVertexCount > 0;
         var ocean = TideSchedule.OceanFrame;
         bool bloom = plankton > 0.01f && ocean.HasValue && TideLunar.BloomNight(ocean.Value);
+        double bloomTime = bloom ? ocean.Value.WorldSeconds : 0d;
+        if (bloom)
+            for (int x = 0; x < VerticesAcross; x++)
+                bloomColumns[x] = new TideLunar.BloomColumn(lastAnchor.x + columns[x], bloomTime);
         // Even where the grid snaps to room walls, a column shares one X
         // coordinate and a row shares one Z. Wrap each axis just once.
         for (int i = 0; i < VerticesAcross; i++)
@@ -428,6 +433,7 @@ internal sealed partial class TideOceanNearMesh
         {
             float dz = rows[z] - observer.z;
             float dzSquared = dz * dz;
+            var bloomRow = bloom ? new TideLunar.BloomRow(lastAnchor.y + rows[z], bloomTime) : default;
             for (int x = 0; x < VerticesAcross; x++)
             {
                 int i = z * VerticesAcross + x;
@@ -453,7 +459,7 @@ internal sealed partial class TideOceanNearMesh
                     }
                     if (bloom && !capped[i] && radiusSquared < 45f * 45f)
                     {
-                        float glow = TideLunar.Bloom(lastAnchor.x + columns[x], lastAnchor.y + rows[z], ocean.Value.WorldSeconds);
+                        float glow = bloomRow.At(in bloomColumns[x]);
                         glow *= plankton * fade * TideOceanPattern.Smooth(0.15f, 1.2f, depths[i]) *
                             (1f - TideOceanPattern.Smooth(24f * 24f, 45f * 45f, radiusSquared));
                         displayColors[i] += new Color(0.018f, 0.53f, 0.43f, 0f) * glow;

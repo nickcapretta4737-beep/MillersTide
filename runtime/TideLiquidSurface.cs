@@ -23,6 +23,9 @@ internal sealed partial class TideLiquidSurface
     private readonly Matrix4x4[] settled = new Matrix4x4[Capacity];
     private readonly List<(Grid3 a, Grid3 b, bool open)> seams = new();
     private int settledCount;
+    private readonly Vector4[] settledFlows = new Vector4[Capacity];
+    private readonly List<KeyValuePair<Grid3, int>> spillSources = new(Capacity);
+    private int settledFlowCount;
     // Preserve the native order for heights. A second grid index is needed only
     // when a cell moves, appears or disappears while we still need its old data.
     private Dictionary<Grid3, int> visible = new(Capacity);
@@ -52,50 +55,72 @@ internal sealed partial class TideLiquidSurface
         }
     }
 
-    // A falling sheet needs both a downhill step and real flow. Its runout
-    // never extends beyond the currently rendered wet edge.
+    // Stationeers can write new flows into the same array without changing
+    // any heights. Only reuse the source pairs for an exact settled batch.
     internal int CollectSpills(GridController world, Vector4[] flows, Vector3 eye, Span<Spill> results)
     {
-        if (flows == null || world != lastWorld) return 0;
+        if (flows == null || world != lastWorld || results.IsEmpty) return 0;
         int count = 0;
-        foreach (var pair in visible)
+        int length = Math.Min(settledCount, flows.Length);
+        if (length > 0 && settledFlowCount == length &&
+            MemoryMarshal.AsBytes(flows.AsSpan(0, length)).SequenceEqual(MemoryMarshal.AsBytes(settledFlows.AsSpan(0, length))))
         {
-            if (count == results.Length) break;
+            foreach (var source in spillSources)
+                if (TrySpill(source, false, ref results[count]) && ++count == results.Length) break;
+            return count;
+        }
+        settledFlowCount = 0;
+        spillSources.Clear();
+        foreach (var pair in visible)
+            // If we hit the draw limit the scan is incomplete. Do not
+            // reuse that prefix when the camera moves to a different sill.
+            if (TrySpill(pair, length > 0, ref results[count]) && ++count == results.Length) return count;
+        if (length > 0) Array.Copy(flows, settledFlows, length);
+        settledFlowCount = length;
+        return count;
+
+        bool TrySpill(KeyValuePair<Grid3, int> pair, bool remember, ref Spill result)
+        {
             int index = pair.Value;
-            if (index >= flows.Length) continue;
+            if (index >= flows.Length) return false;
             var v = flows[index];
             float dx = v.y - v.x, dz = v.z - v.w;
             bool alongX = Mathf.Abs(dx) > Mathf.Abs(dz);
             float strength = Mathf.Abs(alongX ? dx : dz);
-            if (!(strength > .005f && strength <= 1f)) continue;
+            if (!(strength > .005f && strength <= 1f)) return false;
             int sign = Math.Sign(alongX ? dx : dz);
             Grid3 key = pair.Key, axis = alongX ? Grid3.East : Grid3.North;
             Grid3 upstream = sign > 0 ? key - axis : key + axis;
-            if (Surging(key) || Surging(upstream)) continue;
+            if (Surging(key) || Surging(upstream)) return false;
             if (!visible.TryGetValue(upstream, out int donor) ||
-                visible.ContainsKey(key + Grid3.Up) || visible.ContainsKey(upstream + Grid3.Up)) continue;
+                visible.ContainsKey(key + Grid3.Up) || visible.ContainsKey(upstream + Grid3.Up)) return false;
             ref readonly Matrix4x4 high = ref draw[donor];
             ref readonly Matrix4x4 low = ref draw[index];
             float top = high.m13 + high.m11 * .5f;
             float drop = top - (low.m13 + low.m11 * .5f);
-            if (drop <= .035f || eye.y < top - drop) continue;
+            if (drop <= .035f) return false;
+            // The eye and passage are live even on a settled batch. Keep
+            // distant or obstructed candidates so they can appear immediately.
+            if (remember) spillSources.Add(pair);
+            if (eye.y < top - drop) return false;
             float x = low.m03 - eye.x, z = low.m23 - eye.z, y = top - eye.y;
-            if (x * x + z * z + y * y > 24f * 24f) continue;
+            if (x * x + z * z + y * y > 24f * 24f) return false;
             float run = alongX ? low.m00 : low.m22;
             float gap = alongX ? sign * (low.m03 - high.m03) - (run + high.m00) * .5f :
                 sign * (low.m23 - high.m23) - (run + high.m22) * .5f;
-            if (run < .08f || Mathf.Abs(gap) > Tolerance || !IsOpenPassage(world, key, upstream, false)) continue;
+            if (run < .08f || Mathf.Abs(gap) > Tolerance || !IsOpenPassage(world, key, upstream, false)) return false;
             int sx = alongX ? sign : 0, sz = alongX ? 0 : sign;
             var lip = new Vector3(low.m03 - sx * run * .5f, top, low.m23 - sz * run * .5f);
             float width = world.GetFaceStructures(key.Middle(upstream)).Count == 0 ? 1.52f : .89f;
-            results[count++] = new Spill(lip, sx, sz, drop, Math.Min(run * .94f, .6f + drop), width, strength);
+            result = new Spill(lip, sx, sz, drop, Math.Min(run * .94f, .6f + drop), width, strength);
+            return true;
         }
-        return count;
     }
 
     internal void Reset()
     {
-        settledCount = 0;
+        settledCount = settledFlowCount = 0;
+        spillSources.Clear();
         seams.Clear();
         ResetSurges();
         lastWorld = null;
@@ -125,7 +150,7 @@ internal sealed partial class TideLiquidSurface
             lastFrame = frame;
             return draw;
         }
-        settledCount = 0;
+        settledCount = settledFlowCount = 0;
         seams.Clear();
         float retention = continuous ? Mathf.Exp(-14f * TideFlowTiming.Multiplier * seconds) : 0f;
         lastWorld = world;

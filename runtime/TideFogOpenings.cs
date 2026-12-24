@@ -20,8 +20,9 @@ internal sealed class TideFogOpenings : IDisposable
     private const float Range = 96f;
     private const int MaxSteps = 6;
     private readonly record struct Opening(Vector3 Center, Vector3 Outward, int Steps);
-    private readonly HashSet<Grid3> faces = new();
-    private readonly Plane[] frustum = new Plane[6];
+    private readonly List<TidePaneLayout> faces = new();
+    private readonly TidePaneView view = new();
+    private readonly List<(Grid3 Face, WorldGrid Inside, WorldGrid Outside, Opening Pane)> candidates = new();
     private readonly List<Opening> visible = new();
     private readonly List<Vector3> vertices = new();
     private readonly List<int> triangles = new();
@@ -41,32 +42,20 @@ internal sealed class TideFogOpenings : IDisposable
         GridController world = GridController.World;
         if (world?.RoomController == null || !(density > 0f)) return;
         Vector3 eye = camera.transform.position;
-        if (world != lastWorld || Time.unscaledTime >= refreshAt || (eye - lastEye).sqrMagnitude > 16f)
-            Refresh(world, eye);
+        bool refreshed = world != lastWorld || Time.unscaledTime >= refreshAt || (eye - lastEye).sqrMagnitude > 16f;
+        if (refreshed) Refresh(world, eye);
         if (faces.Count == 0) return;
 
-        GeometryUtility.CalculateFrustumPlanes(camera, frustum);
+        if (view.Changed(camera, eye, refreshed)) SelectOpenings(eye);
         int count = 0;
         bool layoutChanged = !mesh;
         bool raysChanged = !eye.Equals(projectedEye);
-        foreach (Grid3 face in faces)
+        foreach (var (face, inside, outside, opening) in candidates)
         {
-            Vector3 center = face.ToVector3();
-            float distanceSquared = (center - eye).sqrMagnitude;
-            if (distanceSquared > Range * Range ||
-                !GeometryUtility.TestPlanesAABB(frustum, new Bounds(center, Vector3.one * 2f))) continue;
-
-            Vector3 outward = (new WorldGrid(face).Value - face).ToVector3();
-            if (Mathf.Abs(outward.sqrMagnitude - 1f) > 0.001f) continue;
-            if (Vector3.Dot(eye - center, outward) > 0f) outward = -outward;
-            var outside = new WorldGrid(center + outward);
-            if (!RoomController.IsRoomValid(world.RoomController.GetRoom(new WorldGrid(center - outward))) ||
+            if (!RoomController.IsRoomValid(world.RoomController.GetRoom(inside)) ||
                 RoomController.IsRoomValid(world.RoomController.GetRoom(outside)) ||
                 !world.CanContainAtmos(outside, allowCrewModules: false) || !TransmitsLight(world, face))
                 continue;
-
-            int steps = distanceSquared < 4f ? MaxSteps : distanceSquared < 36f ? 2 : 1;
-            var opening = new Opening(center, outward, steps);
             if (count == visible.Count)
             {
                 visible.Add(opening);
@@ -74,7 +63,7 @@ internal sealed class TideFogOpenings : IDisposable
             }
             else if (!opening.Equals(visible[count]))
             {
-                layoutChanged |= steps != visible[count].Steps;
+                layoutChanged |= opening.Steps != visible[count].Steps;
                 raysChanged = true;
                 visible[count] = opening;
             }
@@ -115,16 +104,37 @@ internal sealed class TideFogOpenings : IDisposable
             ShadowCastingMode.Off, receiveShadows: false, probeAnchor: null, lightProbeUsage: LightProbeUsage.Off);
     }
 
+    private void SelectOpenings(Vector3 eye)
+    {
+        candidates.Clear();
+        foreach (var pane in faces)
+        {
+            Vector3 delta = eye - pane.Center;
+            float distance = delta.sqrMagnitude;
+            if (distance > Range * Range || view.Outside(pane.Center, pane.Normal)) continue;
+            bool reverse = Vector3.Dot(delta, pane.Normal) > 0f;
+            int steps = distance < 4f ? MaxSteps : distance < 36f ? 2 : 1;
+            candidates.Add((pane.Face, reverse ? pane.Front : pane.Back, reverse ? pane.Back : pane.Front,
+                new Opening(pane.Center, reverse ? -pane.Normal : pane.Normal, steps)));
+        }
+    }
+
     private void Refresh(GridController world, Vector3 eye)
     {
         faces.Clear();
-        foreach (Structure part in GridController.AllStructuresPool.Active())
+        // Native FaceLookup groups all layers of a panel on one key. Skip
+        // distant faces before touching Unity objects or their properties.
+        foreach (var entry in world.FaceLookup)
         {
-            if (!part || part.GridController != world || part.IsCursor || part.IsBeingDestroyed ||
-                part.BlockingGrids == null || (part is not Door && (part.CanAirPass || !part.CanLightPass))) continue;
-            foreach (Grid3 face in part.BlockingGrids)
-                if ((face.ToVector3() - eye).sqrMagnitude <= (Range + 4f) * (Range + 4f))
-                    faces.Add(face);
+            Vector3 center = entry.Key.ToVector3();
+            if ((center - eye).sqrMagnitude > (Range + 4f) * (Range + 4f)) continue;
+            foreach (Structure part in entry.Value)
+            {
+                if (!part || part.GridController != world || part.IsCursor || part.IsBeingDestroyed ||
+                    (part is not Door && (part.CanAirPass || !part.CanLightPass))) continue;
+                if (TidePaneLayout.TryGet(entry.Key, center, out var pane)) faces.Add(pane);
+                break;
+            }
         }
         lastWorld = world;
         lastEye = eye;
@@ -230,6 +240,7 @@ internal sealed class TideFogOpenings : IDisposable
     {
         if (mesh) Object.Destroy(mesh);
         if (material) Object.Destroy(material);
+        candidates.Clear();
         faces.Clear();
         lastWorld = null;
     }

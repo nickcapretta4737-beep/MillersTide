@@ -16,7 +16,12 @@ namespace Assets.Scripts.GridSystem
     {
         internal Grid3 Value { get; }
         internal WorldGrid(Grid3 grid) : this(grid.ToVector3()) { }
-        internal WorldGrid(Vector3 p) => Value = new(Center(p.x), Center(p.y), Center(p.z));
+        internal static int Conversions;
+        internal WorldGrid(Vector3 p)
+        {
+            Conversions++;
+            Value = new(Center(p.x), Center(p.y), Center(p.z));
+        }
         private static int Center(float coordinate) => (int)MathF.Floor(coordinate / 2f) * 20 + 10;
     }
     internal class Room { public bool IsDeletionCandidate { get; set; } }
@@ -34,10 +39,11 @@ namespace Assets.Scripts
     {
         internal static readonly GridController World = new();
         internal readonly RoomController RoomController = new();
-        internal static GridController AllStructuresPool => World;
+        internal Dictionary<Grid3, HashSet<Structure>> FaceLookup =>
+            Parts.SelectMany(part => (part.BlockingGrids ?? []).Select(face => (face, part)))
+                .GroupBy(pair => pair.face).ToDictionary(group => group.Key, group => group.Select(pair => pair.part).ToHashSet());
         internal readonly List<Structure> Parts = [];
         internal readonly HashSet<Grid3> Solid = [];
-        internal List<Structure> Active() => Parts;
         internal List<Structure> GetFaceStructures(Grid3 face) =>
             Parts.Where(part => part.BlockingGrids?.Contains(face) == true).ToList();
         internal bool CanContainAtmos(WorldGrid cell, bool allowCrewModules) => !Solid.Contains(cell.Value);

@@ -155,7 +155,7 @@ internal sealed class TideStructureImpactNetwork : IDisposable
 
     private static bool ValidContact(Vector3 position, float pressure) =>
         float.IsFinite(position.x) && float.IsFinite(position.y) && float.IsFinite(position.z) &&
-        pressure > 0f && pressure <= TideSchedule.PressurePsi;
+        pressure > 0f && pressure <= TideSchedule.MaximumPressurePsi;
 }
 
 public sealed class TideStructureImpactMessage : INetworkMessage

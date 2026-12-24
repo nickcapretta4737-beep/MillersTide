@@ -36,6 +36,7 @@ namespace UnityEngine
 namespace Assets.Scripts
 {
     internal enum Layers { Terrain }
+    internal static class GameManager { internal static int FixedUpdateFrame => 0; }
     internal sealed class Room { }
     internal sealed class RoomController
     {

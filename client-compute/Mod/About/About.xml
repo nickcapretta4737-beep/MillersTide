@@ -2,18 +2,28 @@
 <ModMetadata xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <Name>Compute Shaders</Name>
   <Author>Compute Shaders</Author>
-  <Version>0.2.0</Version>
+  <Version>0.5.1</Version>
   <ModID>local.millerstide.sphere.compute</ModID>
   <ModSide>Client</ModSide>
   <IsBetaProgramMod>false</IsBetaProgramMod>
-  <WorkshopHandle>0</WorkshopHandle>
+  <WorkshopHandle>3859816054</WorkshopHandle>
   <Description><![CDATA[I don't ask for donations, and I don't want them. If you enjoy Compute Shaders, please give it a thumbs-up on Steam. It means a lot to me and helps other players find the mod.
 
-[b]Optional client graphics for [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3853645585]Miller's Tide[/url] and Spherical Worlds[/b]
+[b]Client graphics for any Stationeers world[/b]
 
-Stand on the shore after dark and watch moonlight break across the swell. Swim out, turn around and look for the glow trailing behind you. Press [b]F8[/b] to compare the same view, then press it again to bring the effects back.
+Use it in solo play or when joining a server, including on stock planets and custom maps. Only your PC needs the add-on. Press [b]F8[/b] to compare the same view with standard graphics.
 
-[h2]What you'll see[/h2]
+[h2]All maps[/h2]
+[list]
+[*][b]Adaptive shadows[/b] let nearby lamps keep their shadows when busy bases slow your frame rate. The game can draw fewer lamp shadows and use cheaper ambient occlusion while under load. Detail returns gradually as FPS recovers.
+[*][b]World color[/b] offers Natural, Shadow Detail and Vivid. Try Shadow Detail inside a dim base. Performance skips color processing. Automatic pauses it when Balanced or Custom detects a sustained slowdown.
+[*][b]Busy bases[/b] can reuse material data across identical parts. Distant machines behind you or hidden by terrain and solid walls can combine animation updates. Nearby machines keep their usual motion.
+[*][b]Small parts[/b] keep their geometry while distant cables, pipes and devices can shed their shadows. On a busy GPU the add-on can also lower shadow map detail.
+[*][b]Target FPS[/b] defaults to 120. Pick 30–144 in Mod Settings. The controller checks the limits reported by VSync and the game against sustained gameplay FPS. Actual performance depends on the scene and hardware.
+[/list]
+
+[h2]Extra effects on [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3853645585]Miller's Tide[/url] and Spherical Worlds[/h2]
+Stand on the shore after dark and watch moonlight break across the swell. Swim out, turn around and look for the glow trailing behind you.
 [list]
 [*][b]On the water[/b] — Ripples catch the light from the sky and lightning. Foam gathers along the shore and spray blows off the giant wave.
 [*][b]Below the surface[/b] — Sunbeams filter through the waves, shifting patterns of light across the seabed.
@@ -22,22 +32,67 @@ Stand on the shore after dark and watch moonlight break across the swell. Swim o
 [/list]
 
 [h2]Getting started[/h2]
-Install [url=https://stationeerslaunchpad.github.io/docs/slp/install/]BepInEx 5.4 and StationeersLaunchPad[/url], subscribe and enable [b]Compute Shaders[/b] in your client pack alongside [b]one[/b] supported map. The full set of effects starts with Miller's Tide 0.3.22 or Spherical Worlds 0.3.2. Other worlds keep their usual graphics.
+Install [url=https://stationeerslaunchpad.github.io/docs/slp/install/]BepInEx 5.4 and StationeersLaunchPad[/url], subscribe and enable [b]Compute Shaders[/b] in your client pack. Any map works. The extra effects above start with Miller's Tide 0.3.22 or Spherical Worlds 0.3.2.
 
 [b]Client only.[/b] Both maps work without it. Your server and friends can leave it off. It changes visuals only, so your saves, water physics and wave damage stay the same.
 
 [h2]Tune it for your PC[/h2]
+In LaunchPad, open [b]Compute Shaders → Mod Settings → Hotkeys[/b] to change these defaults. Click a key and press its replacement. Your choices save on this PC.
 [list]
 [*][b]F8[/b] switches between the map's standard graphics and your selected profile.
-[*][b]F9[/b] shows FPS, GPU time per dispatch and which effects are active in the current scene.
-[*]Start with [b]Balanced[/b]. Choose [b]Performance[/b] for smaller textures, [b]Ultra[/b] for more detail or [b]Custom[/b] to adjust or disable individual effects.
+[*][b]F9[/b] shows FPS, recent frame times and active adjustments. When the game provides reliable timings, it also shows whether the CPU or GPU is likely holding you back.
+[*][b]F10[/b] saves a local text report in BepInEx/config/ComputeShaders-Reports. You decide whether to share it. Nothing is uploaded.
+[*]Start with [b]Balanced[/b] for adaptive detail. Choose [b]Performance[/b] to skip all added effects, [b]Ultra[/b] for full detail or [b]Custom[/b] to tune individual effects.
 [/list]
-Requires 64-bit Windows, Direct3D 11 and a GPU with Shader Model 5 compute support. Extra effects can cost frames. To compare, use F9 and toggle F8 while looking at the same scene.
+[b]Automatic benchmarking[/b] tests one adjustment at a time when FPS stays low and your view is steady. Shadows may change briefly. Consistent slowdowns and clear ties switch that adjustment off for the current profile and world session. You can disable testing under [b]All maps[/b].
 
-[b]Found a bug?[/b] Start a thread in this item's Discussions tab or leave a comment. Include your map version, GPU, graphics profile and whether pressing F8 changes the issue.
+For a comparison at your base, wait for testing to finish, keep the view still for 15 seconds, press F8 and wait another 15 seconds. Press F10 to save the results, then F8 to return.
+
+GPU effects require 64-bit Windows, Direct3D 11 and Shader Model 5 compute support. If compute is unavailable, the client can still adjust shadows, animation and repeated parts. Extra effects can cost frames. To compare, watch the monitor and toggle graphics while looking at the same scene.
+
+[b]Found a bug?[/b] Start a thread in this item's Discussions tab or leave a comment. Include your map version, GPU, graphics profile and whether switching to standard graphics changes the issue.
 
 [i]The cover is promotional artwork. Actual visuals depend on the scene and your settings.[/i]]]></Description>
-  <ChangeLog><![CDATA[[h3]Compute Shaders 0.2.0 • First Workshop release[/h3]
+  <ChangeLog><![CDATA[[h3]Compute Shaders 0.5.1 • Busy base performance[/h3]
+[list]
+[*]Keep your chosen FPS target when the game consistently runs faster than its reported limit. F10 reports when this happens.
+[*]Reuse unchanged drawing data for repeated parts when another device changes a different property.
+[*]Combine more offscreen machine rotations in Performance. Nearby and visible rotors keep their normal motion.
+[/list]
+
+[h3]Compute Shaders 0.5.0 • Measured performance[/h3]
+[list]
+[*]Performance now skips extra map effects, GPU visibility checks and color filters. Balanced scales back effects under load. Ultra preserves full detail.
+[*]Compare individual optimizations while the camera is steady. Switch off changes that repeatedly slow this PC down or make no measurable difference. Keep uncertain results unchanged.
+[*]Reduce CPU work for repeated structures and hidden machines. Keep visible rotations smooth and leave simulation alone.
+[*]Compare your profile with standard graphics using F8 and F9. Save a local FPS and frame time report with F10. All three shortcuts are adjustable.
+[/list]
+
+[h3]Compute Shaders 0.4.0 • Busy bases[/h3]
+[list]
+[*]Set a 120 FPS target by default. The controller respects VSync, lower frame caps and custom targets.
+[*]Reduce repeated material uploads and hidden machine animation work in busy bases. GPU visibility checks scale back when they stop helping.
+[*]Adjust small part shadows and shadow maps under sustained load. Keep simulation and device logic running normally.
+[*]See recent frame times and likely CPU or GPU limits with F9 when the game provides timings. Compare with F8.
+[*]Keep client optimizations available on computers without compute support. Balanced and Performance can also reduce the cost of extra map effects.
+[/list]
+
+[h3]Compute Shaders 0.3.0 • All maps and multiplayer[/h3]
+[list]
+[*]Adaptive shadows and GPU color work on stock and custom worlds without server changes. The monitor shows the effective FPS target and active adjustments.
+[*]Choose Natural, Shadow Detail or Vivid. Performance skips automatic color processing. Toggle the add-on off to restore the original view and shadow settings.
+[*]Rebind graphics comparison and the performance monitor in LaunchPad under Mod Settings → Hotkeys.
+[*]The add-on retries a lost graphics connection up to three times on supported maps, even with the monitor closed.
+[*]F9 and the settings panel now distinguish connection trouble from a scene with no visible effects. Check the client log for details if retries fail.
+[/list]
+
+[h3]Compute Shaders 0.2.1 • Live GPU status[/h3]
+[list]
+[*]GPU status and F9 show the profile and how many effects are active. Effects start automatically when the scene needs them.
+[*]The count updates as GPU results arrive. Multiple passes for the same effect count once.
+[/list]
+
+[h3]Compute Shaders 0.2.0 • First Workshop release[/h3]
 [list]
 [*]Added ocean reflections, glowing wakes, wave foam and underwater sunlight.
 [*]Added cloud shadows, weather particles, orbital lighting and asteroid detail.

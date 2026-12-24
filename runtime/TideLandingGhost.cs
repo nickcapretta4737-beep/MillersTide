@@ -51,7 +51,7 @@ internal sealed class TideLandingGhost : IDisposable
             if (preview) Draw(preview, mount, glass, layer, camera);
             Draw(rim, mount, marks, layer, camera);
 
-            // Keep the weld area clear. A small pulse makes the amber reticle
+            // Mark the landing fitting. A small pulse makes the amber reticle
             // easy to distinguish from the cyan outline and the native HUD.
             float distance = Vector3.Distance(camera.transform.position, fitting);
             float scale = Mathf.Clamp(distance * .055f, 1f, 2f) * (1.025f + .025f * Mathf.Sin(Time.unscaledTime * 4f));
@@ -61,7 +61,7 @@ internal sealed class TideLandingGhost : IDisposable
         {
             failed = true;
             Dispose();
-            Debug.LogWarning($"Miller's Tide could not display the lunar welding guide. {error}");
+            Debug.LogWarning($"Miller's Tide could not display the lunar landing site. {error}");
         }
     }
 

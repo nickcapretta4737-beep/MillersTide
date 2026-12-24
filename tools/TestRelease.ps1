@@ -11,6 +11,8 @@ try {
     & ./tools/VerifyWorld.ps1
     & node ./verification/IslandStarts/check.mjs > (Join-Path $logs 'IslandStarts.log')
     if ($LASTEXITCODE) { throw 'Island landing density checks failed' }
+    & node ./verification/TidalHangarDoors.mjs > (Join-Path $logs 'TidalHangarDoors.log')
+    if ($LASTEXITCODE) { throw 'Tidal hangar IC10 checks failed' }
     $projects = @(Get-ChildItem -Path 'tests/*.csproj','verification/*/*.csproj' -File |
         Where-Object { $_.BaseName -notlike '*Stress' } | Sort-Object Name)
     if (!$projects.Count) { throw 'No check projects found' }
@@ -26,7 +28,7 @@ try {
         $failed | Format-Table -AutoSize
         throw "Only $($results.Count - $failed.Count) of $($projects.Count) suites passed. See $logs"
     }
-    Write-Output "Passed $($results.Count) .NET suites and island landing checks. Logs at $logs"
+    Write-Output "Passed $($results.Count) .NET suites, island landing and tidal hangar IC10 checks. Logs at $logs"
     if (!$SkipStress) {
         # Keep the benchmarks sequential to avoid measuring compiler contention.
         foreach ($project in Get-ChildItem -Path 'verification/*Stress/*.csproj','verification/*Stress/*/*.csproj' -File | Sort-Object Name) {

@@ -87,6 +87,7 @@ internal static class BreachChecks
             Hangar(check);
             Roof(check);
             NativeMix(check);
+            IngressRegressionChecks.Run(check);
         }
         finally { GameManager.GameTickSpeedSeconds = saved; }
     }

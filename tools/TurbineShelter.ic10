@@ -13,6 +13,8 @@ define Wave HASH("Wave")
 loop:
 yield
 move r0 0
+lbn r1 SensorType SensorName PrefabHash Sum
+bne r1 SensorType send
 lbn r1 SensorType SensorName Power Maximum
 bne r1 1 send
 lbn r1 SensorType SensorName On Maximum
@@ -21,6 +23,10 @@ lbn r1 SensorType SensorName Setting Maximum
 beqz r1 monitor
 bne r1 Wave send
 monitor:
+lbn r1 SensorType SensorName Time Minimum
+sub r2 r1 r1
+bnan r2 send
+ble r1 30 send
 lbn r1 SensorType SensorName NextWeatherHash Maximum
 sne r0 r1 Wave
 send:

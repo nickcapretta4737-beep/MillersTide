@@ -116,6 +116,45 @@ if ($turbineRecipe.PrefabName -ne 'ItemMillerTideTidalTurbineKit' -or
 if ($english.SelectNodes('/Language/Things/RecordThing[Key="StructureMillerTidePipeOverflow" and Value="Pop-up Overflow" and contains(Description, "{THING:ItemKitPipeLiquid}")]').Count -ne 1) {
     throw 'Pop-up Overflow needs one Stationpedia entry pointing to the regular liquid pipe kit.'
 }
+if ($english.SelectNodes('/Language/Things/RecordThing[Key="StructureTidalWeatherStation" and Value="Tidal Weather Station" and contains(Description, "{THING:ItemKitWeatherStation}")]').Count -ne 1 -or
+    !$english.SelectSingleNode('/Language/HelpPage/StationpediaPage[Key="MillerTideWeatherGuide" and contains(Text, "Examples/TidalHangarDoors.ic10")]')) {
+    throw 'Tidal Weather Station needs its kit reference and hangar controller guide.'
+}
+foreach ($key in 'StructureWeatherStation','ItemKitWeatherStation','StructureTidalWeatherStation') {
+    $records = $english.SelectNodes("/Language/Things/RecordThing[Key='$key']")
+    if ($records.Count -ne 1) { throw "Expected one Stationpedia record for $key." }
+    $device = ConvertFrom-GameXml 'Assets.Scripts.Localization+RecordThing' $records[0]
+    foreach ($guideKey in 'MillerTideStormLookup','MillerTideStormIDs','MillerTideWeatherDoors') {
+        if (!$device.ThingDescription.Contains("{LINK:$guideKey;")) { throw "Missing $guideKey link on $key." }
+    }
+}
+foreach ($key in 'MillerTideStormLookup','MillerTideStormIDs','MillerTideWeatherDoors','MillerTideWeatherGuide') {
+    $pages = $english.SelectNodes("/Language/HelpPage/StationpediaPage[Key='$key']")
+    if ($pages.Count -ne 1) { throw "Expected one Stationpedia page for $key." }
+    $guide = ConvertFrom-GameXml 'Assets.Scripts.UI.StationpediaPage' $pages[0]
+    if ($guide.DisplayFilter.ToString() -ne 'Guides' -or !$guide.Text) { throw "Invalid guide $key." }
+    foreach ($link in [regex]::Matches($guide.Text, '\{LINK:(MillerTide\w+);')) {
+        if (!$english.SelectSingleNode("/Language/HelpPage/StationpediaPage[Key='$($link.Groups[1].Value)']")) {
+            throw "Broken Stationpedia link from $key to $($link.Groups[1].Value)."
+        }
+    }
+}
+
+# Long guide descriptions are not searchable. The lookup links point to individual
+# event pages whose titles and keys are searchable in the game's own index.
+$table = $english.SelectSingleNode('/Language/HelpPage/StationpediaPage[Key="MillerTideStormLookup"]/Text').InnerText
+$rows = [regex]::Matches($table, '\{LINK:(MillerTide\w+Hash);([^}]+)\}\{POS:32%\}(-?\d+)\{POS:57%\}(\w+)')
+if ($rows.Count -ne 9) { throw 'Expected nine entries in the weather lookup table.' }
+foreach ($row in $rows) {
+    $key, $label, $number, $eventId = $row.Groups[1..4].Value
+    $entries = $english.SelectNodes("/Language/HelpPage/StationpediaPage[Key='$key']")
+    if ($entries.Count -ne 1) { throw "Missing or duplicate entry for $key." }
+    $entry = ConvertFrom-GameXml 'Assets.Scripts.UI.StationpediaPage' $entries[0]
+    if ($entry.Title -cne "$label • $number" -or !$entry.Text.Contains('{LINK:MillerTideStormLookup;') -or
+        !$entry.IsRegexMatch($number, "(?=.*$number)") -or !$entry.IsRegexMatch('', "(?=.*$eventId)")) {
+        throw "Unsearchable weather lookup entry for $key."
+    }
+}
 
 if ($world.Id -ne 'MillerTide' -or $body.Id -ne $world.PlayableBody.Id -or $spaceMap.Id -ne $world.SpaceMapData.Id -or
     $worldNode.PrimaryBody.Id -ne $worldNode.CelestialBodies.Body.Parent) {
@@ -460,7 +499,8 @@ if ($nativeStarts.Count -ne 6 -or ($nativeStarts.Id -join ',') -ne ($worldNode.S
     $hardest.IsBrutal -ne 'true' -or
     !$hardest.SelectSingleNode('Spawn[@Event="NewWorld" and @Id="MillerTideBrutalBrutalCrate"]') -or
     !$hardest.SelectSingleNode('Spawn[@Event="NewPlayer" and @Id="MillerTideBrutalBrutalLandingCapsule"]') -or
-    !$hardest.SelectSingleNode('Spawn[@Event="NewPlayerKit" and @Id="MillerTideBrutalNewPlayer"]')) {
+    !$hardest.SelectSingleNode('Spawn[@Event="NewPlayerKit" and @Id="MillerTideBrutalBrutalNewPlayer"]') -or
+    !$hardest.SelectSingleNode('Spawn[@Event="RespawnPlayerKit" and @Id="MillerTideNoFoodRespawn"]')) {
     throw 'Missing Brutal Brutal loadout or selector entry.'
 }
 $startLabels = @()
@@ -496,11 +536,55 @@ foreach ($start in $startXml.SelectNodes('/GameData/StartCondition[@IsBrutal="tr
 }
 foreach ($start in $startXml.SelectNodes('/GameData/StartCondition[starts-with(@Id,"MillerTideBrutalBrutal")]')) {
     $cargo = @(Get-StartingCargo $start @($start.Id))
-    if (($cargo | Where-Object { $_.Id -match 'SeedBag|Cereal|Soup|Tomato|Bread|Edamame|Potato|Food|Cooked|Rice|Burger|Muffin|Soybean|Mushroom|ItemCrop|ItemCanned' }) -or
-        @($cargo | Where-Object { $_.Id -eq 'ItemWaterPacket' -and $_.Percent.Value -eq '100' }).Count -ne 8 -or
+    if (($cargo | Where-Object { $_.Id -match 'SeedBag|Cereal|Soup|Tomato|Bread|Edamame|Potato|Food|Cooked|Rice|Burger|Muffin|Soybean|Mushroom|ItemCrop|ItemCanned|WaterPacket|WaterBottleBag|WaterBottlePackage|ActiveVent' }) -or
         @($cargo | Where-Object Id -eq 'DynamicCrate').Count -ne 1) {
         throw "Check the water-only rations for $($start.Id), including nested packages and respawns."
     }
+}
+# Count the personal bottle once per applicable species, separately from shared supplies and respawns.
+$surfaceKit = $spawnDefinitions['MillerTideBrutalBrutalNewPlayer']
+$surfaceCrate = $spawnDefinitions['MillerTideBrutalBrutalCrate'].DynamicThing
+if ($surfaceCrate.SelectNodes('Spawn | Item').Count -ne 6 -or
+    !$surfaceCrate.SelectSingleNode('Item[@Id="ItemSteelFrames"]/Quantity[@Value="20"]') -or
+    !$surfaceCrate.SelectSingleNode('Item[@Id="ItemSteelSheets"]/Quantity[@Value="40"]') -or
+    !$surfaceCrate.SelectSingleNode('Item[@Id="ItemWaterBottle"]/Percent[@Value="100"]') -or
+    !$surfaceCrate.SelectSingleNode('Spawn[@Id="ProductionPackage"]') -or
+    !$surfaceCrate.SelectSingleNode('Spawn[@Id="MillerTideBrutalPowerPackage"]') -or
+    $surfaceCrate.SelectSingleNode('Item[@Id="CardboardBox"]').OuterXml -ne $brutalHatchBoxes[0].OuterXml -or
+    $spawnDefinitions['MillerTideBrutalBrutalLandingCapsule'].SelectSingleNode('.//Spawn | .//Item[@Id="ItemWaterBottle"]')) {
+    throw 'Brutal Brutal needs 20 steel frames, 40 sheets, a hatch box, power, production and one emergency bottle.'
+}
+$surfaceAir = $spawnDefinitions['MillerTideBrutalBrutalHuman'].SelectSingleNode('Item[@SlotId="Suit"]/Item[@SlotId="AirTank"]')
+if ($surfaceAir.Id -ne 'ItemGasCanisterSmart' -or $surfaceAir.SelectNodes('Gas').Count -ne 1 -or
+    $surfaceAir.Gas.Type -ne 'Oxygen' -or $surfaceAir.Gas.Celsius -ne '10' -or
+    [Math]::Abs([single]$surfaceAir.Gas.Moles * 8.3144 * 283.15 / 64 - 12000) -gt 0.001) {
+    throw 'Brutal Brutal needs a 12 MPa smart oxygen canister at 10 C.'
+}
+foreach ($species in 'Human','Zrilian','Robot') {
+    $personal = $surfaceKit.CloneNode($true)
+    foreach ($other in $personal.SelectNodes("Spawn[Species and not(Species[@Id='$species'])]")) {
+        [void]$personal.RemoveChild($other)
+    }
+    $gear = @(Get-StartingCargo $personal @($personal.Id))
+    $bottles = @($gear | Where-Object Id -eq 'ItemWaterBottle')
+    $welder = @($gear | Where-Object Id -eq 'ItemArcWelder')
+    if (!$personal.SelectSingleNode("Spawn[@Id='MillerTideBrutalBrutal$species']/Species[@Id='$species']") -or
+        $bottles.Count -ne [int]($species -ne 'Robot') -or ($bottles | Where-Object { $_.Percent.Value -ne '100' }) -or
+        $welder.Count -ne 1 -or !$welder[0].SelectSingleNode('Item[@Id="ItemBatteryCellLarge" and @SlotId="Battery"]/Charge[@State="High"]') -or
+        @($gear | Where-Object { $_.Id -in 'ItemMiningDrill','ItemPickaxe','ItemJetpackBasic' }).Count -ne 3) {
+        throw "Incorrect personal supplies for Brutal Brutal $species."
+    }
+}
+$nightfallCargo = @(
+    Get-StartingCargo $spawnDefinitions['MillerTideNightfallBrutalBrutalCrate'] @('NightfallCrate')
+    Get-StartingCargo $spawnDefinitions['MillerTideNightfallBrutalBrutalLandingCapsule'] @('NightfallPod')
+)
+if (@($nightfallCargo | Where-Object Id -eq 'ItemWaterPacket').Count -ne 8 -or
+    @($nightfallCargo | Where-Object Id -eq 'ItemActiveVent').Count -ne 1 -or
+    ($nightfallCargo | Where-Object { $_.Id -match 'Cereal|SeedBag' }) -or
+    ($nightfallCargo | Where-Object Id -eq 'ItemSteelFrames').Quantity.Value -ne '30' -or
+    (($nightfallCargo | Where-Object Id -eq 'ItemSteelSheets').Quantity.Value | Measure-Object -Sum).Sum -ne 60) {
+    throw 'Nightfall must keep its original Brutal Brutal crate and water-only capsule.'
 }
 $hydroponics = $spawnDefinitions['MillerTideHydroponicsSupplies'].DynamicThing
 $expectedHydroponics = $spawnDefinitions['HydroponicsSuppliesVulcan'].DynamicThing.CloneNode($true)
@@ -631,7 +715,7 @@ $orbitalLayout = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../runtime/T
 $lunarLayout = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../runtime/TideLunarLayout.Generated.cs') -Raw
 $lunarIds = @([regex]::Matches($lunarLayout, '"(MillerTide[A-Za-z0-9]+)"') | ForEach-Object { $_.Groups[1].Value })
 $permanentLunarIds = @($asteroidVeinIds | Where-Object { $_ -ne 'MillerTideAsteroidCobalt' }) + 'MillerTideLunarCoal'
-if (@($lunarIds | Where-Object { $_ -eq 'MillerTideLunarCoal' }).Count -ne 88 -or
+if ($lunarIds.Count -ne 2524 -or @($lunarIds | Where-Object { $_ -eq 'MillerTideLunarCoal' }).Count -ne 176 -or
     ($lunarIds | Where-Object { $_ -notin $permanentLunarIds }) -or
     $orbitalLayout.Contains('"MillerTideLunarCoal"') -or !$orbitalLayout.Contains('"MillerTideAsteroidCobalt"') -or
     !($orbitalDeep | Where-Object { $_.ReagentAction.Cobalt -gt 0 })) {
@@ -760,13 +844,13 @@ foreach ($species in $gas) {
 }
 $o2 = $composition['Oxygen']
 if ($composition.Count -ne 7 -or $moles -ne 297.92d -or
-    $composition['Nitrogen'] / $moles -ne 0.8275d -or
-    $o2 / $moles -ne 0.10d -or $composition['Steam'] / $moles -ne 0.02d -or
+    $composition['Nitrogen'] / $moles -ne 0.9255d -or
+    $o2 / $moles -ne 0.02d -or $composition['Steam'] / $moles -ne 0.002d -or
     $composition['HydrochloricAcid'] / $moles -ne 0.005d -or
     $composition['Ozone'] / $moles -ne 0.0075d -or
     $composition['CarbonDioxide'] / $moles -ne 0.03d -or
     $composition['Pollutant'] / $moles -ne 0.01d) {
-    throw 'The starting atmosphere must contain 10% oxygen, 2% steam, 0.5% hydrochloric acid, 0.75% ozone, 3% carbon dioxide and 1% pollutant at the intended density.'
+    throw 'The starting atmosphere must contain 92.55% nitrogen, 2% oxygen, 0.2% steam, 0.5% hydrochloric acid, 0.75% ozone, 3% carbon dioxide and 1% pollutant at the intended density.'
 }
 $keys = @($worldNode.GlobalAtmosphere.Temperature.Key)
 $angles = @($keys | ForEach-Object { [double]$_.Time })
@@ -779,7 +863,7 @@ if ($keys.Where({ [double]$_.InTangent -ne 0 -or [double]$_.OutTangent -ne 0 }).
 }
 foreach ($kelvin in $temperatures | Select-Object -Unique) {
     $pressure = 8.314462618 * $kelvin / 8000
-    if ($moles * $pressure -lt 86 -or $moles * $pressure -gt 132 -or $o2 * $pressure -lt 8.7 -or $o2 * $pressure -gt 13.2) {
+    if ($moles * $pressure -lt 86 -or $moles * $pressure -gt 132 -or $o2 * $pressure -lt 1.75 -or $o2 * $pressure -gt 2.63) {
         throw "The outdoor atmosphere falls outside design pressure limits at $kelvin K."
     }
 }
@@ -794,13 +878,20 @@ $worldSize = [int]$worldNode.TerrainSettings.WorldSize
 if (!$stockChart -or $worldSize -ne 4096 -or $worldSize -ne [int]$mars.TerrainSettings.WorldSize) {
     throw "Miller's Tide and stock Mars must use the same 4096 m world size and have a rocket chart."
 }
-foreach ($path in '@OrbitDistance', 'Entry/@IsCharted', 'Entry/Deploy/@Type', 'LowOrbitHub/@IsCharted',
-    'LowOrbitHub/MapDisplay/DynamicPanel/@Orientation', 'LowOrbitHub/MapDisplay/DynamicPanel/@Offset') {
+foreach ($path in '@OrbitDistance', 'Entry/@IsCharted', 'Entry/Deploy/@Type', 'LowOrbitHub/@IsCharted') {
     $expected = $stockChart.SelectNodes($path)
     $actual = $rocketChart.SelectNodes($path)
     if ($expected.Count -ne 1 -or $actual.Count -ne 1 -or $expected[0].Value -cne $actual[0].Value) {
         throw "Low Orbit chart differs from stock Mars at $path."
     }
+}
+# Miller's chart has Endurance to the left. Mars' leftward panel can cover it.
+# Preserve the standard orbit and hub coordinates while growing mounts above Miller.
+$hubDisplay = $rocketChart.SelectSingleNode('LowOrbitHub/MapDisplay')
+if ($hubDisplay.X -ne $rocketChart.Entry.MapDisplay.X -or $hubDisplay.Y -ne $rocketChart.Entry.MapDisplay.Y -or
+    !$hubDisplay.SelectSingleNode("DynamicPanel[@Orientation='2' and @Offset='64' and @Grow='true']") -or
+    $rocketChart.Entry.MapDisplay.DynamicPanel.Orientation -ne '0') {
+    throw 'Keep the Low Orbit mounts above Miller and surface mounts below, clear of Endurance.'
 }
 [xml]$factoryXml = Get-Content -LiteralPath (Join-Path $assets 'Data/rocketmanufactory.xml') -Raw
 foreach ($kit in 'ItemKitLaunchMountOrbital', 'ItemKitOrbitalLaunchMountPayload') {

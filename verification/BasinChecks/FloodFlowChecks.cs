@@ -63,6 +63,14 @@ internal static partial class FloodFlowChecks
 
         // Room membership and wave state do not change when this door opens.
         door.IsOpen = true;
+        foreach (var pending in new[] { a, b })
+        {
+            AtmosphericEventInstance.Pending.Add(pending.WorldGrid);
+            try { Basin.Mix(); }
+            finally { AtmosphericEventInstance.Pending.Remove(pending.WorldGrid); }
+            check(Near(Litres(a), FloodLitres) && Litres(b) == 0d && Currents() is { Length: 0 },
+                "a pending doorway edit holds existing water on its original side despite stale links");
+        }
         GridController.World.VoxelProbes = 0;
         Basin.Mix();
         double first = Litres(b);

@@ -14,6 +14,56 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace MillersTide;
 
+// Turbine and overflow feedback share a 24 m radius. Snapshot positions on
+// each active poll so distant devices never rescan every human per client.
+internal sealed class TideFeedbackRecipients
+{
+    private readonly List<(Client Peer, Vector3? Registered)> peers = new();
+    private readonly Dictionary<ulong, int> byOwner = new();
+    private readonly List<(Vector3 Position, int Previous)> online = new();
+    internal int Count => peers.Count;
+
+    internal void Capture()
+    {
+        Clear();
+        foreach (Client peer in NetworkBase.Clients)
+        {
+            if (peer == null || peer.IsHost || peer.state != ClientState.Ready) continue;
+            var human = peer.RegisteredHuman;
+            peers.Add((peer, human && !human.IsBeingDestroyed ? human.CenterPosition : null));
+            if (peer.ClientId != 0) byOwner[peer.ClientId] = -1;
+        }
+        if (byOwner.Count == 0) return;
+        // A stale registered character may coexist with a live respawn.
+        // Keep every online fallback without allocating a list per owner.
+        foreach (var player in Human.AllHumans)
+        {
+            if (!player || player.IsBeingDestroyed || !byOwner.TryGetValue(player.OwnerClientId, out int previous) ||
+                player.OrganBrain?.IsOnline != true) continue;
+            byOwner[player.OwnerClientId] = online.Count;
+            online.Add((player.CenterPosition, previous));
+        }
+    }
+
+    internal Client Nearby(int index, Vector3 position)
+    {
+        var (peer, registered) = peers[index];
+        if (peer.state != ClientState.Ready || peer.IsHost) return null;
+        if (registered is Vector3 point && (position - point).sqrMagnitude <= 24f * 24f) return peer;
+        if (byOwner.TryGetValue(peer.ClientId, out int i))
+            for (; i >= 0; i = online[i].Previous)
+                if ((position - online[i].Position).sqrMagnitude <= 24f * 24f) return peer;
+        return null;
+    }
+
+    internal void Clear()
+    {
+        peers.Clear();
+        byOwner.Clear();
+        online.Clear();
+    }
+}
+
 internal sealed class TideTurbineFeedback : IDisposable
 {
     private static readonly FieldInfo HostId = typeof(NetworkManager).GetField("_hostId",
@@ -23,6 +73,7 @@ internal sealed class TideTurbineFeedback : IDisposable
     private readonly Harmony patches = new(TidePlugin.ModId + ".tidalturbine.readout");
     private readonly Dictionary<long, (TideTurbineReading Reading, long At)> remote = new();
     private readonly List<long> expired = new();
+    private readonly TideFeedbackRecipients recipients = new();
     private Dictionary<long, TideTurbineReading> current = new(), previous = new();
     private long nextPoll, nextRefresh;
     private readonly TideTurbineAudio audio = new();
@@ -135,7 +186,8 @@ internal sealed class TideTurbineFeedback : IDisposable
         {
             nextPoll = now + Stopwatch.Frequency / 4;
             (previous, current) = (current, previous);
-            if (NetworkManager.IsClient) GetRemoteReadings(now);
+            bool client = NetworkManager.IsClient;
+            if (client) GetRemoteReadings(now);
             else TideTidalTurbinePower.CopyReadings(current);
 
             // Refresh stationary readings for late joins and approaching players.
@@ -144,27 +196,40 @@ internal sealed class TideTurbineFeedback : IDisposable
             float nearest = TideTurbineAudio.AudibleRange * TideTurbineAudio.AudibleRange;
             flow = 0f;
             impellers.Clear();
+            bool canSend = NetworkManager.IsServer;
+            recipients.Clear();
+            bool local = camera;
+            Vector3? observer = null;
             foreach (var pair in current)
             {
-                bool send = NetworkManager.IsServer &&
+                bool send = canSend &&
                     (refresh || !previous.TryGetValue(pair.Key, out var prior) || prior != pair.Value);
-                bool flowing = camera && pair.Value.Flow > 0;
-                bool checkCable = refresh && !NetworkManager.IsClient &&
+                // Check connections once per batch, and only when there is an update to send.
+                if (send && recipients.Count == 0)
+                {
+                    recipients.Capture();
+                    if (recipients.Count == 0) send = canSend = false;
+                }
+                bool flowing = local && pair.Value.Flow > 0;
+                bool checkCable = refresh && !client &&
                     pair.Value.State is TurbineState.Cable or TurbineState.GridPending or TurbineState.Unconnected;
                 if ((!send && !flowing && !checkCable) || !Thing.TryFind(pair.Key, out Thing thing) ||
                     !thing || thing.IsBeingDestroyed || thing.PrefabName != TideTidalTurbineBuildable.StructureName)
                     continue;
                 if (checkCable && thing is RadioscopicThermalGenerator unit) RefreshCable(unit);
+                if (!send && !flowing) continue;
                 Vector3 position = thing.CenterPosition;
                 if (send) SendNearby(pair.Key, pair.Value, position);
                 if (!flowing) continue;
-                float distance = (position - camera.transform.position).sqrMagnitude;
+                observer ??= camera.transform.position;
+                float distance = (position - observer.Value).sqrMagnitude;
                 if (distance <= 24f * 24f) impellers.Track(thing, pair.Value.Flow);
                 if (distance >= nearest) continue;
                 nearest = distance;
                 soundPosition = position;
                 flow = pair.Value.Flow;
             }
+            recipients.Clear();
         }
         if (camera) impellers.Animate();
         if (camera && flow > 0) audio.Tick(soundPosition, flow / (float)TideTidalHydraulics.LitresPerSecond);
@@ -186,10 +251,10 @@ internal sealed class TideTurbineFeedback : IDisposable
 
     private void SendNearby(long id, TideTurbineReading reading, Vector3 position)
     {
-        foreach (Client client in NetworkBase.Clients)
+        for (int i = 0; i < recipients.Count; ++i)
         {
-            if (client == null || client.IsHost || client.state != ClientState.Ready) continue;
-            if (!PlayerNearby(client, position)) continue;
+            Client client = recipients.Nearby(i, position);
+            if (client == null) continue;
             try
             {
                 new TideTurbineMessage { TurbineId = id, Reading = reading }.SendToClient(client);
@@ -202,27 +267,13 @@ internal sealed class TideTurbineFeedback : IDisposable
         }
     }
 
-    internal static bool PlayerNearby(Client client, Vector3 position)
-    {
-        var human = client.RegisteredHuman;
-        if (human && !human.IsBeingDestroyed && (position - human.CenterPosition).sqrMagnitude <= 24f * 24f)
-            return true;
-        // Dedicated servers can retain an old character reference across a respawn.
-        // Resolve its live owner as the other nearby world effects do.
-        if (client.ClientId == 0) return false;
-        foreach (var player in Human.AllHumans)
-            if (player && player.OwnerClientId == client.ClientId && !player.IsBeingDestroyed &&
-                player.OrganBrain?.IsOnline == true && (position - player.CenterPosition).sqrMagnitude <= 24f * 24f)
-                return true;
-        return false;
-    }
-
     internal void ResetSession()
     {
         impellers.Clear();
         lock (remote) remote.Clear();
         current.Clear();
         previous.Clear();
+        recipients.Clear();
         nextPoll = nextRefresh = 0;
         flow = 0;
         warned = false;

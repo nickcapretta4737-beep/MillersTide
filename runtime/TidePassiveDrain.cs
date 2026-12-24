@@ -12,12 +12,17 @@ namespace MillersTide;
 internal static class TidePassiveDrain
 {
     private const double HeadKPa = 20d;
-    private static double Limit(Atmosphere source) => Math.Min(source.PressureGasses.ToDouble() + HeadKPa,
-        Chemistry.Limits.MAXPressureLiquidPipe.ToDouble() * .5d);
+    private const double OceanRate = .25d;
+    private const double PreviousCleanFraction = .10d;
+    private static double MaximumKPa => Chemistry.Limits.MAXPressureLiquidPipe.ToDouble() * .5d;
+    private static double Limit(Atmosphere source) => Math.Min(source.PressureGasses.ToDouble() + HeadKPa, MaximumKPa);
+
+    private static bool CanWrite =>
+        GameManager.RunSimulation && GameManager.GameState == GameState.Running && !WorldManager.IsGamePaused &&
+        AtmosphereHelper.CanWriteAccess;
 
     private static bool Ready(Atmosphere source, Atmosphere pipe) =>
-        GameManager.RunSimulation && GameManager.GameState == GameState.Running && !WorldManager.IsGamePaused &&
-        AtmosphereHelper.CanWriteAccess && Valid(source, Mode.World) && Valid(pipe, Mode.Network);
+        CanWrite && Valid(source, Mode.World) && Valid(pipe, Mode.Network);
 
     private static bool Valid(Atmosphere a, Mode mode) => a != null && a.Mode == mode &&
         !a.BeingDestroyed && !a.IsAwaitingEvent && a.GasMixture.IsValid &&
@@ -29,6 +34,12 @@ internal static class TidePassiveDrain
         Math.Min(pipe.Volume.ToDouble() * Math.Min(.99d, safetyRatio),
             (pipe.Volume - Atmosphere.GetMinimumGasVolume(Mode.Network)).ToDouble() - .01d) -
         pipe.GasMixture.VolumeLiquids.ToDouble();
+
+    // A neighbouring pool can be at a higher pressure than the inlet's own
+    // cell. Only a network-wide limit can rule out the entire six-ring search.
+    internal static bool CanSweep(Atmosphere pipe) =>
+        CanWrite && Valid(pipe, Mode.Network) && Capacity(pipe, .99d) > 0d &&
+        pipe.PressureGassesAndLiquids.ToDouble() < MaximumKPa;
 
     // Only replaces DrainLiquids inside FloorDrain.DrainFromNextShell. Preview a
     // proportional sample on a copy and let the stock transfer move the real mix.
@@ -43,12 +54,14 @@ internal static class TidePassiveDrain
         double scale = source.LiquidWorldVolumeScale;
         double litres = Math.Min(limit.ToDouble() / scale, Capacity(pipe, safetyRatio));
         if (!(scale > 0d && litres > 0d) || !double.IsFinite(scale) || !double.IsFinite(litres)) return 0d;
+        double maxPressure = Limit(source);
+        if (!(pipe.PressureGassesAndLiquids.ToDouble() < maxPressure)) return 0d;
         var sample = source.GasMixture;
         double molarVolume = sample.GetMolarVolumeLiquids().ToDouble();
         if (!(molarVolume > 0d)) return 0d;
         litres = Math.Min(litres, sample.VolumeLiquids.ToDouble());
         var incoming = sample.Remove(new MoleQuantity(litres / molarVolume), State.Liquid);
-        double fraction = AcceptedFraction(pipe, incoming, Limit(source));
+        double fraction = AcceptedFraction(pipe, incoming, maxPressure);
         if (!(fraction > 0d)) return 0d;
         // Only count water actually removed by the native transfer. A pressure
         // limit, a full pipe or a non-water spill must not cause suction.
@@ -60,14 +73,19 @@ internal static class TidePassiveDrain
     private static double WaterMoles(Atmosphere cell) =>
         cell.GasMixture.Water.Quantity.ToDouble() + cell.GasMixture.PollutedWater.Quantity.ToDouble();
 
-    internal static double CollectOcean(Atmosphere source, Atmosphere pipe, double requested, TemperatureKelvin temperature)
+    internal static double CollectOcean(Atmosphere source, Atmosphere pipe, VolumeLitres worldBudget, TemperatureKelvin temperature)
     {
         if (WorldManager.CurrentWorldId != TidePlugin.WorldId || !Ready(source, pipe)) return 0d;
+        // The two liquids have different world multipliers. Use the former
+        // blend only to set the rate in pipe litres after the native sweep.
+        double requested = worldBudget.ToDouble() * OceanRate / TideSeawater.WorldScaleFor(PreviousCleanFraction);
         double litres = Math.Min(requested, Capacity(pipe, .99d));
         if (!(litres > 0d) || !double.IsFinite(requested)) return 0d;
+        double maxPressure = Limit(source);
+        if (!(pipe.PressureGassesAndLiquids.ToDouble() < maxPressure)) return 0d;
         var water = GasMixtureHelper.Create();
         TideSeawater.Add(ref water, litres / TideSeawater.MolarVolume, temperature);
-        double fraction = AcceptedFraction(pipe, water, Limit(source));
+        double fraction = AcceptedFraction(pipe, water, maxPressure);
         if (!(fraction > 0d)) return 0d;
         if (fraction < 1d) water.Scale(fraction, State.Liquid);
         pipe.Add(water);
@@ -76,7 +94,7 @@ internal static class TidePassiveDrain
 
     private static double AcceptedFraction(Atmosphere pipe, GasMixture incoming, double limit)
     {
-        if (!(pipe.PressureGassesAndLiquids.ToDouble() < limit) || !incoming.IsValid) return 0d;
+        if (!incoming.IsValid) return 0d;
         var gas = pipe.GasMixture.GetTotalMolesGasses;
         if (gas.ToDouble() == 0d) return 1d;
         double space = pipe.GetGasVolume().ToDouble();
@@ -107,7 +125,8 @@ internal static class TidePassiveDrain
     internal static bool AllowGasMix(Atmosphere source, Atmosphere pipe)
     {
         if (WorldManager.CurrentWorldId != TidePlugin.WorldId) return true;
-        if (!Ready(source, pipe)) return false;
+        if (!Ready(source, pipe) || (source.Room != null &&
+            TideAirlockDrain.Isolated(source.Room, System.Diagnostics.Stopwatch.GetTimestamp()))) return false;
         // Native equalisation divides all gases by available headspace, then
         // combines their energy with the liquid already in each destination.
         var mix = GasMixtureHelper.Create();

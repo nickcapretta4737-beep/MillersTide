@@ -12,7 +12,19 @@ namespace MillersTide;
 // and the moving crest are independent of these finite pools.
 internal static class TideSoil
 {
-    internal static bool Touches(GridController world, WorldGrid grid)
+    // Groundwater and a spill share the same liquid in a room. Once the
+    // floor is saturated, neither should disappear during the next mix.
+    // Brief pre-wave withdrawal can halt inflow but cannot drain a room.
+    internal static bool Absorbs(GridController world, WorldGrid grid) =>
+        Touches(world, grid) && (grid.Value.y * .1f - 1f >= TideSchedule.SeaLevel ||
+            !RoomController.IsRoomValid(world.RoomController?.GetRoom(grid)));
+
+    internal static bool Touches(GridController world, WorldGrid grid) =>
+        !HasFloor(world, grid.Value) && GroundAtFloor(grid);
+
+    // A damaged but still airtight frame can be in contact with soil.
+    // The groundwater caller checks overlaid panels and welds separately.
+    internal static bool GroundAtFloor(WorldGrid grid)
     {
         Grid3 here = grid.Value;
         // WorldGrid centers are odd whole metres, including at negative X/Z.
@@ -21,8 +33,6 @@ internal static class TideSoil
         int limit = VoxelConstants.Offset;
         if (y >= VoxelConstants.Size || x < 1 - limit || x >= limit ||
             z < 1 - limit || z >= limit || !WorldManager.HasGravityAtHeight(y)) return false;
-
-        if (HasFloor(world, here)) return false;
 
         // The two-metre footprint has four 1 m columns. Check live densities
         // straddling the floor, including partially filled slopes and edits.

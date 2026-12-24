@@ -75,12 +75,12 @@ internal sealed partial class WaveImpact
         float after = Vector3.Dot(position, normal) - currentFront;
         bool crossed = (before > 0f && after <= 0f) || (before < 0f && after >= 0f);
         // Newly online players can first meet the still-visible wake.
-        bool firstContactInWake = !wasOnline && after <= 0f && after >= -TideSchedule.WaveTailReach;
+        bool firstContactInWake = !wasOnline && after <= 0f && after >= -_activeTailReach;
         if (!crossed && !firstContactInWake)
             return;
 
         Vector3 contact = crossed ? Vector3.Lerp(previous, position, before / (before - after)) : position;
-        float wakeLoad = crossed ? 1f : 1f + after / TideSchedule.WaveTailReach;
+        float wakeLoad = crossed ? 1f : 1f + after / _activeTailReach;
         _playerContacts.Add((player, contact, crossed ? Vector3.Dot(contact, normal) : previousFront, wakeLoad, id));
     }
 

@@ -160,6 +160,35 @@ CheckMesh(mesh, 156f, false);
 Check(!Visible(mesh, Vector3.zero), "Single box left water in the room.");
 Console.WriteLine("PASS removal after 210 ms, clock rewind and single-volume reuse");
 
+RoomController.World.RoomLookup.Clear();
+cache.Reset();
+Room fragmented = Place(Enumerable.Range(0, 256).Select(i => new Vector3((i % 16) * 4 + 1, 1, (i / 16) * 4 + 1)).ToArray());
+var tail = fragmented.Grids[^1].Value.ToVector3();
+cache.At(fragmented, observer, 5f);
+Bounds.Probes = 0;
+for (int i = 1; i <= 20; i++) cache.At(fragmented, tail, 5f + i / 120f);
+Check(cache.Volumes.Count == 256 && Bounds.Probes == 256, "Revisited identical boxes after moving cells");
+Console.WriteLine($"PASS 20 frames after reaching the last of 256 volumes, {Bounds.Probes} bounds probes");
+var changed = new Vector3(63, 1, 63);
+cache.At(fragmented, changed, 5.18f);
+Check(Dry(changed), "Moving outside cached geometry missed the new cell");
+
+RoomController.World.RoomLookup.Clear();
+cache.Reset();
+Room west = Place(new(1, 1, 1), new(1, 1, -1));
+Room east = Place(new(3, 1, 1), new(5, 1, 1));
+cache.At(west, new(1.99f, 1, 1), 7f);
+Check(cache.Volumes.Count(box => box.Contains(new(2, 1, 1))) == 2, "Expected overlapping padded dry seams");
+RoomController.World.RoomLookup.TryRemove(west.Grids[1].Value, out _);
+west.Grids[1] = new WorldGrid(new Vector3(1, 1, 3));
+RoomController.World.RoomLookup[west.Grids[1].Value] = west;
+cache.At(east, new(2.01f, 1, 1), 7.01f);
+Check(!Dry(new(1, 1, -1)) && Dry(new(1, 1, 3)) && Dry(new(2, 1, 1)), "Crossing dry seam retained previous room edit");
+east.IsDeletionCandidate = true;
+cache.At(west, new(1.99f, 1, 1), 7.02f);
+Check(!Dry(new(3, 1, 1)) && Dry(new(1, 1, 1)), "Crossing back missed an opened compartment");
+Console.WriteLine("PASS crossing overlapping room seams with a moved cell and a breached adjacent room in 20 ms");
+
 static float Cross(Vector3 a, Vector3 b, Vector3 c) =>
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 

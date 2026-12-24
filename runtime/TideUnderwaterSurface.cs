@@ -60,14 +60,17 @@ internal static class TideUnderwaterSurface
         Room viewRoom = ViewRoom(cameraPosition, rooms, out Vector3 occupied);
         if (viewRoom == null && RoomController.IsRoomValid(room))
             viewRoom = room;
-        float localDepth = LocalLiquidDepth(new WorldGrid(occupied).Value, cameraPosition.y, rooms, viewRoom);
+        var grid = new WorldGrid(occupied);
+        float localDepth = LocalLiquidDepth(grid.Value, cameraPosition.y, rooms, viewRoom);
         if (viewRoom != null || rooms == null || cameraPosition.y >= TideSchedule.SeaLevel +
-            (visuals?.WaveVisible == true ? TideSchedule.CrestHeight : TideSurfProfile.MaximumCrest))
+            (visuals?.WaveVisible == true ? TideSchedule.MaximumCrestHeight : TideSurfProfile.MaximumCrest))
             return localDepth;
 
-        float seaSurface = TideSchedule.SeaLevelAt(cameraPosition.x) + (visuals?.SurfaceHeightAt(cameraPosition) ?? 0f);
+        float sea = TideSchedule.SeaLevelAt(cameraPosition.x);
+        float seaDepth = sea + (visuals?.SurfaceHeightAt(cameraPosition) ?? 0f) - cameraPosition.y;
         waveDepth = visuals?.WaveDepthAt(cameraPosition) ?? 0f;
-        return Mathf.Max(waveDepth, Mathf.Max(localDepth, seaSurface - cameraPosition.y));
+        float depth = Mathf.Max(waveDepth, localDepth);
+        return seaDepth > depth && TideOpenOcean.HasSurface(GridController.World, grid, sea) ? seaDepth : depth;
     }
 
     private static float LocalLiquidDepth(Grid3 cell, float cameraHeight, RoomController rooms, Room room)

@@ -181,7 +181,7 @@ internal sealed class TideSoilRefill
     // the drill's individual voxel edits without reading terrain on its thread.
     internal void NoteRemoval(Vector3 position)
     {
-        if (position.y >= TideSchedule.SeaLevel + TideSchedule.CrestHeight) return;
+        if (position.y >= TideSchedule.SeaLevel + TideSchedule.MaximumCrestHeight) return;
         lock (edits)
         {
             float distance = position.x * direction;
@@ -198,7 +198,7 @@ internal sealed class TideSoilRefill
         {
             Reset();
             pass = currentPass;
-            cutoff = previousFront - TideSchedule.WaveTailReach;
+            cutoff = previousFront - TideSchedule.TailReachForPass(pass);
             refreshAfter = previousFront;
             work = Refill(GridController.World, direction, cutoff);
         }
@@ -223,7 +223,7 @@ internal sealed class TideSoilRefill
             return;
         }
         front = Math.Min(live.Front, committed);
-        tail = live.Front - TideSchedule.WaveTailReach;
+        tail = live.Front - TideSchedule.TailReachForPass(pass);
         // Refresh only between strips, never in the middle of a busy survey.
         // A full connected survey keeps new branches of a built tunnel safe.
         const float lead = (float)TideSchedule.CrestSpeed * 2f;
@@ -278,6 +278,8 @@ internal sealed class TideSoilRefill
             throw new InvalidOperationException("Terrain or grid unavailable at the start of the wave.");
 
         Progress?.Invoke($"Dirt survey started for pass {pass}.");
+        float surveyTop = TideSchedule.SeaLevel +
+            (TideSchedule.IsKingTide(pass) ? TideSchedule.MaximumCrestHeight : TideSchedule.CrestHeight);
         var unvisited = new Dictionary<Vector3Int, Sample>();
         var order = new List<Vector3Int>();
         var pending = new Stack<(Node Node, Vector3Int Origin, int Size)>();
@@ -287,7 +289,7 @@ internal sealed class TideSoilRefill
         {
             yield return Step.Scan;
             var (node, origin, size) = pending.Pop();
-            if (node == null || !node.IsModified || origin.y >= TideSchedule.SeaLevel + TideSchedule.CrestHeight)
+            if (node == null || !node.IsModified || origin.y >= surveyTop)
                 continue;
             if (node.Children is { } children)
             {
@@ -302,7 +304,7 @@ internal sealed class TideSoilRefill
                 continue;
 
             // Native saves combine uniform edited cubes into a single leaf.
-            for (int y = 0; y < size && origin.y + y < TideSchedule.SeaLevel + TideSchedule.CrestHeight; y++)
+            for (int y = 0; y < size && origin.y + y < surveyTop; y++)
             for (int z = 0; z < size; z++)
             for (int x = 0; x < size; x++)
             {
@@ -504,13 +506,13 @@ internal sealed class TideSoilRefill
                         {
                             byPlayer++;
                             // Retry once behind the crest if a swimmer moves away.
-                            float revisit = distance + TideSchedule.WaveTailReach * .5f;
+                            float revisit = distance + TideSchedule.TailReachForPass(pass) * .5f;
                             if (revisit > front) retryAt = Math.Min(retryAt, revisit);
                         }
                         else if (AddMissingSoil(sample))
                         {
                             if (++filled == 1)
-                                Progress?.Invoke($"First dirt addition confirmed for pass {pass} at {sample.Point}, {tail + TideSchedule.WaveTailReach - distance:F1} m behind the crest.");
+                                Progress?.Invoke($"First dirt addition confirmed for pass {pass} at {sample.Point}, {tail + TideSchedule.TailReachForPass(pass) - distance:F1} m behind the crest.");
                             yield return Step.Added;
                             continue;
                         }

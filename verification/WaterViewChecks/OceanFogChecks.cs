@@ -32,13 +32,14 @@ internal static class OceanFogChecks
             if (!ok) throw new Exception(message);
         }
         const int seed = 41;
-        int start = Enumerable.Range(600, 600).First(t => TideWeatherFront.At(t, seed).FogActive);
+        static TideWeatherFront At(double t) => TideWeatherFront.At(t, seed, t - 600, 1200 - t, 1200);
+        int start = Enumerable.Range(600, 600).First(t => At(t).FogActive);
         var camera = new Camera { depthTextureMode = DepthTextureMode.DepthNormals };
         TideOceanFog fog = null;
         Shader.Missing = Shader.Unsupported = null;
         void Draw(double elapsed, bool indoors = false, float y = 2f, bool surfaceAir = true)
         {
-            TideWeatherFront.Current = TideWeatherFront.At(start + elapsed, seed);
+            TideWeatherFront.Current = At(start + elapsed);
             camera.transform.position = new Vector3(0, TideSchedule.SeaLevel + y, 0);
             TideOceanFog.UpdateView(ref fog, camera, surfaceAir, indoors, 7, 0.8f);
         }

@@ -73,8 +73,12 @@ namespace UnityEngine
         public Vector3 min => center - size * .5f;
         public Vector3 max => center + size * .5f;
         public void Expand(float amount) => size += new Vector3(amount, amount, amount);
-        public bool Contains(Vector3 p) =>
-            p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y && p.z >= min.z && p.z <= max.z;
+        public static int Probes;
+        public bool Contains(Vector3 p)
+        {
+            Probes++;
+            return p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y && p.z >= min.z && p.z <= max.z;
+        }
         public void Encapsulate(Vector3 p)
         {
             var lo = min;

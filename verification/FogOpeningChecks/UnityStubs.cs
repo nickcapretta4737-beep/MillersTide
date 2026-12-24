@@ -40,12 +40,20 @@ namespace UnityEngine
     internal sealed class Texture2D : Object { internal static readonly Texture2D whiteTexture = new(); }
     internal readonly record struct Matrix4x4 { internal static Matrix4x4 identity => default; }
     internal readonly record struct Bounds(Vector3 center, Vector3 size);
-    internal struct Plane;
+    internal readonly record struct Plane(Vector3 normal, float distance)
+    {
+        internal static int Checks;
+        internal float GetDistanceToPoint(Vector3 point)
+        {
+            ++Checks;
+            return Vector3.Dot(point, normal) + distance;
+        }
+    }
     internal static class GeometryUtility
     {
         internal static bool InView = true;
-        internal static void CalculateFrustumPlanes(Camera camera, Plane[] planes) { }
-        internal static bool TestPlanesAABB(Plane[] planes, Bounds bounds) => InView;
+        internal static void CalculateFrustumPlanes(Camera camera, Plane[] planes) =>
+            planes[0] = new Plane(Vector3.right, InView ? 100f : -100f);
     }
     internal sealed class Mesh : Object
     {

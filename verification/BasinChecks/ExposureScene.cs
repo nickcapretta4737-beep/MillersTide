@@ -67,6 +67,16 @@ namespace Assets.Scripts.Objects
     }
 }
 
+namespace Assets.Scripts.Objects.Items
+{
+    public class PureIce : Thing
+    {
+        public object ParentSlot;
+        public bool IsBeingDestroyed;
+        public Atmospherics.Chemistry.GasType GasType;
+    }
+}
+
 namespace Assets.Scripts.Objects.Structures
 {
     public sealed class Wall : Structure
@@ -89,7 +99,12 @@ namespace MillersTide
     internal static class TideTerrainShelter
     {
         internal static bool Locked;
-        internal static bool IsTerrainLocked(Vector3 center) => Locked;
+        internal static int Probes;
+        internal static bool IsTerrainLocked(Vector3 center)
+        {
+            Probes++;
+            return Locked;
+        }
     }
     internal sealed partial class WaveImpact
     {

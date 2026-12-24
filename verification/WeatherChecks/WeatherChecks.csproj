@@ -6,11 +6,14 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../runtime/TideSchedule.cs" />
+    <Compile Include="../../runtime/TideClimate.cs" />
     <Compile Include="../../runtime/TideGaleTemperature.cs" />
     <Compile Include="../../runtime/TideWeatherFilters.cs" />
     <Compile Include="../../runtime/TideWeatherFront.cs" />
+    <Compile Include="../../runtime/TideSpaceWeather.cs" />
     <Compile Include="../../runtime/TideWeatherFilterNetwork.cs" />
     <Compile Include="../../runtime/TideWaveSignal.cs" />
+    <Compile Include="../../runtime/TideTidalStation.cs" />
     <Compile Include="../../runtime/TideWeatherStationProtection.cs" />
   </ItemGroup>
 </Project>

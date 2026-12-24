@@ -30,7 +30,8 @@ internal static class AccessTools
 internal static class TideDestinationView
 {
     internal static string ActiveId => null;
-    internal static bool Flying => false;
+    internal static bool Travelling => false;
+    internal static (float Trail, bool Active) Vertical => default;
     internal static void Aim(out float yaw, out float pitch) => yaw = pitch = 0f;
 }
 

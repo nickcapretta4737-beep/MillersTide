@@ -274,7 +274,8 @@ internal sealed class TideWaterMotion : IDisposable
         float sea = TideLunar.WaterLevelAt(point);
         if (room == null && point.y < sea + TideSurfProfile.MaximumCrest &&
             (point.y < sea - TideSurfProfile.MaximumCrest ||
-             point.y < sea + (sampleSurf?.Invoke(point).Height ?? 0f)))
+             point.y < sea + (sampleSurf?.Invoke(point).Height ?? 0f)) &&
+            TideOpenOcean.HasSurface(world, grid, sea))
             return true;
 
         liquid = AtmosphericsController.World?.GetAtmosphereLocal(grid, allowCrewModules: false);
@@ -355,7 +356,7 @@ internal sealed class TideWaterMotion : IDisposable
         {
             var waves = sampleSurf?.Invoke(center) ?? default;
             float oceanSurface = sea + waves.Height;
-            if (oceanSurface > bottom)
+            if (oceanSurface > bottom && TideOpenOcean.HasSurface(world, centerGrid, sea))
             {
                 surf = waves;
                 sample.Ocean = true;

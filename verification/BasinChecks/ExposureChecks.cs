@@ -2,6 +2,7 @@ using Assets.Scripts;
 using Assets.Scripts.GridSystem;
 using Assets.Scripts.Networking;
 using Assets.Scripts.Objects;
+using Assets.Scripts.Objects.Items;
 using Assets.Scripts.Objects.Structures;
 using Assets.Scripts.Util;
 using MillersTide;
@@ -30,7 +31,7 @@ internal static class ExposureChecks
         Grid3 face = cell.Value.Middle(outside);
         var panel = new Wall
         {
-            GridController = basin.World, CenterPosition = face.ToVector3(), BlockingGrids = [face]
+            ReferenceId = 101, GridController = basin.World, CenterPosition = face.ToVector3(), BlockingGrids = [face]
         };
         basin.World.AssignFace(face, panel);
         OcclusionManager.AllThings.Panels = [panel];
@@ -43,6 +44,27 @@ internal static class ExposureChecks
 
         Tick();
         Tick(true);
+        try
+        {
+            TideClimate.Update(true, 50, 0, 1200);
+            var ice = Enumerable.Range(0, 30)
+                .Select(_ => new PureIce { GasType = Assets.Scripts.Atmospherics.Chemistry.GasType.PollutedWater }).ToArray();
+            ice[2].GasType = Assets.Scripts.Atmospherics.Chemistry.GasType.Water;
+            ice[3].GasType = Assets.Scripts.Atmospherics.Chemistry.GasType.Steam;
+            OcclusionManager.AllThings.Panels = ice;
+            Tick();
+            check(!basin.Water.Winter.TryReserve(), "30 loose stacks across clean, polluted and steam ice stop new outdoor ice");
+            ice[0].ParentSlot = new();
+            ice[1].GasType = Assets.Scripts.Atmospherics.Chemistry.GasType.LiquidOxygen;
+            Tick();
+            check(basin.Water.Winter.TryReserve() && basin.Water.Winter.TryReserve(),
+                "stored and non-water ice do not consume the loose stack allowance");
+        }
+        finally
+        {
+            TideClimate.Reset();
+            OcclusionManager.AllThings.Panels = [panel];
+        }
         panel.DamageState.Total = 49f;
         Tick(true);
         check(Litres(cell) == 0 && panel.DamageState.Total == 49f,
@@ -52,10 +74,16 @@ internal static class ExposureChecks
         Basin.Mix();
         check(Math.Abs(Litres(cell) - 18d) < 1e-6 && basin.Dry,
             "a damaged wall admits one finite dose without enabling corrosion or whole-room wave flooding");
+        check(basin.Water.Winter.Supplied(cell), "ice guard protects an active inlet between finite leak doses");
         check(TideRoomWater.TakeSurges(basin.World) == null, "a finite structural leak produces no surge animation");
+        check(TideRoomWater.TakeLeaks(basin.World) is [{ Id: 101, Stage: 1, RateLitersPerSecond: 18d } source] &&
+            source.Face == face.ToVector3() && source.Direction == -UnityEngine.Vector3.right &&
+            TideRoomWater.TakeLeaks(basin.World) == null, "one measured wall leak facing into the room");
         Tick(mix: false);
         panel.DamageState.Total = 0f;
         Basin.Mix();
+        check(TideRoomWater.TakeLeaks(basin.World) is { Length: 0 }, "a repair cancels pending feedback");
+        check(!basin.Water.Winter.Supplied(cell), "a repaired wall releases the retained liquid for native freezing");
         Tick();
         check(Math.Abs(Litres(cell) - 18d) < 1e-6, "a repair cancels even a pending dose and leaves existing water in place");
         panel.DamageState.Total = 90f;
@@ -75,12 +103,16 @@ internal static class ExposureChecks
         basin = new Basin(y: 15);
         cell = RoomCell(basin);
         var frame = basin.World.AddFrame(cell.Value + Grid3.East, 2);
+        frame.ReferenceId = 102;
         OcclusionManager.AllThings.Panels = [frame];
         frame.DamageState.Total = 50f;
         Tick();
         Tick(true);
         check(Math.Abs(Litres(cell) - 6d) < 1e-6 && frame.DamageState.Total == 50f,
             "a damaged sealed frame leaks only when a room and seawater share its open sides");
+        check(TideRoomWater.TakeLeaks(basin.World) is [{ Id: 102, Stage: 0 } frameLeak] &&
+            frameLeak.Face == cell.Value.Middle(cell.Value + Grid3.East).ToVector3() &&
+            frameLeak.Direction == -UnityEngine.Vector3.right, "frame outlet uses inside face, not exterior inlet");
         frame.BuildStage = 0;
         frame.DamageState.Total = 0;
         Tick();
@@ -124,9 +156,37 @@ internal static class ExposureChecks
         Tick(passage: passage);
         basin.Wave.Shielded = null;
         Tick(passage: passage);
+        check(TideRoomWater.TakeLeaks(basin.World) is [{ } doorLeak] && doorLeak.Id == door.ReferenceId &&
+            doorLeak.Direction == UnityEngine.Vector3.right, "exposed crest starts the door leak");
         Tick(passage: passage + 9d);
+        check(TideRoomWater.TakeLeaks(basin.World) is { Length: 0 }, "low wake stops the door leak");
         check(Math.Abs(Litres(cell) - 18d) < 1e-6,
             "above sea level a damaged door leaks only under an exposed crest, never under the low wake");
+
+        basin = new Basin(y: 27, panels: true);
+        cell = RoomCell(basin);
+        face = cell.Value.Middle(cell.Value - Grid3.East);
+        door = basin.World.AddDoor(face);
+        door.IsOpen = false;
+        door.DamageState.Total = 96f;
+        OcclusionManager.AllThings.Panels = [door];
+        double late = (TideSchedule.HalfReach + face.ToVector3().x + 600d) / TideSchedule.CrestSpeed;
+        Tick();
+        Tick(passage: late);
+        check(Litres(cell) == 0d, "normal wake no longer reaches a door 600 m behind the crest");
+        try
+        {
+            var lateFrame = new TideSchedule.Frame(now, 0, late, 1200d);
+            for (int seed = 0; seed < 64 && !TideSchedule.IsKingTide(0); seed++)
+                TideSchedule.SetMoonDate(lateFrame, 21, seed);
+            Tick(passage: late);
+            check(Litres(cell) > 0d && TideRoomWater.TakeLeaks(basin.World) is [{ Stage: 3 }],
+                "King Tide's longer falling profile still feeds the same door at 600 m");
+            Tick(passage: late + 10d);
+            check(TideRoomWater.TakeLeaks(basin.World) is { Length: 0 },
+                "receding King Tide stops the indicator before the tail passes");
+        }
+        finally { TideSchedule.SetOceanFrame(null); }
 
         basin = new Basin(y: 65);
         frame = basin.World.AddFrame(basin.At(0, 0, 0), 0);
@@ -149,7 +209,11 @@ internal static class ExposureChecks
             "the separate concrete wall keeps its own damage rules");
         frame.BuildStage = 0;
         frame.RepairTools.PrefabName = "ItemSteelSheets";
-        foreach (string prefab in new[] { "StructureFrame", "StructureAAFSteel26", "StructureAAFLit26", "StructureAAFUnlit62" })
+        foreach (string prefab in new[] { "StructureFrame", "StructureAAFSteel26", "StructureAAFLit26", "StructureAAFUnlit62",
+                     "StructureAAFSteel01", "StructureAAFLit28", "StructureAAFUnlit70", "StructureAAFSteel51",
+                     "StructureAAFSteel39", "StructureAAFSteel40", "StructureAAFLit42", "StructureAAFUnlit43",
+                     "StructureAAFSteel44", "StructureAAFSteel45", "StructureAAFSteel47", "StructureAAFLit48",
+                     "StructureAAFSteel49", "StructureAAFUnlit50", "StructureAAFSteel56", "StructureAAFLit57" })
         {
             frame.PrefabName = prefab;
             for (int stage = 0; stage < 2; stage++)
@@ -161,6 +225,10 @@ internal static class ExposureChecks
             }
         }
         check(frame.DamageState.Total == 10f, "optional corrosion preserves existing wear on open steel frames");
+        frame.PrefabName = "StructureAAFUnlit71";
+        Tick(true, passage: passage);
+        check(frame.DamageState.Total == 10f && WaveImpact.CanTakeWaveHit(frame),
+            "thin steel remains a wave target without taking extra corrosion damage during the same wave");
         check(WaveImpact.CanTakeWaveHit(new Wall { PrefabName = "StructureAAFSteel54" }),
             "face-mounted steel walls retain their own pressure rules");
         foreach (string prefab in new[] { "StructureAAFIron26", "StructureFrameIron", "StructureAAFTintedGlass26",
@@ -195,7 +263,64 @@ internal static class ExposureChecks
             check(Litres(cell) > 7900d, "the same open doorway refills when the sea returns");
         }
         finally { TideSchedule.SetOceanFrame(null); }
+        DryFaces(check);
         VentedShaft(check);
+    }
+
+    private static void DryFaces(Action<bool, string> check)
+    {
+        var basin = new Basin(y: 17, panels: true);
+        var room = RoomCell(basin);
+        const int count = 2048;
+        var parts = new Structure[count];
+        for (int i = 0; i < count; i += 2)
+        {
+            Grid3 center = basin.At(i % 64 + 10, 1, i / 64);
+            parts[i] = basin.World.AddFrame(center, 2);
+            var door = basin.World.AddDoor(center.Middle(center + Grid3.East));
+            door.IsOpen = false;
+            parts[i + 1] = door;
+            door.DamageState.Total = parts[i].DamageState.Total = 75f;
+        }
+        OcclusionManager.AllThings.Panels = parts;
+        void Tick(double now, double passage) =>
+            basin.Wave.AdvanceWaterExposure(new TideSchedule.Frame(now, 0, passage, 1200), false);
+        TideTerrainShelter.Probes = 0;
+        Tick(0, -200);
+        Tick(1, -199);
+        Tick(2, 1);
+        check(TideTerrainShelter.Probes == 0,
+            $"no terrain tests for {count} damaged dry frames and doors between waves or ahead of the front ({TideTerrainShelter.Probes} probes)");
+
+        Grid3 face = room.Value.Middle(room.Value + Grid3.East);
+        var tall = basin.World.AddDoor(face + Grid3.Up + Grid3.Up, face + Grid3.Up, face);
+        tall.IsOpen = false;
+        tall.DamageState.Total = 75f;
+        OcclusionManager.AllThings.Panels = [tall];
+        Tick(3, -200);
+        Basin.Mix();
+        check(TideTerrainShelter.Probes == 1 && Math.Abs(Litres(room) - 18d) < 1e-6,
+            "a multi-cell door above sea level still leaks through its lower submerged face");
+        check(TideRoomWater.TakeLeaks(basin.World) is [{ } leak] && leak.Face == face.ToVector3(),
+            "multi-cell door effect comes from the actual submerged aperture");
+        basin.World.SolidCells.Add(room.Value);
+        Tick(4, -200);
+        Basin.Mix();
+        check(TideRoomWater.TakeLeaks(basin.World) is { Length: 0 },
+            "blocked receiving cells produce no phantom water or sound");
+
+        basin = new Basin(y: 19, panels: true);
+        room = RoomCell(basin);
+        Grid3 core = room.Value - Grid3.East;
+        basin.World.AssignFace(room.Value.Middle(core), null);
+        var frame = basin.World.AddFrame(core, 2);
+        frame.DamageState.Total = 75f;
+        OcclusionManager.AllThings.Panels = [frame];
+        Tick(4, -200);
+        Tick(5, (TideSchedule.HalfReach + core.ToVector3().x - 0.5d) / TideSchedule.CrestSpeed);
+        Basin.Mix();
+        check(Math.Abs(Litres(room) - 18d) < 1e-6,
+            "a frame leaks when the crest reaches its outer face before its center");
     }
 
     private static void VentedShaft(Action<bool, string> check)

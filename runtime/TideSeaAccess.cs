@@ -13,6 +13,7 @@ namespace MillersTide;
 // passages below the current waterline when tracing a supply of seawater.
 internal sealed class TideSeaAccess
 {
+    private static readonly TideSchedule.Frame Calm = new(600d, 0, 600d, 1200d);
     private const int MaximumCells = 384;
     private const int LateralSearchBudget = 2048;
     private const float RoofClearance = 80f;
@@ -26,6 +27,11 @@ internal sealed class TideSeaAccess
         connected.Clear();
         remaining = LateralSearchBudget;
     }
+
+    // A missing frame means calm high water. A zero-initialized Frame would
+    // incorrectly apply pre-crest drawdown at some positions.
+    internal bool ReachesSea(GridController world, Grid3 start) =>
+        ReachesSea(world, start, TideSchedule.OceanFrame ?? Calm);
 
     internal bool ReachesSea(GridController world, Grid3 start, TideSchedule.Frame frame)
     {
@@ -81,6 +87,33 @@ internal sealed class TideSeaAccess
     {
         Vector3 center = start.ToVector3();
         float sea = TideSchedule.SeaLevelAt(frame, center.x);
+        if (!OceanSurface(center, sea)) return false;
+        for (Grid3 from = start; from.ToVector3().y + 1f < sea; from += Grid3.Up)
+            if (!CanCross(world, from, from + Grid3.Up, samples)) return false;
+        return true;
+    }
+
+    // A newly closed wall/ceiling now blocks air links. For this one check
+    // only, look through construction but never through the island itself.
+    internal static bool WasOpenWater(GridController world, Grid3 start)
+    {
+        if (VoxelTerrain.Octree?.Root == null || VoxelTerrain.ReadOnlyOctree == null) return false;
+        Vector3 center = start.ToVector3();
+        float sea = TideSchedule.SeaLevelAt(center.x);
+        if (!OceanSurface(center, sea)) return false;
+        var original = Vector3Int.FloorToInt(center - VoxelConstants.TerrainMeshOffset);
+        if (original.y < 0 || VoxelTerrain.GetReadonlyDensityWorldSpace(original) >= 127) return false;
+        Span<Vector3> samples = stackalloc Vector3[4];
+        for (Grid3 from = start; from.ToVector3().y + 1f < sea; from += Grid3.Up)
+        {
+            Grid3 next = from + Grid3.Up;
+            if (!world.IsVoxelFaceOpen(from, next, from.Middle(next), samples)) return false;
+        }
+        return true;
+    }
+
+    private static bool OceanSurface(Vector3 center, float sea)
+    {
         var surface = new Vector3(center.x, sea, center.z);
         var sample = Vector3Int.FloorToInt(surface - VoxelConstants.TerrainMeshOffset);
         int edge = VoxelConstants.Offset;
@@ -90,11 +123,9 @@ internal sealed class TideSeaAccess
             VoxelTerrain.GetReadonlyDensityWorldSpace(sample) >= 127 ||
             VoxelTerrain.GetDensityWorldSpace(sample) >= 127f / 255f)
             return false;
-        for (Grid3 from = start; from.ToVector3().y + 1f < sea; from += Grid3.Up)
-            if (!CanCross(world, from, from + Grid3.Up, samples)) return false;
         // The orbital asteroid also lives in the world's terrain octree.
         var terrain = VoxelTerrain.Instance;
-        return !terrain || !terrain.OctreeRaycast(surface, Vector3.up, out Vector3? roof) ||
+        return terrain is null || !terrain.OctreeRaycast(surface, Vector3.up, out Vector3? roof) ||
             !roof.HasValue || roof.Value.y + VoxelConstants.TerrainMeshOffset.y - sea > RoofClearance;
     }
 

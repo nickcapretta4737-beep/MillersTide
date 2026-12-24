@@ -8,6 +8,10 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../shared/ClientHotkeys.cs"/>
+    <Compile Include="../../WorldBudget.cs;../../WorldView.cs;../../WorldColorFilter.cs"/>
+    <Compile Include="../../AdaptiveDetail.cs;../../FrameDiagnosis.cs"/>
+    <Compile Include="../../OptimizerTrials.cs;../../PerformanceReport.cs"/>
     <Compile Include="../../Enhancements.cs;../../SphereComputePlugin.cs;../../ComputeRenderer.cs;../../../shared/SphereLightingLink.cs;../../../runtime/TideGpu.cs"/>
   </ItemGroup>
 </Project>

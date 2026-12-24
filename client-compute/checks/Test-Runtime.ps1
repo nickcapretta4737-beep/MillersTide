@@ -278,7 +278,11 @@ internal static class Tests
         BadUpload = false;
         Require(Created == Destroyed, "half-created texture released");
         Loaded(() => Ask(runtime, 10));
-        Require(runtime.Summary(Time.unscaledTime, 1f, names).Contains("2 failed passes"), "other pass continues");
+        Require(runtime.Summary(Time.unscaledTime, 1f, names, out int count, out bool fallback).Contains("2 failed passes") &&
+            count == 1 && !fallback, "other pass continues");
+        Time.Tick(.6f);
+        runtime.Summary(Time.unscaledTime, 1f, names, out count, out fallback);
+        Require(count == 0 && fallback, "failed passes alone cannot display Active or Ready");
         Stop(runtime);
 
         runtime = new EffectRuntime();
@@ -286,7 +290,8 @@ internal static class Tests
         Until(() => { Ask(runtime); return Warnings.Count > startWarnings + 2; }, "device unavailable");
         Require(Ask(runtime) == null && Ask(runtime, 11) == null &&
             Warnings.Count == startWarnings + 3, "fatal logged once");
-        Require(runtime.Summary(Time.unscaledTime, 1f, names).Contains("no device"), "fatal status");
+        Require(runtime.Summary(Time.unscaledTime, 1f, names, out count, out fallback).Contains("no device") &&
+            count == 0 && fallback, "fatal status");
         Stop(runtime);
         NoDevice = false;
     }
@@ -319,28 +324,41 @@ internal static class Tests
     private static void Metrics()
     {
         var runtime = new EffectRuntime();
-        string Read() => runtime.Summary(Time.unscaledTime, 1f, names);
+        int count = -1;
+        string Read(float elapsed = 1f) => runtime.Summary(Time.unscaledTime, elapsed, names, out count, out _);
         inputs[5].x = inputs[5].y = 1;
+        Ask(runtime, 12, w:512, h:512);
+        Require(Read().Contains("Waiting") && count == 0, "queued work cannot display Active");
         var tex = (Texture2D)Loaded(() => Ask(runtime, 12, w:512, h:512));
         Require(!tex.mip && tex.anisoLevel == 1 && tex.filterMode == FilterMode.Bilinear, "dynamic sampler");
+        Require(Read(0).Contains("Glow") && count == 2, "settings snapshot counts both visible effects");
         string both = Read();
         Require(both.Contains("0.125 ms GPU/dispatch") && both.Contains("1 uploads/s") &&
             both.Contains("1.0 MiB/s") && both.Contains("Reflection") && both.Contains("Glow"), "timing, bytes, shared pass");
         Require(Read().Contains("0 uploads/s"), "sampling resets counters");
         NoTiming = true;
         inputs[5].x = 0;
+        Time.Tick(.11f);
+        Ask(runtime, 12, w:512, h:512);
+        Require(Read().Contains("Reflection") && count == 2, "pending job must not change the displayed mask");
         Time.Tick(.6f);
         Loaded(() => Ask(runtime, 12, w:512, h:512));
         string glow = Read();
-        Require(!glow.Contains("Reflection") && glow.Contains("Glow") && glow.Contains("GPU time unavailable"), "mask and untimed upload");
+        Require(!glow.Contains("Reflection") && glow.Contains("Glow") && glow.Contains("GPU time unavailable") &&
+            count == 1, "mask and untimed upload");
         NoTiming = false;
         Time.Tick(.6f);
-        Require(!Read().Contains("Glow"), "inactive slot omitted");
+        Require(!Read().Contains("Glow") && count == 0, "inactive slot omitted");
         Loaded(() => Ask(runtime, 12, w:512, h:512));
         runtime.ResetMetrics();
         string reset = Read();
         Require(reset.Contains("Glow") && reset.Contains("0 uploads/s") && reset.Contains("GPU time unavailable"),
             "explicit reset drops old timing and counts, keeps visible mask");
+        Loaded(() => Ask(runtime, 10));
+        Loaded(() => Ask(runtime, 13));
+        Require(Read().Contains("Ocean") && count == 2, "two ocean passes plus glow count as two effects");
+        Time.Tick(.36f);
+        Require(Read().Contains("Waiting") && count == 0, "unrequested effects expire");
         Stop(runtime);
     }
     internal static void Main()

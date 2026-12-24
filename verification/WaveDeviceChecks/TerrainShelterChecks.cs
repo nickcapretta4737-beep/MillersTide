@@ -101,7 +101,8 @@ internal static class TerrainShelterChecks
             {
                 wave.BeginWave();
                 wave.Apply(normal, -10, 10, 18, 210, 360, pass);
-                check(outside.DamageState.Total == pass * 25, $"{direction} exposed iron frame loses 10% on pass {pass}");
+                check(outside.DamageState.Total == Math.Min(pass, 2) * 125,
+                    $"{direction} exposed iron frame loses half its maximum per wave until broken, pass {pass}");
                 check(indoor.DamageState.Total == 0, $"{direction} iron inside a sealed room stays intact");
             }
 
@@ -117,12 +118,13 @@ internal static class TerrainShelterChecks
             }
             SetTunnel(0);
             Crest(2);
-            check(frame.DamageState.Total == 10 && Mathf.Approximately(wall.DamageState.Total, 60),
+            check(frame.DamageState.Total == 50 && wall.DamageState.Total == 100,
                 $"{direction} mining a straight opening exposes the iron frame and wall beneath the same roof");
 
+            wall.DamageState.Total = 0; // Replace the broken wall before checking the restored rock.
             SetTunnel(128);
             Crest(3);
-            check(frame.DamageState.Total == 10 && Mathf.Approximately(wall.DamageState.Total, 60),
+            check(frame.DamageState.Total == 50 && wall.DamageState.Total == 0,
                 $"{direction} replacing the rock stops further damage immediately");
 
             // Only the back half of each iron piece is embedded. The incoming side is open.
@@ -145,7 +147,7 @@ internal static class TerrainShelterChecks
             foreach (var part in new[] { frame, wall, floor, window, steel })
                 SetBacking(part, rock);
             Crest(4);
-            check(frame.DamageState.Total == 10 && Mathf.Approximately(wall.DamageState.Total, 60) &&
+            check(frame.DamageState.Total == 50 && wall.DamageState.Total == 0 &&
                     floor.DamageState.Total == 0 && window.DamageState.Total == 0,
                 $"{direction} terrain-locked iron takes no additional damage from the open side");
             check(steel.DamageState.Total == 0 && !WaveImpact.IsIntactSeal(steel),
@@ -153,8 +155,8 @@ internal static class TerrainShelterChecks
             SetBacking(frame, 0);
             SetBacking(floor, 0);
             Crest(5);
-            check(frame.DamageState.Total == 20 && floor.DamageState.Total > 0 &&
-                    Mathf.Approximately(wall.DamageState.Total, 60) && window.DamageState.Total == 0,
+            check(frame.DamageState.Total == 100 && floor.DamageState.Total == 100 &&
+                    wall.DamageState.Total == 0 && window.DamageState.Total == 0,
                 $"{direction} removing rock re-exposes only the freed iron pieces");
             rooms.Clear();
         }
@@ -220,7 +222,7 @@ internal static class TerrainShelterChecks
                     TideSchedule.PressureForPass(phase), phase);
             }
             Pass(0);
-            check(exposed.DamageState.Total == 10 && turbine.IsBeingDestroyed && surfaceTool.IsBeingDestroyed &&
+            check(exposed.DamageState.Total == 50 && turbine.IsBeingDestroyed && surfaceTool.IsBeingDestroyed &&
                 blast.DamageState.Total == 0 && !blast.IsBeingDestroyed, $"surface equipment on shared grid, X={normal.x}");
             check(underground.All(f => f.DamageState.Total == 0) && !apc.IsBeingDestroyed,
                 "iron 3, 4, 8, 9 and 10 levels down and a deep APC stay safe under the same surface equipment");
@@ -235,11 +237,11 @@ internal static class TerrainShelterChecks
             }
             Tunnel(0);
             Pass(2);
-            check(underground[2].DamageState.Total == 10 && underground.Sum(f => f.DamageState.Total) == 10 &&
-                exposed.DamageState.Total == 20, "opening a horizontal path exposes only the eighth level in a neap tide");
+            check(underground[2].DamageState.Total == 50 && underground.Sum(f => f.DamageState.Total) == 50 &&
+                exposed.DamageState.Total == 100, "opening a horizontal path exposes only the eighth level in a neap tide");
             Tunnel(160);
             Pass(4);
-            check(underground.Sum(f => f.DamageState.Total) == 10 && exposed.DamageState.Total == 30,
+            check(underground.Sum(f => f.DamageState.Total) == 50 && exposed.DamageState.Total == 100,
                 "closing the eighth-level opening with low-density rock restores shelter");
             check(dryToolSurvived, "a loose tool under solid cover survives a direct sweep without room registration");
             var flooded = new WorldGrid(tool.CenterPosition);

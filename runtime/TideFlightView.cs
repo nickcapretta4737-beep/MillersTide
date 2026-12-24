@@ -34,7 +34,11 @@ internal static class TideFlightView
         return code;
     }
 
-    private static float Height(float original) => TideDestinationView.Flying &&
-        WorldManager.CurrentWorldId == TidePlugin.WorldId && GameManager.GameState == GameState.Running
-        ? 1800f : original;
+    private static float Height(float original)
+    {
+        if (WorldManager.CurrentWorldId != TidePlugin.WorldId ||
+            GameManager.GameState != GameState.Running) return original;
+        if (TideDestinationView.Seated && !WorldManager.IsGamePaused) TideDestinationView.Tick();
+        return TideDestinationView.Flying ? 1800f : TideDestinationView.Vertical.SkyHeight(original);
+    }
 }

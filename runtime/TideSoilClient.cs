@@ -52,7 +52,7 @@ internal static class TideSoilClient
 
             void Visit(Node node, Vector3Int oct, int size)
             {
-                if (node == null || !node.IsModified || oct.y >= TideSchedule.SeaLevel + TideSchedule.CrestHeight)
+                if (node == null || !node.IsModified || oct.y >= TideSchedule.SeaLevel + TideSchedule.MaximumCrestHeight)
                     return;
                 if (node.Children is { } children)
                 {
@@ -117,7 +117,7 @@ internal static class TideSoilClient
         var original = VoxelTerrain.ReadOnlyOctree;
         if (tree?.Root == null || original == null || target == 0 ||
             (uint)oct.x >= VoxelConstants.Size || (uint)oct.z >= VoxelConstants.Size ||
-            oct.y < 0 || oct.y >= TideSchedule.SeaLevel + TideSchedule.CrestHeight)
+            oct.y < 0 || oct.y >= TideSchedule.SeaLevel + TideSchedule.MaximumCrestHeight)
             return false;
 
         var live = tree.Get(oct, out Node leaf, tree.MaxDepth);

@@ -47,6 +47,9 @@ internal static class WaveSprayChecks
                 for (int end = -1; end <= 1; end += 2)
                 {
                     var point = center - origin + span * (.5f * end);
+                    if (point.y - vertical.y * .5f < -64f || point.y + vertical.y * .5f > height + 64f ||
+                        sign * point.x < -TideSchedule.WaveTailReach - 16f || Math.Abs(point.z) > TideWaveLook.HalfWidth)
+                        throw new Exception("Spray escaped the receding wave culling envelope.");
                     float u = (-sign * point.z + TideWaveLook.HalfWidth) / step;
                     int left = (int)u;
                     int start = band.Row * columns + left;

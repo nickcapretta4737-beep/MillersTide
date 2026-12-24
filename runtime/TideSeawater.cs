@@ -9,13 +9,15 @@ internal static class TideSeawater
 {
     private const Chemistry.GasType Clean = Chemistry.GasType.Water;
     private const Chemistry.GasType Polluted = Chemistry.GasType.PollutedWater;
-    private const double CleanFraction = 0.10d;
+    private const double CleanFraction = 0.01d;
 
     // Both water types occupy 0.018 L/mol. The game weights its world-cell
     // volume multiplier by mole count, separately from pipe and tank litres.
     internal static double MolarVolume => Mole.MolarVolume(Clean).ToDouble();
-    internal static double WorldScale => CleanFraction * MoleHelper.GetInWorldVolumeMultiplier(Clean) +
-        (1d - CleanFraction) * MoleHelper.GetInWorldVolumeMultiplier(Polluted);
+    internal static double WorldScale => WorldScaleFor(CleanFraction);
+    internal static double WorldScaleFor(double cleanFraction) =>
+        cleanFraction * MoleHelper.GetInWorldVolumeMultiplier(Clean) +
+        (1d - cleanFraction) * MoleHelper.GetInWorldVolumeMultiplier(Polluted);
 
     internal static GasMixture Create(double moles)
     {

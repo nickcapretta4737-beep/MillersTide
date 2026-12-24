@@ -103,3 +103,51 @@ Check(relay.TakeReceived() == null, "Queued snapshot survived reset");
 Console.WriteLine("PASS malformed packets, host change, world and session reset");
 DrainChecks.Run(relay, Check);
 SurgeChecks.Run(Check);
+
+relay.ResetSession();
+GameManager.RunSimulation = true;
+NetworkManager.NetworkRole = NetworkRole.Server;
+NetworkBase.Clients.Clear();
+Messages.Sent.Clear();
+var players = Human.AllHumans;
+players.Clear();
+for (ulong id = 100; id < 200; ++id) players.Add(new Human { OwnerClientId = id });
+for (ulong id = 1; id <= 32; ++id)
+{
+    NetworkBase.Clients.Add(new Client { ClientId = id });
+    players.Add(new Human { OwnerClientId = id, CenterPosition = new(1000, 0, 0) });
+}
+var columns = Enumerable.Range(0, 16).Select(i => new TideSpillStream(
+    new(-i * 2, 128, 0), default, .4f, 128, 0, 1, .5f, true)).ToArray();
+int fullBytes = Encode(new TideSpillMessage { Sequence = 1, Streams = columns }).Length;
+Human.Scans = Human.CenterReads = 0;
+relay.Send(columns);
+Check(Messages.Sent.Count == 0 && Human.Scans == 1 && Human.CenterReads == 32,
+    "Distant peers received spill traffic, scanned every body per peer or read disconnected transforms");
+players.RemoveRange(0, 100);
+Console.WriteLine($"PASS 32 distant peers, 16 streams, 0 bytes instead of {32 * fullBytes} payload bytes per update");
+players[0].CenterPosition = new(192, 0, 0);
+players[1].CenterPosition = new(0, 128, 0);
+relay.Send(columns);
+Check(Messages.Sent.Count == 2 && Messages.Sent.Single(p => p.Target.ClientId == 1).Packet.Streams.SequenceEqual([columns[0]]) &&
+    Messages.Sent.Single(p => p.Target.ClientId == 2).Packet.Streams.SequenceEqual(columns),
+    "The foot of a tall column, the 192 m boundary or the full nearby batch was lost");
+players[0].CenterPosition = new(192.01f, 0, 0);
+players[1].CenterPosition = new(1000, 0, 0);
+Messages.Sent.Clear();
+relay.Send(columns);
+relay.Send(columns);
+relay.Send([]);
+Check(Messages.Sent.Count == 2 && Messages.Sent.All(p => p.Packet.Streams.Length == 0) &&
+    Messages.Sent.Select(p => p.Target.ClientId).Order().SequenceEqual([1UL, 2UL]),
+    "Leaving range should send one stop only to previous observers");
+Messages.Sent.Clear();
+players[0].CenterPosition = new(0, 0, 0);
+relay.Send(columns);
+relay.ResetSession();
+relay.Send([]);
+Check(Messages.Sent.Count == 1 && Messages.Sent[0].Target.ClientId == 1 &&
+    Messages.Sent[0].Packet.Streams.SequenceEqual(columns), "Teleport or reset lost a batch or sent a stale stop");
+Console.WriteLine("PASS tall column, teleport, per-observer stop, re-entry and world reset");
+LeakChecks.Run(relay, Check);
+SeasonSettingsChecks.Run(Check);

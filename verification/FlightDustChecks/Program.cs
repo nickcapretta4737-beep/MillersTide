@@ -32,6 +32,19 @@ internal static class Program
         return motion.Distance;
     }
 
+    private static float VerticalFlight(int fps, int packetRate, int direction)
+    {
+        var motion = new TideFlightDust.Motion();
+        for (int i = 0; i <= fps * 8; i++)
+        {
+            float altitude = 25000f + direction * (i / (fps / packetRate)) * (100f / packetRate);
+            motion.AdvanceVertical(altitude, 1f / fps);
+            if (!motion.Vertical || motion.Speed * direction is < 0f or > 24.001f)
+                throw new InvalidOperationException("wrong vertical direction or speed");
+        }
+        return motion.Distance;
+    }
+
     private static void Main()
     {
         var motion = new TideFlightDust.Motion();
@@ -72,10 +85,41 @@ internal static class Program
         Check(!sparse.Advance(.85f, dt) && !sparse.Advance(.1f, dt) && sparse.Distance == 0f,
             "a correction too large for a normal waypoint starts with a fresh field");
 
+        var vertical = new TideFlightDust.Motion();
+        for (int i = 0; i < 100; i++) idle &= !vertical.AdvanceVertical(25000f, dt);
+        Check(idle && vertical.Distance == 0f, "joining a stationary ship above the pad creates no motion");
+        Check(vertical.AdvanceVertical(24960f, dt) && vertical.Distance < 0f && vertical.Intensity > 0f,
+            "descent starts a visible upward drift even with zero chart progress");
+        float descent = vertical.Distance;
+        Check(!vertical.AdvanceVertical(24960f, 0f) && vertical.Distance == descent &&
+            vertical.AdvanceVertical(24960f, dt) && vertical.Distance < descent,
+            "pause freezes motion and interpolation resumes between altitude packets");
+        float turn = vertical.Distance;
+        Check(vertical.AdvanceVertical(24980f, dt) && vertical.Distance > turn && vertical.Speed > 0f,
+            "reversing into ascent immediately reverses the particle drift");
+        for (int i = 0; i < 120; i++) vertical.AdvanceVertical(24980f, dt);
+        float hover = vertical.Distance;
+        Check(!vertical.AdvanceVertical(24980f, dt) && vertical.Distance == hover && vertical.Intensity == 0f,
+            "motion settles and stays still when altitude stops changing");
+        Check(vertical.AdvanceVertical(24100f, .5f) && Math.Abs(vertical.Distance - hover) <= 1.201f &&
+            !vertical.AdvanceVertical(120000f, dt) && vertical.Distance == 0f,
+            "a delayed altitude update stays bounded and a large correction reseeds the field");
+        Check(!vertical.AdvanceVertical(float.NaN, dt) && !vertical.AdvanceVertical(-1f, dt) &&
+            !vertical.AdvanceVertical(1000f, dt) && vertical.AdvanceVertical(1002f, dt),
+            "invalid altitude and the first valid sample stay idle");
+        Check(!vertical.Advance(0f, dt) && !vertical.Vertical && vertical.Distance == 0f &&
+            vertical.Advance(.02f, dt) && !vertical.AdvanceVertical(380f, dt) &&
+            vertical.Vertical && vertical.Distance == 0f && vertical.Speed == 0f,
+            "chart and vertical legs start independently without inherited trails or belt motion");
+        float climb = VerticalFlight(120, 30, 1);
+        Check(climb is > 77f and < 80f && Math.Abs(climb + VerticalFlight(120, 30, -1)) < .001f &&
+            Math.Abs(climb - VerticalFlight(30, 5, 1)) < 1.5f,
+            "vertical travel is symmetric and consistent across packet and frame rates");
+
         var random = new System.Random(13857);
         var motes = new TideFlightDust.Mote[TideFlightDust.Count];
         for (int i = 0; i < motes.Length; i++) motes[i] = new TideFlightDust.Mote(random, i);
-        int wraps = 0;
+        int wraps = 0, risingWraps = 0;
         float minRadius = float.MaxValue;
         for (int frame = 0; frame < 600; frame++)
         {
@@ -84,6 +128,13 @@ internal static class Program
                 float distance = frame * .35f;
                 var point = mote.Position(distance, out float visibility);
                 var next = mote.Position(distance + .35f, out float other);
+                var rising = mote.Position(-distance, out float risingVisibility);
+                var higher = mote.Position(-distance - .35f, out float risingOther);
+                if (higher.y <= rising.y)
+                {
+                    if (risingVisibility > .01f || risingOther > .01f) throw new InvalidOperationException("visible rising wrap");
+                    risingWraps++;
+                }
                 minRadius = Math.Min(minRadius, MathF.Sqrt(point.x * point.x + point.z * point.z));
                 if (Math.Abs(point.y) >= 48f || Math.Abs(point.x) >= 48f || Math.Abs(point.z) >= 48f)
                     throw new InvalidOperationException("outside mesh bounds");
@@ -93,6 +144,7 @@ internal static class Program
             }
         }
         Check(wraps > motes.Length && minRadius >= 7.5f, "motes pass down the hull and wrap only after fading clear of the cabin");
+        Check(risingWraps > motes.Length, "descending past motes moves them upward through invisible wraps");
         foreach (int zoom in new[] { 0, 10, 30 })
         {
             int seen = 0;
@@ -158,12 +210,15 @@ internal static class Program
 
         var dust = new TideFlightDust();
         dust.Tick(null, default, 0f, false);
+        dust.TickVertical(null, default, 100f, 0f);
         float measured = 0f;
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int frame = 0; frame < 360; frame++)
         {
             dust.Tick(null, default, 0f, false);
+            dust.TickVertical(null, default, 100f, 0f);
             motion.Advance(frame / 360f, dt);
+            vertical.AdvanceVertical(380f - frame, dt);
             foreach (var mote in motes)
                 measured += mote.Position(motion.Distance, out float alpha).y * alpha;
             foreach (var rock in fragments)

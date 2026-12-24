@@ -10,8 +10,10 @@ using UnityEngine;
 
 static void Check(bool ok) { if (!ok) throw new InvalidDataException(); }
 
-static void Measure(string scenario, int passes, Action<int> action)
+int repeats = args.Contains("--bench") ? 10 : 1;
+void Measure(string scenario, int passes, Action<int> action)
 {
+    passes *= repeats;
     for (int i = 0; i < 15; i++) action(i);
     var start = Stopwatch.GetTimestamp();
     for (int i = 0; i < passes; i++) action(i);
@@ -58,6 +60,20 @@ Check(!bounds.Volumes.Any(box => box.Contains(secondHole.Value.ToVector3())) &&
 cells.Refresh(world,18,201,.5f);
 Check(cells.Cells.Contains(new Vector2Int(5,5)) && !cells.Cells.Contains(new Vector2Int(7,3)));
 Console.WriteLine("PASS same-size room edits");
+// Door operations near the waterline change one layer without disturbing
+// the dry galleries above the tide or changing the number of room cells.
+int latest = cells.Refresh(world, 18, 202, .5f);
+var remove = extra;
+var add = secondHole;
+int turn = 202;
+Measure("6400-cell single-layer edits", 180, i =>
+{
+    Check(world.RoomLookup.TryRemove(remove.Value, out _) && world.RoomLookup.TryAdd(add.Value, room));
+    int update = cells.Refresh(world, 18, ++turn, .5f);
+    Check(update == latest + 1 && cells.Cells.Count == 1600 && cells.CellsAbove.Count == 1600);
+    latest = update;
+    (remove, add) = (add, remove);
+});
 
 const int columns = 11;
 int rows = TideWaveLook.RenderRows;
@@ -104,5 +120,30 @@ foreach (int side in new[]{1,4,12,20})
     }
 }
 Console.WriteLine($"PASS 240 clipped meshes, positions/UVs/indices SHA256 {Convert.ToHexString(sha.GetHashAndReset())}");
+
+// Tail groups, shuffled room order, touching boxes and changed doors while
+// the crest is in motion. Compare to the same path with the 0.3.26 source.
+foreach (int count in new[] { 31, 32, 33, 47, 110, 289 })
+{
+    var boxes = new Bounds[count];
+    for (int frame = 0; frame < 18; frame++)
+    {
+        for (int i = 0; i < boxes.Length; i++)
+        {
+            int cell = frame % 2 == 0 ? i : count - 1 - i;
+            float x = cell % 17 * 6f - 48f;
+            float z = cell / 17 * 6f - 48f + frame * 2;
+            boxes[i] = new Bounds(new(x, 6, z), new(6.1f, 12, 6.1f));
+        }
+        if (frame % 3 == 0) (boxes[1], boxes[^1]) = (boxes[^1], boxes[1]);
+        clip.Build(mesh, points, texture, indices, new Bounds(new(0, 6, 0), new(120, 14, 180)), true, boxes);
+        Check(mesh.uv.Length == mesh.vertices.Length && mesh.colors32.Length == mesh.vertices.Length);
+        sha.AppendData(MemoryMarshal.AsBytes(mesh.vertices.AsSpan()));
+        sha.AppendData(MemoryMarshal.AsBytes(mesh.uv.AsSpan()));
+        sha.AppendData(MemoryMarshal.AsBytes(mesh.triangles.AsSpan()));
+        sha.AppendData(MemoryMarshal.AsBytes(mesh.colors32.AsSpan()));
+    }
+}
+Console.WriteLine($"PASS 108 overlapping and reordered meshes, positions/UVs/indices/colors SHA256 {Convert.ToHexString(sha.GetHashAndReset())}");
 
 namespace UnityEngine { public readonly record struct Vector2Int(int x, int y); }

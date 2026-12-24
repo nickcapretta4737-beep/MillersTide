@@ -292,6 +292,10 @@ internal static class TideLightningRodVisuals
     internal static Material Material(Shader shader, string name, Color color, float metallic, float smoothness)
     {
         var material = new Material(shader) { name = $"Miller’s Tide {name}", color = color };
+        // Rods, overflow outlets and turbines share their stage meshes and
+        // finishes. Let Unity batch repeated Standard surfaces at busy bases.
+        if (SystemInfo.supportsInstancing && shader.name == "Standard")
+            material.enableInstancing = true;
         if (material.HasProperty("_Metallic"))
             material.SetFloat("_Metallic", metallic);
         if (material.HasProperty("_Glossiness"))

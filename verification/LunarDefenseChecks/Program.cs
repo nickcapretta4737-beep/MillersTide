@@ -35,6 +35,20 @@ foreach (Action<Device> disqualify in new Action<Device>[] {
 }) disqualify(Place(devices.Count + 1, landing));
 Check(!TryProtect(landing, out _), "Unavailable devices intercepted an impact");
 var laser = Place(100, landing);
+Check(!TideLunarDefenseIndicator.IsReady(null), "Unbound laser reports ready");
+var indicator = new Device();
+for (int mask = 0; mask < 64; mask++)
+{
+    indicator.IsStructureCompleted = (mask & 1) != 0;
+    indicator.OnOff = (mask & 2) != 0;
+    indicator.Powered = (mask & 4) != 0;
+    indicator.IsBroken = (mask & 8) != 0;
+    indicator.IsCursor = (mask & 16) != 0;
+    indicator.IsBeingDestroyed = (mask & 32) != 0;
+    Check(TideLunarDefenseIndicator.IsReady(indicator) == (mask == 7), $"Incorrect laser indicator for flags {mask}");
+}
+Check(TideLunarDefenseIndicator.IsReady(laser), "One laser changed another laser's light");
+Console.WriteLine("PASS laser ready indicator across 64 switch, power, build, damage, preview and destruction states");
 foreach (int x in new[] { -15, 15 })
 foreach (int z in new[] { -20, 20 })
 foreach (int y in new[] { -25, 25 })
@@ -98,6 +112,9 @@ var socketRing = ready[4].Select(i => turret.Vertices[i]).Where(v => Math.Abs(v.
 Check(socketRing.Length >= 16 && socketRing.All(v => Math.Abs((v-contact).magnitude - .025f) < .001f),
     "Power contact missed the centre of the copper socket ring");
 var controls = ready[3].Select(i => turret.Vertices[i]).ToArray();
+var label = new Vector3(0, -.873f, .702f);
+Check(ready[5].All(i => (turret.Vertices[i] - label).sqrMagnitude < .004f) &&
+    label.y < Switch.y && label.y > contact.y, "Indicator finish extends beyond the bolt label under the rocker");
 Check(controls.Count(v => (v-Switch).sqrMagnitude < .014f) > 0 &&
     controls.Any(v => v.x < -.04f && (v-contact).sqrMagnitude < .01f) &&
     controls.Any(v => v.x > .04f && (v-contact).sqrMagnitude < .01f), "Switch or clips missing");

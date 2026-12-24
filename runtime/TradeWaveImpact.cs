@@ -24,11 +24,14 @@ internal sealed partial class WaveImpact
         // A plane can occupy a 9x9 pad. Search the larger volume once per
         // room per slice, but recheck upstream breaches on every contact.
         Room room = ShelteringRoom(point);
-        if (room == null)
-            return false;
-        if (!_hangarExposure.TryGetValue(room, out bool exposed))
-            _hangarExposure[room] = exposed = _hangarAirflow.HasOutdoorAir(GridController.World, point);
-        return !exposed;
+        if (room != null)
+        {
+            if (!_hangarExposure.TryGetValue(room, out bool exposed))
+                _hangarExposure[room] = exposed = _hangarAirflow.HasOutdoorAir(GridController.World, point);
+            if (!exposed) return true;
+        }
+        // Air can extend into an excavated pocket with no room ID.
+        return _buried.Contains(point);
     }
 
     private static Vector3 HullCenter(TraderShuttle shuttle) =>

@@ -66,7 +66,7 @@ internal sealed partial class TideLiquidSurface
                     if (!IsOpenDoor(world, key, outside)) continue;
                     float x = key.Middle(outside).x * .1f;
                     double age = TideSchedule.SecondsSinceCrest(wave, x);
-                    if (wave.Active && age >= 0 && age <= TideSchedule.TailSeconds &&
+                    if (wave.Active && age >= 0 && age <= TideSchedule.TailSecondsForPass(wave.Pass) &&
                         key.y * .1f - 1f < TideSchedule.SeaLevel + TideSchedule.HeightForPass(wave.Pass))
                     {
                         oldest = Math.Max(oldest, (float)age);

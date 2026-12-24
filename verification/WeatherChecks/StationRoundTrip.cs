@@ -53,7 +53,7 @@ internal static class StationRoundTrip
         WeatherStation.AllWeatherStations.Clear();
         NetworkBase.Clients.Clear();
         var filters = new[] { TideWeatherFilters.Wave, TideWeatherFilters.Rain, TideWeatherFilters.Gale, 0,
-            TideWeatherFilters.Superstorm, TideWeatherFilters.OceanFog };
+            TideWeatherFilters.Superstorm, TideWeatherFilters.OceanFog, TideWeatherFilters.DeadCalm };
         const int count = 64;
         var saves = new ThingSaveData[count];
         var expected = new int[count];

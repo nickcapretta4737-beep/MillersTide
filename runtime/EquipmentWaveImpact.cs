@@ -6,6 +6,7 @@ using Assets.Scripts.Objects;
 using Assets.Scripts.Objects.Electrical;
 using Assets.Scripts.Objects.Entities;
 using Assets.Scripts.Objects.Items;
+using Assets.Scripts.Objects.Motherboards;
 using Assets.Scripts.Objects.Structures;
 using UnityEngine;
 
@@ -32,6 +33,11 @@ internal sealed partial class WaveImpact
         mount && !mount.IsBeingDestroyed && mount.GridController == GridController.World &&
         mount.ContainerSlot == slot && slot.Get() == item;
 
+    // Only these three slotted families can take a direct hit, and all
+    // require a structural mount. Nested cargo is handled with its parent.
+    private static bool StoredCargo(DynamicThing item) => item.ParentSlot is { } slot &&
+        (slot.Parent is not Structure || item is not (Container or RocketMotherboard) && !IsWaveVessel(item));
+
     private static Vector3 EquipmentCenter(DynamicThing item) => item.ParentSlot == null
         ? item.CenterPosition : item.ThingTransform.TransformPoint(item.Bounds.center);
 
@@ -48,8 +54,8 @@ internal sealed partial class WaveImpact
             float pressure = pressurePsi * GetDepthFraction(center.y, seaLevel, crestHeight);
             if (pressure <= 0f || !float.IsFinite(center.sqrMagnitude))
                 return;
-            // An open stairwell can remove the room registration of a dry rock chamber.
-            // Require both a rock roof and upstream cover. A surface baffle alone isn't enough.
+            // Loose gear still benefits from directional rock cover. Landers
+            // and payloads require a closed shelter or a fully buried pocket.
             if (!InWaveFlood(equipment, center) && (InsideEquipmentShelter(center) ||
                 (IsLooseGear(equipment) && TideTerrainShelter.BlocksWave(center, -_sweepNormal,
                     ShelterDistance, requireRoof: true))))
@@ -207,7 +213,8 @@ internal sealed partial class WaveImpact
     }
 
     private bool InsideEquipmentShelter(Vector3 position) => IsShelteredRoom(position) ||
-        (Cell.IsInCrewModule(new WorldGrid(position), out var cabin) && !cabin.IsOpen);
+        (Cell.IsInCrewModule(new WorldGrid(position), out var cabin) && !cabin.IsOpen) ||
+        _buried.Contains(position);
 
     private static bool IsWaveEquipment(DynamicThing equipment) => equipment && !equipment.IsBeingDestroyed &&
         !equipment.IsCursor && !equipment.IsBeingDragged && (equipment.ParentSlot == null || MountedCrate(equipment)) &&

@@ -88,7 +88,7 @@ internal sealed class TidePipeOverflow : IDisposable
         // Spilling liquid gives the pipe more headspace. Only vent gas if it
         // still exceeds the set point after that change.
         bool liquid = Transfer(pipe, cell, litres);
-        if (liquid && TideSoil.Touches(world, grid))
+        if (liquid && TideSoil.Absorbs(world, grid))
             TideSoil.ClearWater(ref cell.GasMixture);
         bool gas = VentGas(pipe, cell);
         if (!liquid && !gas) return;

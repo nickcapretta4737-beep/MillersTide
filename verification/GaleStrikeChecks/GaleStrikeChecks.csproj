@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../runtime/TideGroundLightning.cs" />
+    <Compile Include="../../runtime/TideFrameProtection.cs" />
     <Compile Include="../../runtime/TideWeatherFront.cs" />
     <Compile Include="../../runtime/TideLightningRodProtection.cs" />
     <Compile Include="../../runtime/TideRodStormBudget.cs" />

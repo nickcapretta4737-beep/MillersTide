@@ -6,7 +6,9 @@ internal static class CloudShadowChecks
 {
     internal static void Run(Action<bool, string> check)
     {
-        CheckSeams(check);
+        CheckSeams(13, 17, check);
+        CheckSeams(16, 8, check);
+        CheckSeams(16, 17, check);
         var low = new Texture2D(128, 128, TextureFormat.RGBA32, true);
         var high = new Texture2D(192, 192, TextureFormat.RGBA32, true);
         var map = new TideCloudShadows.AlphaMap(low);
@@ -102,9 +104,8 @@ internal static class CloudShadowChecks
         OrbitalSimulation.WorldSun = null;
     }
 
-    private static void CheckSeams(Action<bool, string> check)
+    private static void CheckSeams(int width, int height, Action<bool, string> check)
     {
-        const int width = 13, height = 17;
         var texels = Enumerable.Range(0, width * height).Select(i => new Color32(0, 0, 0, (byte)(i * 37))).ToArray();
         var texture = new Texture2D(width * 2, height * 2, TextureFormat.RGBA32, true) { Mip = texels };
         var map = new TideCloudShadows.AlphaMap(texture);

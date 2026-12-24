@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../runtime/TideTurbineFeedback.cs" />
+    <Compile Include="../../runtime/TideOverflowFeedback.cs" />
     <Compile Include="../../runtime/TideTurbineImpellers.cs" />
     <Compile Include="../../runtime/TideTurbineReading.cs" />
     <Compile Include="../../runtime/TideTidalHydraulics.cs" />

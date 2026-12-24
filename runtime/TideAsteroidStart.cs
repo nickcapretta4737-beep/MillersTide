@@ -179,6 +179,15 @@ internal sealed class TideAsteroidStart : IDisposable
 
     private static bool SharedSupplies(SpawnData __instance, ref Human __1)
     {
+        // Run the original full-reserve kit once for an actual orbital landing.
+        // On Round Robin the host and each joiner can have different destinations.
+        if (__instance.EventType == SpawnEvent.NewPlayerKit && __instance.Id == "MillerTideBrutalBrutalNewPlayer" &&
+            __1?.StartLocation is Landing && WorldStartId is Rotation or Nightfall or Moon &&
+            DataCollection.TryGet<SpawnData>("MillerTideBrutalNewPlayer", out var orbitalKit))
+        {
+            orbitalKit.Execute(__1, __1);
+            return false;
+        }
         if (__instance.EventType != SpawnEvent.NewWorld) return true;
         // A dedicated server creates the world before anyone joins. Fixed
         // orbital supplies arrive with each player, including the Autolathe kit.
@@ -224,16 +233,18 @@ internal sealed class TideAsteroidStart : IDisposable
 
     // These are the same populated plans used by Community starts. Only their
     // root objects need a new position. Keep child slots and pod actions native.
-    internal static (string Pod, string Cargo) Plans(string condition, bool respawn, bool lunar = false) =>
+    internal static (string Pod, string Cargo) Plans(string condition, bool respawn, string site = null) =>
         respawn ? ("LanderCapsuleSmallRespawn", null) : condition switch
         {
             "MillerTideStandard" or "MillerTideStandardCommunity" =>
-                ("LanderCapsuleSmall", lunar ? "MillerTideMoonLander" : "MillerTideCommunityLander"),
+                ("LanderCapsuleSmall", site == Moon ? "MillerTideMoonLander" : "MillerTideCommunityLander"),
             "MillerTideBrutal" or "MillerTideBrutalCommunity" or
-                "MillerTideBrutalBrutal" or "MillerTideBrutalBrutalCommunity" when lunar =>
+                "MillerTideBrutalBrutal" or "MillerTideBrutalBrutalCommunity" when site == Moon =>
                 ("MillerTideBrutalLandingCapsule", "MillerTideMoonBrutalCrate"),
             "MillerTideBrutal" or "MillerTideBrutalCommunity" =>
                 ("MillerTideBrutalLandingCapsule", "MillerTideBrutalCrate"),
+            "MillerTideBrutalBrutal" or "MillerTideBrutalBrutalCommunity" when site == Nightfall =>
+                ("MillerTideNightfallBrutalBrutalLandingCapsule", "MillerTideNightfallBrutalBrutalCrate"),
             "MillerTideBrutalBrutal" or "MillerTideBrutalBrutalCommunity" =>
                 ("MillerTideBrutalBrutalLandingCapsule", "MillerTideBrutalBrutalCrate"),
             _ => default
@@ -257,7 +268,7 @@ internal sealed class TideAsteroidStart : IDisposable
         internal static bool TryPrepare(string site, string condition, bool respawn, out Landing landing)
         {
             landing = null;
-            var plans = Plans(condition, respawn, site == Moon);
+            var plans = Plans(condition, respawn, site);
             var pod = Root(plans.Pod);
             var cargo = Root(plans.Cargo);
             if (pod?.PrefabId != "LanderCapsuleSmall" ||

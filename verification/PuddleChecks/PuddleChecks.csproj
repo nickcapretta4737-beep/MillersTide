@@ -11,6 +11,9 @@
   <ItemGroup>
     <Compile Remove="Probe.cs" />
     <Compile Include="../../runtime/TidePuddleEvaporation.cs" />
+    <Compile Include="../../runtime/TideClimate.cs" />
+    <Compile Include="../../runtime/TideStillWater.cs" />
+    <Compile Include="../../runtime/TideStillWaterBudget.cs" />
     <Reference Include="$(Managed)\Assembly-CSharp.dll" />
     <Reference Include="$(Managed)\UnityEngine.CoreModule.dll" />
     <Reference Include="$(GamePath)\BepInEx\core\0Harmony.dll" />

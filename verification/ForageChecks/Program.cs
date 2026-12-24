@@ -42,7 +42,7 @@ foreach (int seed in seeds)
         forage.Deposit(pass, normal, begin, end, sea);
         var drops = OnServer.Drops.Select(item => (item.Position, item.Name, item.Quantity)).ToArray();
         var counts = new int[patches.Length];
-        var inventory = new int[islandCount, 12];
+        var inventory = new int[islandCount, 3, 6];
         var current = new HashSet<(float, float)>();
         foreach (var item in drops)
         {
@@ -50,7 +50,8 @@ foreach (int seed in seeds)
             int patch = sites[key].index;
             Check(current.Add(key) && !previous.Contains(key), "Repeated deposit site.");
             counts[patch]++;
-            Check(item.Quantity is >= 2 and <= 5, "Invalid stack quantity.");
+            Check(item.Name == "ItemPotato" ? item.Quantity == 1 : item.Quantity is >= 2 and <= 5,
+                $"Invalid ground stack of {item.Quantity} {item.Name}.");
             int kind = item.Name switch
             {
                 "ItemCropHay" => 0,
@@ -58,15 +59,16 @@ foreach (int seed in seeds)
                 "ItemFern" => 2,
                 _ => throw new Exception("Unknown ground item.")
             };
-            inventory[patch / patchesPerIsland, kind * 4 + item.Quantity - 2]++;
+            inventory[patch / patchesPerIsland, kind, item.Quantity]++;
             stacks++;
             if (kind == 1) potatoes++;
             if (kind == 2) ferns++;
         }
         Check(counts.All(count => count is >= 3 and <= 5), "Missing or overfilled patch.");
         for (int island = 1; island < islandCount; island++)
-            for (int slot = 0; slot < inventory.GetLength(1); slot++)
-                Check(inventory[island, slot] == inventory[0, slot], $"Uneven stock for seed {seed}, pass {pass}.");
+            for (int kind = 0; kind < inventory.GetLength(1); kind++)
+                for (int count = 1; count < inventory.GetLength(2); count++)
+                    Check(inventory[island, kind, count] == inventory[0, kind, count], $"Uneven stock for seed {seed}, pass {pass}.");
         Check(drops.Select(item => item.Name).Distinct().Count() == 3, "A forage species was missing.");
         previous = current;
         visited.UnionWith(current);
@@ -97,3 +99,42 @@ Check(Math.Abs(mean / islandCount - 36) < 0.5 && Math.Abs(potatoShare - 0.075) <
     "Unexpected world supply or species shares.");
 Console.WriteLine($"PASS {visited.Count} terrain sites and {passes * seeds.Length} waves with equal island inventories.");
 Console.WriteLine($"Mean stacks per island {mean / islandCount:F2}, potatoes {potatoShare:P2}, ferns {fernShare:P2}, hay {1 - potatoShare - fernShare:P2}.");
+
+// Exposed decks draw their own crop and quantity separately from the island plan.
+const float deckHeight = sea + 150f;
+GridController.World.Decks =
+[
+    new Structure { ReferenceId = 1, CenterPosition = new(3, deckHeight, 3) },
+    new Structure { ReferenceId = 2, CenterPosition = new(9, deckHeight, 3) }
+];
+var deckForage = new TideShoreForage();
+int deckPotatoes = 0;
+for (int pass = 1; pass <= passes; pass++)
+{
+    OnServer.Drops.Clear();
+    deckForage.Deposit(pass, (pass & 1) == 0 ? Vector3.right : Vector3.left, begin, end, sea);
+    var deck = OnServer.Drops.Where(item => item.Position.y == deckHeight + 0.25f).ToArray();
+    Check(deck.Length == 2, "Both exposed deck positions must receive forage.");
+    foreach (var item in deck)
+    {
+        if (item.Name == "ItemPotato")
+        {
+            Check(item.Quantity == 1, "A deck stack contains more than one potato.");
+            deckPotatoes++;
+        }
+        else
+            Check(item.Name == "ItemCropHay" && item.Quantity is >= 2 and <= 5, "Unexpected deck forage.");
+    }
+}
+Check(Math.Abs(deckPotatoes / (passes * 2d) - 0.15) < 0.03, "Unexpected potato share on exposed decks.");
+TideSchedule.SetMoonDate(new TideSchedule.Frame(0, 0, 0, 1200), 0);
+long kingPass = TideSchedule.IsKingTide(20) ? 20 : 24;
+OnServer.Drops.Clear();
+deckForage.Deposit(kingPass, Vector3.right, begin, 900, sea);
+Check(!OnServer.Drops.Any(item => item.Position.y == deckHeight + .25f),
+    "King Tide placed supplies in the middle of the wake.");
+deckForage.Deposit(kingPass, Vector3.right, 900, TideSchedule.HalfReach + TideSchedule.MaximumTailReach, sea);
+Check(OnServer.Drops.Count(item => item.Position.y == deckHeight + .25f) == 2,
+    "Deck supplies should arrive just once after the King Tide clears.");
+TideSchedule.SetOceanFrame(null);
+Console.WriteLine($"PASS {potatoes} ground and {deckPotatoes} deck potato stacks each contained one potato.");

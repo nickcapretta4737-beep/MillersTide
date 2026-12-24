@@ -5,6 +5,7 @@ using static MillersTide.TidePuddleEvaporation;
 
 // Use Stationeers' chemistry assembly for both the baseline and the modded phase calculation.
 MoleHelper.Initialize();
+IceChecks.Run(Check);
 const double Capacity = 7738;
 const double Puddle = 3.29;
 
@@ -48,6 +49,29 @@ static void Check(bool ok, string message)
 Check(IsShallow(0, Capacity) && IsShallow(25, Capacity) && !IsShallow(25.01, Capacity) &&
     IsShallow(2, 400) && !IsShallow(2.01, 400) && !IsShallow(0, 0) && !IsShallow(double.NaN, Capacity),
     "World litre and displacement limits include dry neighbours");
+
+Check(ShallowFromGasSpace(Capacity, Capacity, 1) == true &&
+    ShallowFromGasSpace(Capacity, Capacity - 2.89, 1) == true &&
+    ShallowFromGasSpace(Capacity, 500, 1) == false &&
+    ShallowFromGasSpace(Capacity, Capacity - 25, 1) == null &&
+    ShallowFromGasSpace(400, 398, 1) == null && ShallowFromGasSpace(400, 1, 1) == null &&
+    ShallowFromGasSpace(Capacity, double.NaN, 1) == null &&
+    ShallowFromGasSpace(double.PositiveInfinity, Capacity, 1) == null,
+    "Reuse free volume in dry, shallow and deep cells, with exact reads at cutoffs and the gas clamp");
+var rng = new Random(330);
+int inferred = 0;
+for (int i = 0; i < 100000; i++)
+{
+    double volume = 1 + rng.NextDouble() * 8000;
+    double limit = Math.Min(25, volume * .005);
+    double liquid = i % 3 == 0 ? limit + (rng.NextDouble() - .5) * 1e-9 :
+        rng.NextDouble() * (i % 3 == 1 ? limit : volume);
+    var shallow = ShallowFromGasSpace(volume, Math.Max(volume - liquid, 1), 1);
+    if (!shallow.HasValue) continue;
+    inferred++;
+    if (shallow.Value != IsShallow(liquid, volume)) throw new Exception("Wrong puddle classification");
+}
+Check(inferred > 60000, $"Matched direct volume checks for {inferred} inferred cells in 100,000 trials");
 
 var initial = Create();
 var baseline = Run(initial, 300, false);

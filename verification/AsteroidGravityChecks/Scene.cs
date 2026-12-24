@@ -24,6 +24,7 @@ internal static class GameManager
 }
 internal static class WorldManager
 {
+    internal const float WorldGravity = -12.75f;
     internal static readonly Vector3 EarthGravityOffset = Vector3.up * 2.95f;
     internal static string CurrentWorldId = TidePlugin.WorldId;
     internal static bool IsGamePaused;
@@ -54,7 +55,7 @@ internal class DynamicThing
     internal Vector3 Position;
     internal object Room, ParentSlot;
     internal Cell Cell;
-    internal bool HasAuthority = true;
+    internal bool HasAuthority = true, AddExtraGravity = true;
     internal bool IsCursor, IsBeingDragged, OnConveyor, Joint, IsBeingDestroyed;
     internal Rigidbody ActiveRigidbody = new();
     internal void PhysicsUpdate() { }
@@ -76,13 +77,14 @@ internal class Human : Entity
     internal sealed class Pack
     {
         internal bool OnOff = true, JetPackActivate = true, HasPropellent = true;
+        internal float OutputSetting = .6f;
         internal int CurrentEmission;
         public static implicit operator bool(Pack pack) => pack != null;
     }
 }
 internal class MovementController(Human pilot)
 {
-    internal enum Mode { Animation, Jetpack }
+    internal enum Mode { Animation, Jetpack, JetpackGravity }
     internal Mode ControlMode = Mode.Jetpack;
     internal bool enabled = true;
     internal Human parentEntity = pilot;

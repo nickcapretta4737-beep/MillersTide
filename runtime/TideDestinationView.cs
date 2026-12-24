@@ -17,7 +17,9 @@ internal static class TideDestinationView
     internal static bool FinalLeg { get; private set; }
     internal static bool Seated => seated;
     internal static bool Docked => seated && (visit != null || landed);
-    internal static bool Distant => Flying || region >= 0;
+    internal static TideVerticalFlight Vertical { get; private set; }
+    internal static bool Travelling => Flying || Vertical.Active;
+    internal static bool Distant => Flying || Vertical.AboveSurface || region >= 0;
     internal static float Progress { get; private set; }
     internal static Vector3 Origin { get; private set; }
     internal static TidePassage Passage { get; private set; }
@@ -31,9 +33,11 @@ internal static class TideDestinationView
     private static float advancedAt;
     private static float displayed;
     private static bool stalled;
+    private static int sampledFrame = -1;
 
     internal static void Reset()
     {
+        sampledFrame = -1;
         visit = null;
         traveler = null;
         landed = stalled = false;
@@ -45,6 +49,7 @@ internal static class TideDestinationView
         region = -1;
         leg = null;
         Passage = default;
+        Vertical = default;
         Progress = 0;
     }
 
@@ -65,7 +70,7 @@ internal static class TideDestinationView
     // to that specific cabin as long as it remains in this area.
     private static bool AtDock(Rocket ship) =>
         ship is { BeingDestroyed: false, RocketState: RocketState.OnLaunchMount } &&
-        ship.CurrentNode?.Owner is LaunchMount pad && pad && pad.IsOrbital && !pad.IsBeingDestroyed &&
+        ship.CurrentNode?.Owner is LaunchMount pad && pad && !pad.IsBeingDestroyed && !WorldManager.HasGravityAtHeight(pad.Position.y) &&
         ship.RocketNetwork?.CrewModule && !ship.RocketNetwork.CrewModule.IsBeingDestroyed;
 
     private static Vector3 Location(Rocket ship) => ship.RocketState == RocketState.OnLaunchMount
@@ -76,6 +81,10 @@ internal static class TideDestinationView
 
     internal static void Tick()
     {
+        // The native atmosphere updates before LateUpdate. Both the sky
+        // and the subsequent water, dust and HUD draws need one sample.
+        if (sampledFrame == Time.frameCount) return;
+        sampledFrame = Time.frameCount;
         Human actor = Human.LocalHuman;
         if (!actor || actor.IsDead || actor.IsBeingDestroyed)
         {
@@ -90,6 +99,8 @@ internal static class TideDestinationView
         seated = aboard != null && !aboard.BeingDestroyed;
         bool same = seated && traveler == aboard;
         traveler = seated ? aboard : null;
+        TideVerticalFlight previous = same ? Vertical : default;
+        Vertical = default;
         if (Bridge(same, Flying, FinalLeg, seated && aboard.RocketState == RocketState.InSpace &&
                 aboard.TargetNode != null && aboard.TargetNode != aboard.CurrentNode, aboard?.CurrentTransit != null))
         {
@@ -117,8 +128,8 @@ internal static class TideDestinationView
                 FinalLeg = next == ship.TargetNode;
                 Origin = ship.RocketNetwork.CrewModule.ThingTransform.position;
                 string incoming = next.Id;
-                if (next.NodeType == NodeType.LowOrbitHub && ship.TargetNode.Owner is LaunchMount pad &&
-                    pad && pad.IsOrbital && !pad.IsBeingDestroyed)
+                if (ship.TargetNode.Owner is LaunchMount pad && pad && !pad.IsBeingDestroyed &&
+                    next == ship.TargetNode.ParentConnection?.Parent && !WorldManager.HasGravityAtHeight(pad.Position.y))
                 {
                     incoming = PadId(pad) ?? incoming;
                     FinalLeg = true;
@@ -146,12 +157,46 @@ internal static class TideDestinationView
                 RocketState.Launching => ship.CurrentTransit?.From ?? ship.CurrentNode,
                 _ => null
             };
+            if (ship.RocketState is RocketState.Launching or RocketState.Landing &&
+                dockNode?.Owner is LaunchMount mount && mount && !mount.IsBeingDestroyed &&
+                ship.RocketNetwork?.CrewModule)
+            {
+                Rocket.ReEntryProfiles.TryGetValue(ship.ReEntryProfile, out float entry);
+                var site = WorldManager.HasGravityAtHeight(mount.Position.y) ? TideVerticalFlight.Site.Surface :
+                    PadId(mount) == null && !TideLunarRoute.Inside(mount.Position) ?
+                        TideVerticalFlight.Site.LocalOrbit : TideVerticalFlight.Site.Remote;
+                Vertical = previous.Sample(site, ship.RocketState == RocketState.Launching,
+                    ship.GetAltitude(), ship.Progress, entry, WorldManager.IsGamePaused ? 0f : Time.unscaledDeltaTime);
+                if (Vertical.Active)
+                {
+                    Origin = ship.RocketNetwork.CrewModule.ThingTransform.position;
+                    if (site == TideVerticalFlight.Site.Surface || Vertical.AboveSurface)
+                    {
+                        region = -1;
+                        ActiveId = Vertical.AboveSurface ? TideVerticalFlight.Orbit : null;
+                        Kind = TideDestinationSky.Kind(ActiveId);
+                        return;
+                    }
+                }
+            }
+            // Between a pad leg and a chart leg the game can still be
+            // parked on the cabin rack, waiting for the next burn.
+            if (ship.RocketState == RocketState.InSpace && ship.CurrentNode?.NodeType == NodeType.Entry &&
+                ship.TargetNode != null && ship.CurrentNode != ship.TargetNode &&
+                ship.CurrentTransit?.Destination?.NodeType is null or NodeType.LaunchPad)
+            {
+                Vertical = TideVerticalFlight.AtOrbit;
+                region = -1;
+                ActiveId = TideVerticalFlight.Orbit;
+                Kind = "Miller";
+                return;
+            }
             if (dockNode?.Owner is LaunchMount dock &&
-                dock && dock.IsOrbital && !dock.IsBeingDestroyed)
+                dock && !dock.IsBeingDestroyed && !WorldManager.HasGravityAtHeight(dock.Position.y))
             {
                 landed = ship.RocketState == RocketState.OnLaunchMount;
-                Origin = dock.Position;
-                region = TideExpeditionLayout.At(Origin);
+                if (!Vertical.Active) Origin = dock.Position;
+                region = TideExpeditionLayout.At(dock.Position);
                 ActiveId = PadId(dock);
                 Kind = TideDestinationSky.Kind(ActiveId);
                 if (landed && ActiveId != null && AtDock(ship)) visit = ship;
@@ -196,6 +241,13 @@ internal static class TideDestinationView
 
     internal static void Aim(out float yaw, out float pitch)
     {
+        if (Vertical.Active)
+        {
+            Vector3 axis = TidePassage.Approach(TideVerticalFlight.Orbit);
+            yaw = Mathf.Atan2(axis.x, axis.z) * Mathf.Rad2Deg;
+            pitch = Vertical.CameraPitch;
+            return;
+        }
         // Camera caching can also run during a network teardown, between
         // destruction of a cabin and the next LateUpdate.
         var cabin = visit?.RocketNetwork?.CrewModule;
@@ -211,10 +263,19 @@ internal static class TideDestinationView
         }
         yaw = Mathf.Atan2(bearing.x, bearing.z) * Mathf.Rad2Deg;
         pitch = -Mathf.Asin(Mathf.Clamp(bearing.y, -1f, 1f)) * Mathf.Rad2Deg;
+        if (Flying && displayed < .2f && Passage.Body == TideVerticalFlight.Orbit)
+        {
+            var axis = TidePassage.Approach(TideVerticalFlight.Orbit);
+            float pan = Mathf.SmoothStep(0f, 1f, displayed * 5f);
+            yaw = Mathf.LerpAngle(Mathf.Atan2(axis.x, axis.z) * Mathf.Rad2Deg, yaw, pan);
+            pitch = Mathf.Lerp(27f, pitch, pan);
+        }
     }
 
     internal static string Status(Vector3 observer)
     {
+        if (Vertical.Active && Vertical.Altitude > 0f)
+            return $"{(Vertical.Launch ? "Launch" : "Landing")}    •    {Vertical.Altitude:N0} m above pad    •    Shift + wheel to zoom";
         if (Flying) return stalled ? $"No route progress    •    {Progress:P0}    •    Check thrust and fuel" :
             $"In transit    •    {Progress:P0} of this leg    •    Shift + wheel to zoom";
         if (Kind == null) return null;

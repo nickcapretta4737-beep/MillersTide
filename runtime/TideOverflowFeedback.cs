@@ -23,6 +23,7 @@ internal sealed class TideOverflowFeedback : IDisposable
     private Dictionary<long, byte> pending = new(), batch = new();
     private readonly Dictionary<long, (FloorDrain Drain, float Until, byte Phases)> open = new();
     private readonly List<long> closing = new();
+    private readonly TideFeedbackRecipients recipients = new();
     private float nextPoll;
     private bool accepting, warned;
 
@@ -72,6 +73,13 @@ internal sealed class TideOverflowFeedback : IDisposable
 
         bool serve = registered && GameManager.RunSimulation && NetworkManager.NetworkRole == NetworkRole.Server;
         bool render = !Application.isBatchMode && !GameManager.IsBatchMode;
+        if (serve && batch.Count != 0) recipients.Capture();
+        else recipients.Clear();
+        if (!render && recipients.Count == 0)
+        {
+            batch.Clear();
+            return;
+        }
         float until = now + Mathf.Clamp(GameManager.GameTickSpeedSeconds * 1.6f, .6f, 2f);
         foreach (var item in batch)
         {
@@ -85,15 +93,17 @@ internal sealed class TideOverflowFeedback : IDisposable
                     SetCap(drain, phases);
                 open[id] = (drain, until, phases);
             }
-            if (!serve) continue;
-            foreach (Client client in NetworkBase.Clients)
+            if (recipients.Count == 0) continue;
+            Vector3 position = drain.Position;
+            for (int i = 0; i < recipients.Count; ++i)
             {
-                if (client == null || client.IsHost || client.state != ClientState.Ready ||
-                    !TideTurbineFeedback.PlayerNearby(client, drain.Position)) continue;
+                Client client = recipients.Nearby(i, position);
+                if (client == null) continue;
                 try { new TideOverflowMessage { Id = id, Phases = phases }.SendToClient(client); }
                 catch (Exception error) { Warn(error); }
             }
         }
+        recipients.Clear();
         batch.Clear();
         foreach (var item in open)
         {
@@ -129,6 +139,7 @@ internal sealed class TideOverflowFeedback : IDisposable
             if (item.Drain && !item.Drain.IsBeingDestroyed) SetCap(item.Drain, 0);
         batch.Clear();
         open.Clear();
+        recipients.Clear();
         closing.Clear();
         nextPoll = 0;
         warned = false;

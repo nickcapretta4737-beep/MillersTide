@@ -78,6 +78,21 @@ Check(hits.Count == 3 && TideLightningIgnition.Calls == beforeHub, "a Mining Hub
 TideLightningTargets.GroundTarget = new Device { PrefabName = "StructureVendingMachine" };
 Tick(storm, 20.5f);
 Check(hits.Count == 4 && TideLightningIgnition.Calls == beforeHub + 1, "stock vending machines keep their lightning rules");
+foreach (var (profile, protectedBody) in new[]
+{
+    ("Steel26", true), ("Lit51", true), ("Unlit52", true), ("Steel01", true),
+    ("Steel07", true), ("Lit28", true), ("Unlit70", true), ("Steel03", true),
+    ("Iron26", false), ("Iron51", false), ("Iron01", false), ("Iron70", false),
+    ("Steel29", false), ("Lit45", false), ("Unlit08", false), ("TintedGlass26", false)
+})
+{
+    storm = Start(new FixedRoll(0.5));
+    TideLightningTargets.GroundTarget = new Objects.Structures.Frame { PrefabName = "StructureAAF" + profile };
+    Tick(storm, 0);
+    Tick(storm, 2.5f);
+    Check(hits.Count == 1 && !hits[0].Rod && TideLightningIgnition.Calls == (protectedBody ? 0 : 1),
+        $"direct gale strike on AAF {profile} preserves bolt, ignition blocked={protectedBody}");
+}
 TideLightningTargets.GroundTarget = null;
 foreach (double chance in new[] { 0.849999, 0.85 })
 {
@@ -243,10 +258,10 @@ Check(interceptions is >= 30000 and <= 36500 && powered == 5000,
     $"1,000 full gales with 20 rods on one grid gave {interceptions} interceptions and {powered} pulses");
 
 const int worldSeed = 765;
-var start = Enumerable.Range(44 * 60, 16 * 60).First(t => TideWeatherFront.At(t, worldSeed).Electrical);
+var start = Enumerable.Range(44 * 60, 16 * 60).First(t => TideWeatherFront.At(t, worldSeed, double.NaN, double.NaN).Electrical);
 void Advance(double time)
 {
-    TideWeatherFront.Current = TideWeatherFront.At(start + time, worldSeed);
+    TideWeatherFront.Current = TideWeatherFront.At(start + time, worldSeed, double.NaN, double.NaN);
     Tick(storm, (float)time);
 }
 

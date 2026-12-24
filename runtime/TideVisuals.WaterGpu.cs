@@ -27,7 +27,8 @@ internal sealed partial class TideVisuals
     private void UpdateWaterTextures(Vector3 sun, bool ocean)
     {
         int sea = ocean ? TideGpu.Level(OceanEffect) : 0;
-        int wave = WaveVisible ? TideGpu.Level(WaveEffect) : 0;
+        bool king = WaveVisible && _waveCrest > TideSchedule.CrestHeight;
+        int wave = WaveVisible && !king ? TideGpu.Level(WaveEffect) : 0;
         int size = sea >= 3 ? 512 : sea == 2 ? 256 : 128;
         _waterParams[0] = new Vector4(Time.time, _swellStrength, _waterTransmission, TideMoon.Visibility(sun));
         _waterParams[1] = new Vector4(sun.x, sun.y, sun.z, 0f);
@@ -39,7 +40,7 @@ internal sealed partial class TideVisuals
         Texture2D crest = wave == 0 ? null : TideGpu.Texture(WaveEffect, 11,
             wave >= 3 ? 1024 : wave == 2 ? 512 : 256, wave >= 3 ? 256 : wave == 2 ? 192 : 128,
             wave >= 3 ? 16 : 12, false, true, false, _waterParams);
-        _wave.ReplaceTexture(crest, _waveTexture);
+        _wave.ReplaceTexture(king ? _kingWaveTexture : crest, _waveTexture);
 
         if (_waterFoam == null) return;
         Texture2D lace = sea == 0 || !_waterDetailVisible || !_shoreVisible ? null :

@@ -10,10 +10,15 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../runtime/TidePassiveDrain.cs" />
+    <Compile Include="../../runtime/TideAirlockDrain.cs" />
+    <Compile Include="../../runtime/OceanIntakes.cs" />
+    <Compile Include="../../runtime/Shallows.cs;../../runtime/TideOpenOcean.cs;../SeaAccessStub.cs" />
     <Compile Include="../../runtime/TideSeawater.cs" />
+    <Compile Include="../../runtime/TideClimate.cs" />
     <Compile Include="../../runtime/TideOceanTemperature.cs" />
     <Reference Include="$(Managed)\Assembly-CSharp.dll" />
     <Reference Include="$(Managed)\UnityEngine.CoreModule.dll" />
+    <Reference Include="$(GamePath)\BepInEx\core\0Harmony.dll" />
     <Reference Include="$(GamePath)\BepInEx\core\Mono.Cecil.dll" />
   </ItemGroup>
 </Project>

@@ -29,6 +29,7 @@ internal sealed partial class TideFloodFlow
     private readonly Dictionary<Grid3, (bool Open, bool Door)> faces = new();
     private readonly Dictionary<WorldGrid, bool> soil = new(WetBudget);
     private readonly HashSet<Atmosphere> changed = new();
+    private bool missingAir;
     private int cursor;
     private int allocationBudget;
 
@@ -66,15 +67,17 @@ internal sealed partial class TideFloodFlow
             foreach (var grid in wet)
                 if (continuing.Contains(grid)) scheduled.Add(grid);
         int scanned = 0;
-        bool prioritized = scheduled.Count != 0;
         while (scanned < wet.Count && scheduled.Count < WetBudget)
         {
             var grid = wet[(cursor + scanned++) % wet.Count];
-            if (!prioritized || !continuing.Contains(grid)) scheduled.Add(grid);
+            // Prioritized outlets are already in this set. A second lookup
+            // against the continuing list cannot change insertion order.
+            scheduled.Add(grid);
         }
         cursor = (cursor + (wet.Count > WetBudget ? scanned : 31)) % wet.Count;
         continuing.Clear();
         allocationBudget = 32;
+        missingAir = false;
         try
         {
             // Run whole transfers again, not one oversized transfer. An
@@ -139,8 +142,12 @@ internal sealed partial class TideFloodFlow
         verticalSources.Clear();
         // Resolve drops first. Plan each pass before writing so a water
         // front can't race down an entire corridor in iteration order.
+        bool hasSource = false;
         foreach (var grid in scheduled)
-            Plan(controller, world, grid, true, gravity, dt, wave);
+            hasSource |= Plan(controller, world, grid, true, gravity, dt, wave);
+        // Level has still handled soil, including isolated droplets. With
+        // no mobile source there can be no receivers, jets or lateral flow.
+        if (!hasSource) return;
         foreach (var drop in drops)
             Move(drop.From, drop.To, drop.Litres, -Grid3.Up);
 
@@ -152,6 +159,7 @@ internal sealed partial class TideFloodFlow
             foreach (var grid in scheduled)
                 Plan(controller, world, grid, false, gravity, dt, wave, checkOutlet: pass == 0);
             if (flows.Count == 0) break;
+            bool moved = false;
             foreach (var flow in flows)
             {
                 // Share the level change among all open faces at BOTH ends.
@@ -165,17 +173,42 @@ internal sealed partial class TideFloodFlow
                     world.RoomController.GetRoom(from.WorldGrid) != world.RoomController.GetRoom(to.WorldGrid)
                     ? to.WorldGrid.Value - from.WorldGrid.Value : default;
                 if (!Move(from, to, litres, direction)) continue;
+                moved = true;
                 MarkFlow(from, to);
                 outlets.Add(to.WorldGrid);
             }
             endpointIndex.Clear();
             endpoints.Clear();
             flows.Clear();
+            if (!moved) break;
         }
+        // Every downward or lateral exit of the wet cells was just sampled.
+        // In an undisturbed, water-filled room there is no empty shaft for
+        // DrainOutlets to find. Recheck on the next mix, including door edits.
+        if (possibleOutlets.Count == 0)
+        {
+            // The first lateral pass also checked each scheduled recipient's
+            // floor. Only a newly reached cell outside the batch can still
+            // lead to an untested drop on this otherwise continuous deck.
+            if (outlets.Count == 0 || outlets.IsSubsetOf(scheduled)) return;
+        }
+        else if (outlets.Count == 0 && !missingAir && changed.Count == 0 && AllTargetsWetInside(world)) return;
         // Keep flow recipients first and the remaining cells in scan order.
         foreach (var grid in possibleOutlets) outlets.Add(grid);
         DrainOutlets(controller, world, gravity, dt, wave, ref traceBudget);
     }
+
+    private bool AllTargetsWetInside(GridController world)
+    {
+        foreach (var level in levels.Values)
+            if (!(level.Litres > PuddleLitres) || level.Cell.OpenNeighbors.Count == 0 ||
+                world.RoomController.GetRoom(level.Cell.WorldGrid) == null) return false;
+        return true;
+    }
+
+    // The solver receives cell centres from the game's cardinal neighbour
+    // lists. Construct these directly, avoiding a metres-to-grid round trip.
+    private static WorldGrid Center(Grid3 p) => new(p.x, p.y, p.z);
 
     // Count incoming and outgoing faces while planning. Each transfer
     // then reads its endpoints directly without two more grid lookups.
@@ -196,7 +229,7 @@ internal sealed partial class TideFloodFlow
     private bool Absorbs(GridController world, WorldGrid grid)
     {
         if (soil.TryGetValue(grid, out bool absorbs)) return absorbs;
-        absorbs = TideSoil.Touches(world, grid) &&
+        absorbs = TideSoil.Absorbs(world, grid) &&
             !AtmosphericEventInstance.IsGridAwaiting(grid);
         soil.Add(grid, absorbs);
         return absorbs;
@@ -212,7 +245,25 @@ internal sealed partial class TideFloodFlow
         // Moving liquid invalidates the source mixture, not its location.
         if (levels.TryGetValue(grid, out var level) && !double.IsNaN(level.Litres)) return level;
         var cell = level.Cell ?? controller.GetAtmosphereLocal(grid, false);
-        if (cell == null) return default;
+        if (cell == null)
+        {
+            missingAir = true;
+            return default;
+        }
+        // A settled frost crust can sit on bare soil. Keep it out of the
+        // downhill solver until thaw, when normal absorption resumes. Streams
+        // hitting the ground in Move still soak in as before.
+        if (TideStillWaterBudget.MiningEnabled && TideClimate.WinterActive && !cell.BeingDestroyed &&
+            cell.Mode == AtmosphereHelper.AtmosphereMode.World && cell.ParentGridController == world &&
+            cell.LiquidFlow == LiquidFlowDirection.None && cell.GasMixture.PollutedWater.WillFreeze() &&
+            cell.GasMixture.PollutedWater.Quantity.ToDouble() * TideSeawater.MolarVolume > LiquidSolver.LiquidRenderThresholdLitres &&
+            cell.LiquidVolumeRatio is > 0f and <= .25f && !HasLink(cell, grid.Value - Grid3.Up) &&
+            world.RoomController?.GetRoom(grid) == null && !Cell.IsInCrewModule(grid, out _) &&
+            !PlanetaryAtmosphereSimulation.IsInSpaceAtmosphere(grid))
+        {
+            levels[grid] = (cell, -1d);
+            return (cell, -1d);
+        }
         // Before the flow threshold or mixture eligibility check. Even a
         // droplet, or water mixed with another liquid, can soak into dirt.
         if (!cell.BeingDestroyed && cell.Mode == AtmosphereHelper.AtmosphereMode.World &&
@@ -228,32 +279,39 @@ internal sealed partial class TideFloodFlow
         return level;
     }
 
-    private void Plan(AtmosphericsController controller, GridController world, WorldGrid grid,
+    private bool Plan(AtmosphericsController controller, GridController world, WorldGrid grid,
         bool falling, double gravity, double dt, HashSet<WorldGrid> wave, bool checkOutlet = false)
     {
         var (from, litres) = Level(controller, world, grid);
+        if (checkOutlet && wave?.Contains(grid) == true) checkOutlet = false;
         if (!(litres > PuddleLitres) || from.OpenNeighbors.Count == 0 ||
             !WorldManager.HasGravityAtHeight(grid.Value.y * .1f))
         {
             if (checkOutlet) possibleOutlets.Add(grid);
-            return;
+            return false;
         }
+        // A fall has one possible target. Most floor cells have none.
+        Grid3 below = grid.Value - Grid3.Up;
+        if (falling && !HasLink(from, below)) return true;
         double level = litres / from.Volume.ToDouble();
         var neighbors = from.OpenNeighbors;
         // Reuse the first lateral scan to rule out a waterfall on a
         // continuous floor. Only nonempty link buffers stay fixed. Missing
         // air or empty links can be populated before the outlet pass.
         bool possible = !checkOutlet;
-        for (int j = 0; j < neighbors.Count; j++)
+        int count = falling ? 1 : neighbors.Count;
+        for (int j = 0; j < count; j++)
         {
-            Grid3 next = neighbors[j];
-            Grid3 delta = next - grid.Value;
-            if (!possible && delta.Equals(-Grid3.Up)) possible = true;
-            if (falling ? !delta.Equals(-Grid3.Up) : delta.y != 0 ||
-                !(Math.Abs(delta.x) == 20 && delta.z == 0 || Math.Abs(delta.z) == 20 && delta.x == 0))
-                continue;
+            Grid3 next = falling ? below : neighbors[j];
+            if (!falling)
+            {
+                if (!possible && next.Equals(below)) possible = true;
+                if (next.y != grid.Value.y) continue;
+                int x = next.x - grid.Value.x, z = next.z - grid.Value.z;
+                if (!(Math.Abs(x) == 20 && z == 0 || Math.Abs(z) == 20 && x == 0)) continue;
+            }
 
-            var target = new WorldGrid(next);
+            var target = Center(next);
             var (to, occupied) = Level(controller, world, target);
             if (!possible && (to?.OpenNeighbors == null || to.OpenNeighbors.Count == 0 ||
                 HasLink(to, next - Grid3.Up))) possible = true;
@@ -312,6 +370,7 @@ internal sealed partial class TideFloodFlow
             flows.Add((Endpoint(from), Endpoint(to), head, rate, door));
         }
         if (checkOutlet && possible) possibleOutlets.Add(grid);
+        return true;
     }
 
     private Atmosphere OpenReceiver(GridController world, WorldGrid target)
@@ -387,6 +446,10 @@ internal sealed partial class TideFloodFlow
                 door = true;
             }
         }
+        // Both native links may still exist during a door rebuild. Wait
+        // until both sides commit before moving water or its displaced air.
+        if (door && (AtmosphericEventInstance.IsGridAwaiting(Center(a)) ||
+            AtmosphericEventInstance.IsGridAwaiting(Center(b)))) return false;
         return world.IsVoxelFaceOpen(a, b, face, stackalloc Vector3[4]);
     }
 
@@ -402,7 +465,7 @@ internal sealed partial class TideFloodFlow
     // running absorption on a cell the solver hasn't reached yet.
     private (Atmosphere Cell, double Litres) FloorLevel(AtmosphericsController controller, Grid3 bottom)
     {
-        var grid = new WorldGrid(bottom);
+        var grid = Center(bottom);
         if (levels.TryGetValue(grid, out var level))
             return level.Litres >= 0d ? level : (level.Cell, level.Cell.TotalVolumeLiquids.ToDouble());
         var cell = controller.GetAtmosphereLocal(grid, false);
@@ -437,7 +500,13 @@ internal sealed partial class TideFloodFlow
         target.Add(water);
         double filled = target.VolumeLiquids.ToDouble() * target.InWorldLiquidVolumeMultiplier();
         if (!(filled <= to.Volume.ToDouble() - Atmosphere.GetMinimumGasVolume(to.Mode).ToDouble())) return false;
-        levels[from.WorldGrid] = (from, double.NaN);
+        // Removal is proportional, so an eligible donor stays eligible.
+        // Keep the precise post-transfer level for the next face or substep.
+        // A shaft cell outside the normal sweep still needs its first soil
+        // and eligibility check, so leave that path invalidated as before.
+        double remaining = levels.TryGetValue(from.WorldGrid, out var prior) && prior.Litres >= 0d
+            ? source.VolumeLiquids.ToDouble() * source.InWorldLiquidVolumeMultiplier() : double.NaN;
+        levels[from.WorldGrid] = (from, remaining);
         changed.Add(from);
         changed.Add(to);
         from.GasMixture = source;

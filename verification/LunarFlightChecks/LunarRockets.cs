@@ -51,7 +51,7 @@ internal static class LunarRockets
         Check(!SpaceMapPathFinder.GetNextConnection(surface, Node(NodeType.LowOrbitLaunchPad), out _, out _),
             "An orphaned launch mount should be unreachable");
         Console.WriteLine("PASS native Miller ↔ Moon routes with no station pad, plus manual and payload orbital pads");
-        CheckCrewTargets(chart, entry, hub, surface, moon, manual, payload);
+        CheckCrewTargets(chart, entry, hub, surface, alternate, moon, manual, payload);
 
         foreach (bool legacy in new[] {true, false})
         {
@@ -86,6 +86,17 @@ internal static class LunarRockets
 
         using var game = ModuleDefinition.ReadModule(typeof(Rocket).Assembly.Location);
         var rocket = game.GetType(typeof(Rocket).FullName);
+        var landed = rocket.Methods.Single(m => m.Name == "OnLanded" && m.Parameters.Count == 1 &&
+            m.Parameters[0].ParameterType.MetadataType == MetadataType.Boolean);
+        foreach (string phase in new[] { "OnRocketStateUpdated", "OnFinishedLoad" })
+        {
+            var calls = rocket.Methods.Single(m => m.Name == phase).Body.Instructions
+                .Select(i => i.Operand as MethodReference).ToList();
+            int grid = calls.FindLastIndex(m => m?.Name == "AttachPartsToGrid");
+            Check(grid >= 0 && calls.FindIndex(m => m?.FullName == landed.FullName) > grid,
+                "Lunar mount completion must run after grid attachment in " + phase);
+        }
+        Console.WriteLine("PASS installed game calls OnLanded after grid attachment on touchdown and reload");
         foreach (var (name, method) in new[]
         {
             ("Rocket", "EnforceMannedTargetRestriction"), ("RocketAvionicsDevice", "SetTargetDestination"),
@@ -100,6 +111,7 @@ internal static class LunarRockets
                 Check(calls.Contains("get_RunSimulation") && calls.Contains("ChangeTarget"), "Host recheck no longer cancels a queued route");
         }
         Console.WriteLine("PASS native crew-only client, host and boarding destination checks");
+        CheckRequestPath(game);
         var transform = typeof(TideMannedRoutes).GetMethod("AdjustPhysicalHeight", BindingFlags.Static | BindingFlags.NonPublic)
             .CreateDelegate<Func<IEnumerable<CodeInstruction>,MethodBase,IEnumerable<CodeInstruction>>>();
         foreach (string name in new[] { "OnRocketStateUpdated", "MoveToTarget" })
@@ -133,8 +145,59 @@ internal static class LunarRockets
 
     private delegate void CrewCheck(SpaceMapNode node, ref bool valid);
 
+    private static void CheckRequestPath(ModuleDefinition game)
+    {
+        using var tests = ModuleDefinition.ReadModule(typeof(TideMannedRoutes).Assembly.Location);
+        static List<string> Calls(ModuleDefinition module, string type, string method) =>
+            module.GetType(type).Methods.Single(m => m.Name == method).Body.Instructions
+                .Where(i => i.Operand is MethodReference)
+                .Select(i => ((MethodReference)i.Operand).Name).ToList();
+        var ui = Calls(game, "Objects.Rockets.UI.MapView", "SetTargetDestination");
+        Check(ui.Contains("SelectedRocket") && ui.Contains("SetTargetDestination"), "Changed map selection API");
+        var avionics = Calls(game, "Objects.Rockets.RocketAvionicsDevice", "SetTargetDestination");
+        Check(avionics.IndexOf("get_IsOperable") >= 0 && avionics.IndexOf("get_IsOperable") < avionics.IndexOf("SendToServer")
+            && avionics.IndexOf("IsValidMannedTarget") < avionics.IndexOf("ChangeTarget"), "Changed native dispatch path");
+        var process = Calls(game, "Assets.Scripts.Networking.SetRocketTargetDestinationMessage", "Process");
+        Check(process.Count(c => c == "Find") == 2 && process.Contains("SetTargetDestination"), "Changed host resolver");
+        var selection = Calls(tests, typeof(TideMannedRoutes).FullName, "SelectTarget");
+        Check(selection.Count(c => c == "SendToServer") == 1 && !selection.Contains("ChangeTarget") &&
+              selection.Contains("SelectedRocket") && selection.Contains("CurrentDevice") &&
+              selection.Contains("CurrentTarget") && selection.Contains("GetIsOperable"), "Unsafe chart click path");
+        var receive = Calls(tests, typeof(TideMannedRoutes).FullName, "ReceiveTarget");
+        Check(receive.Contains("CurrentDevice") && receive.Contains("CurrentTarget") &&
+              !receive.Contains("ChangeTarget") && !receive.Contains("SendToServer"), "Host must keep normal validation");
+        foreach (var (type, fields) in new[]
+        {
+            ("MapView", new[] { "_mapPanel" }),
+            ("MapLocation", new[] { "_hovered" }),
+            ("SelectedDestinationPanel", new[] { "_mapPanel", "_location", "_setDestinationButton" })
+        })
+            Check(fields.All(field => game.GetType("Objects.Rockets.UI." + type).Fields.Any(f => f.Name == field)),
+                "Chart hook field mismatch in " + type);
+        var view = typeof(Objects.Rockets.UI.MapView);
+        foreach (var (name, read, replacement) in new[]
+        {
+            ("InitializeRocketIcons", "GetIsOperable", "CanShowIcon"),
+            ("RocketIsConnected", "get_Rocket", "LinkedRocket")
+        })
+        {
+            var original = view.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance);
+            var lookup = typeof(RocketAvionicsDevice).GetMethod(read);
+            var calls = game.GetType(view.FullName).Methods.Single(m => m.Name == name).Body.Instructions;
+            Check(calls.Count(i => i.OpCode == Mono.Cecil.Cil.OpCodes.Callvirt &&
+                i.Operand is MethodReference call && call.DeclaringType.FullName == typeof(RocketAvionicsDevice).FullName &&
+                call.Name == read) == 1, "Native icon call changed in " + name);
+            var body = calls.Select(i => i.Operand is MethodReference call && call.Name == read ?
+                new CodeInstruction(OpCodes.Callvirt, lookup) : new CodeInstruction(OpCodes.Nop)).ToArray();
+            var guarded = TideMannedRoutes.GuardIconRead(body, original).ToArray();
+            Check(guarded.Length == calls.Count && guarded.Count(i => i.opcode == OpCodes.Call &&
+                i.operand is MethodInfo method && method.Name == replacement) == 1, "Unexpected map icon rewrite");
+        }
+        Console.WriteLine("PASS installed map selection, native avionics dispatch, host validation and chart hook fields");
+    }
+
     private static void CheckCrewTargets(XElement chart, SpaceMapNode entry, SpaceMapNode hub,
-        SpaceMapNode surface, SpaceMapNode moon, SpaceMapNode mann, SpaceMapNode endurance)
+        SpaceMapNode surface, SpaceMapNode alternate, SpaceMapNode moon, SpaceMapNode mann, SpaceMapNode endurance)
     {
         var check = typeof(TideMannedRoutes).GetMethod("CheckCrewDestination", BindingFlags.Static | BindingFlags.NonPublic)
             .CreateDelegate<CrewCheck>();
@@ -151,7 +214,7 @@ internal static class LunarRockets
         typeof(SpaceMap).GetField("Data").SetValue(map, data);
         map.EntryNode = entry;
         map.LowOrbitHubNode = hub;
-        map.Nodes = [entry, hub, surface, moon, mann, endurance];
+        map.Nodes = [entry, hub, surface, alternate, moon, mann, endurance];
         SpaceMap.Current = map;
         World.CurrentWorldId = TidePlugin.WorldId;
         World.Creative = false;
@@ -166,6 +229,22 @@ internal static class LunarRockets
         }
 
         var surfacePad = Attach(surface, 25, "Home");
+        // The stock payload and the manually placed orbital kit share a
+        // two-stage prefab. A node exists as soon as stage zero is placed.
+        var delivered = Node(NodeType.LowOrbitLaunchPad, hub, 200f);
+        map.Nodes.Add(delivered);
+        var orbital = Attach(delivered, 2001, "Orbital Launch Mount");
+        orbital.BuildStates = [0, 1];
+        orbital.CurrentBuildStateIndex = 0;
+        orbital.IsStructureCompleted = false;
+        Check(!Accept(delivered) && TideMannedRoutes.MountProblem(map, delivered).Contains("Weld"),
+            "Unfinished low-orbit fitting accepted or missing construction instructions");
+        orbital.CurrentBuildStateIndex = 1;
+        orbital.IsStructureCompleted = true;
+        Check(Accept(delivered) && TideMannedRoutes.MountProblem(map, delivered) == null, "Finished payload delivery rejected");
+        CheckTargetIdentity(map, delivered);
+        Route(surface, entry, hub, delivered);
+        Route(delivered, hub, entry, surface);
         var moonPad = Attach(moon, 3385, "Moon");
         moonPad.CurrentBuildStateIndex = 0;
         TideFirstLanding.Starter = moonPad;
@@ -185,7 +264,7 @@ internal static class LunarRockets
         Check(!Accept(mann), "Final stage marked incomplete");
         mannPad.IsStructureCompleted = true;
         mannPad.IsBroken = true;
-        Check(!Accept(mann), "Broken mount accepted");
+        Check(!Accept(mann) && TideMannedRoutes.MountProblem(map, mann).Contains("Repair"), "Broken mount accepted");
         mannPad.IsBroken = false;
         mannPad.BeingDestroyed = true;
         Check(!Accept(mann), "Destroyed mount accepted");
@@ -193,9 +272,33 @@ internal static class LunarRockets
         mannPad.SpaceMapNode = endurance;
         Check(!Accept(mann), "Wrong reciprocal owner accepted");
         mannPad.SpaceMapNode = mann;
-        surfacePad.Position.y = 2001;
-        Check(!Accept(surface), "Surface pad in orbit bypassed orbital construction");
-        surfacePad.Position.y = 25;
+        // A normal three-stage mount built at asteroid height still has an
+        // Entry connection. The native joining client lacks the hub cache.
+        var remote = Attach(alternate, 1923, "Asteroid");
+        remote.Position = new(-1147, 1923, 1697);
+        foreach (bool creative in new[] { false, true })
+        foreach (bool joining in new[] { false, true })
+        {
+            World.Creative = creative;
+            map.LowOrbitHubNode = joining ? null : hub;
+            Check(Accept(alternate) && Accept(surface) && Accept(mann) && Accept(endurance) && Accept(delivered),
+                "Working player pad blocked by altitude, game mode or missing hub cache");
+            Route(entry, alternate);
+            Route(surface, entry, alternate);
+            Route(alternate, entry, surface);
+            Route(alternate, entry, hub, mann);
+            Route(mann, hub, entry, alternate);
+            var link = hub.ParentConnection;
+            hub.ParentConnection = null;
+            Check(!Accept(mann), "Disconnected orbital hub accepted");
+            hub.ParentConnection = link;
+            remote.IsBroken = true;
+            Check(!Accept(alternate), "Broken high-altitude launchpad accepted");
+            remote.IsBroken = false;
+        }
+        map.LowOrbitHubNode = hub;
+        World.Creative = false;
+        Console.WriteLine("PASS player mount at 1923 m, same-type return routes and joining clients without a hub cache");
         surfacePad.CurrentBuildStateIndex = 1;
         TideFirstLanding.Starter = surfacePad;
         Check(!Accept(surface), "Old surface starter accepted as Moon ghost");
@@ -224,6 +327,34 @@ internal static class LunarRockets
         SpaceMap.Current = null;
         TideFirstLanding.Starter = null;
         Console.WriteLine("PASS Survival, Creative, selected orbital mount, Moon exception, surface returns and cancellation");
+    }
+
+    private static void CheckTargetIdentity(SpaceMap map, SpaceMapNode pad)
+    {
+        const long id = 7654321;
+        pad.ReferenceId = id;
+        Referencable.Referencables.Add(id, pad);
+        try
+        {
+            bool Current(SpaceMapNode node, long requested) => TideMannedRoutes.CurrentTarget(map, node, requested);
+            Check(Current(pad, id) && Current(null, 0), "Current destination or explicit cancel blocked");
+            Check(!Current(null, id) && !Current(pad, 0) && !Current(null, -1) && !Current(pad, id + 1),
+                "Missing or mismatched request treated as a valid destination/cancel");
+            pad.BeingDestroyed = true;
+            Check(!Current(pad, id), "Destroyed target accepted");
+            pad.BeingDestroyed = false;
+            map.Nodes.Remove(pad);
+            Check(!Current(pad, id), "Foreign chart node accepted");
+            map.Nodes.Add(pad);
+            Referencable.Referencables[id] = map.EntryNode;
+            Check(!Current(pad, id), "Stale node ID accepted");
+        }
+        finally
+        {
+            Referencable.Referencables.Remove(id);
+            pad.ReferenceId = 0;
+        }
+        Console.WriteLine("PASS live node ID, cancellation and stale, removed or unrelated destinations");
     }
 
     private static SpaceMapNode Node(NodeType type, SpaceMapNode parent = null, float distance = 0f)

@@ -23,6 +23,7 @@ namespace UnityEngine
     internal sealed class Camera : Object
     {
         internal readonly Transform transform = new();
+        internal readonly Plane[] Planes = new Plane[6];
     }
     internal sealed class Transform { internal Vector3 position; }
     internal sealed class Shader : Object
@@ -39,11 +40,18 @@ namespace UnityEngine
     internal sealed class Texture2D : Object { internal static readonly Texture2D whiteTexture = new(); }
     internal readonly record struct Matrix4x4 { internal static Matrix4x4 identity => default; }
     internal readonly record struct Bounds(Vector3 center, Vector3 size);
-    internal struct Plane;
+    internal readonly record struct Plane(Vector3 normal, float distance)
+    {
+        internal static int Checks;
+        internal float GetDistanceToPoint(Vector3 point)
+        {
+            Checks++;
+            return Vector3.Dot(normal, point) + distance;
+        }
+    }
     internal static class GeometryUtility
     {
-        internal static void CalculateFrustumPlanes(Camera camera, Plane[] planes) { }
-        internal static bool TestPlanesAABB(Plane[] planes, Bounds bounds) => true;
+        internal static void CalculateFrustumPlanes(Camera camera, Plane[] planes) => camera.Planes.CopyTo(planes, 0);
     }
     internal sealed class Mesh : Object
     {

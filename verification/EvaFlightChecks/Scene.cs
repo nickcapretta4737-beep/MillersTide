@@ -31,6 +31,7 @@ internal class Transform : SceneObject
     internal void LookAt(Vector3 target, Vector3 up) => cameraUp = up;
 }
 internal static class TidePlugin { internal const string WorldId = "MillerTide", ModId = "test"; }
+internal static class TideRocketEva { internal static KeyCode EvaKey = KeyCode.K; internal static bool HasPrompt; }
 internal static class GameManager { internal static GameState GameState = GameState.Running; }
 internal static class WorldManager
 {

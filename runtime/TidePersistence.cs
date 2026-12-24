@@ -21,24 +21,31 @@ internal sealed class TidePersistence : IDisposable
     private const string Marker = "<?MillerTideState ";
     private const string ArrivalMarker = "<?MillerTideArrivals ";
     private const string SeaweedMarker = "<?MillerTideSeaweed ";
+    private const string WinterIceMarker = "<?MillerTideWinterIce ";
     private const string LandingMarker = "<?MillerTideFirstLanding ";
     private const string ExpeditionMarker = "<?MillerTideExpeditions ";
     private const string DepositsMarker = "<?MillerTideImpactOre ";
     private const int MaxDepositsLength = 1024;
     private const string CorrosionMarker = "<?MillerTideCorrosion 1?>";
     private static readonly byte[] CorrosionStamp = Encoding.ASCII.GetBytes("\n" + CorrosionMarker + "\n");
+    private const string NoSeasonsMarker = "<?MillerTideSeasons 0?>";
+    private static readonly byte[] NoSeasonsStamp = Encoding.ASCII.GetBytes("\n" + NoSeasonsMarker + "\n");
+    private const string NoSeepageMarker = "<?MillerTideSeepage 0?>";
+    private static readonly byte[] NoSeepageStamp = Encoding.ASCII.GetBytes("\n" + NoSeepageMarker + "\n");
     private const string RodStrikeMarker = "<?MillerTideRodStrikes ";
     private const string LegacyAtmosphereMarker = "<?MillerTideAtmosphere 1?>";
     private const string PollutantMarker = "<?MillerTideAtmosphere 2?>";
     private const string OzoneMarker = "<?MillerTideAtmosphere 3?>";
     private const string OxygenAndSteamMarker = "<?MillerTideAtmosphere 4?>";
-    private const string AtmosphereMarker = "<?MillerTideAtmosphere 5?>";
+    private const string ReducedAcidMarker = "<?MillerTideAtmosphere 5?>";
+    private const string AtmosphereMarker = "<?MillerTideAtmosphere 6?>";
     private const string LegacyOutpostMarker = "<?MillerTideOrbitalOutpost 1?>";
     private const string FirstRingMarker = "<?MillerTideOrbitalOutpost 2?>";
     private const string CentralHubMarker = "<?MillerTideOrbitalOutpost 3?>";
     private const string OrbitalOutpostMarker = "<?MillerTideOrbitalOutpost 4?>";
     private const string OpenBerthMarker = "<?MillerTideOrbitalOutpost 5?>";
     private static readonly byte[] AtmosphereStamp = Encoding.ASCII.GetBytes("\n" + AtmosphereMarker + "\n");
+    private static readonly byte[] ReducedAcidStamp = Encoding.ASCII.GetBytes("\n" + ReducedAcidMarker + "\n");
     private static readonly byte[] OxygenAndSteamStamp = Encoding.ASCII.GetBytes("\n" + OxygenAndSteamMarker + "\n");
     private static readonly byte[] OzoneStamp = Encoding.ASCII.GetBytes("\n" + OzoneMarker + "\n");
     private static readonly byte[] PollutantStamp = Encoding.ASCII.GetBytes("\n" + PollutantMarker + "\n");
@@ -62,8 +69,11 @@ internal sealed class TidePersistence : IDisposable
     private const int MaximumTideTailBytes = 196608;
     private const int MaximumHeaderLength = 512;
     private const int SeaweedSnapshotLength = 32;
+    private const int MaximumWinterIceLength = 64;
     private static readonly int MaximumSaveTailBytes = MaximumTideTailBytes + TideRodStormBudget.MaximumSnapshotLength +
-        128 + CorrosionStamp.Length + 4 * MaximumHeaderLength + TideArrivalProtection.MaximumSnapshotLength +
+        128 + CorrosionStamp.Length + NoSeasonsStamp.Length + NoSeepageStamp.Length +
+        5 * MaximumHeaderLength + MaximumWinterIceLength + 4 +
+        TideArrivalProtection.MaximumSnapshotLength +
         SeaweedSnapshotLength + MaxDepositsLength + 64 + ExpeditionMarker.Length + 6;
     private const int MaximumSeenPlayers = 1024;
     private const int MaximumSavedWaterCells = 64;
@@ -71,7 +81,8 @@ internal sealed class TidePersistence : IDisposable
     private static TidePersistence instance;
     private readonly Harmony patches = new Harmony(TidePlugin.ModId + ".persistence");
     private readonly Func<TidePersistedSweepState> captureState;
-    private readonly Func<XmlSaveLoad.WorldData, TideAtmosphereRevision, bool> upgradeAtmosphere;
+    private readonly Func<XmlSaveLoad.WorldData, TideAtmosphereUpgrade, bool> upgradeAtmosphere;
+    private readonly TideAtmosphereRevision savedWorldTarget;
     private readonly Func<bool> captureOrbitalOutpost;
     private readonly Func<bool> captureOpenBerth;
     private readonly Func<string> captureRodStrikes;
@@ -80,6 +91,7 @@ internal sealed class TidePersistence : IDisposable
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, string> savedArrivals = new();
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, string> loadedArrivals = new();
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, string> worldsWithSeaweed = new();
+    private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, string> worldsWithWinterIce = new();
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, string> firstLandings = new();
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, string> impactOre = new();
     private (object Planet, string State) loadedOre;
@@ -87,6 +99,7 @@ internal sealed class TidePersistence : IDisposable
     internal string LoadedDeposits => ReferenceEquals(loadedOre.Planet, OrbitalSimulation.System?.PlayerBody)
         ? loadedOre.State : null;
     private (object Planet, string State) seaweed;
+    private (OrbitalSimulation System, object Planet, string State) winterIce;
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, TideAtmosphereRevision> worldsWithPreset = new();
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, OutpostRevision> worldsWithOutpost = new();
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, string> worldsWithRodStrikes = new();
@@ -94,10 +107,14 @@ internal sealed class TidePersistence : IDisposable
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, string> worldsWithExpeditions = new();
     private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, byte[]> worldsWithCorrosion = new();
     private OrbitalSimulation corrosiveWorld;
+    private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, byte[]> worldsWithoutSeasons = new();
+    private OrbitalSimulation worldWithoutSeasons;
+    private readonly ConditionalWeakTable<XmlSaveLoad.WorldData, byte[]> worldsWithoutSeepage = new();
+    private volatile OrbitalSimulation worldWithoutSeepage;
     private (OrbitalSimulation System, int Mask) diveProgress;
     private (OrbitalSimulation System, object Planet, byte Mask) expeditions;
     private (OrbitalSimulation System, TidePersistedSweepState State) loaded;
-    private (OrbitalSimulation System, TideAtmosphereRevision Revision) pendingPresetRetry;
+    private (OrbitalSimulation System, TideAtmosphereRevision Revision) loadedPreset;
     private OrbitalSimulation clientElapsedSystem;
     private (OrbitalSimulation System, int Version) loadedOutpost;
     private (OrbitalSimulation System, string Snapshot) loadedRodStrikes;
@@ -109,12 +126,17 @@ internal sealed class TidePersistence : IDisposable
     }
 
     internal TidePersistence(Func<TidePersistedSweepState> captureState,
-        Func<XmlSaveLoad.WorldData, TideAtmosphereRevision, bool> upgradeAtmosphere,
+        Func<XmlSaveLoad.WorldData, TideAtmosphereUpgrade, bool> upgradeAtmosphere,
         Func<bool> captureOrbitalOutpost = null, Func<string> captureRodStrikes = null,
-        Func<bool> captureOpenBerth = null)
+        Func<bool> captureOpenBerth = null, string[] launchArguments = null)
     {
         this.captureState = captureState;
         this.upgradeAtmosphere = upgradeAtmosphere;
+        launchArguments ??= Environment.GetCommandLineArgs();
+        // Only the host reads saved atmospheres. New worlds always start from the current XML.
+        savedWorldTarget = Array.Exists(launchArguments, static arg =>
+            string.Equals(arg, "-MillerTideLowOxygen", StringComparison.OrdinalIgnoreCase))
+            ? TideAtmosphereRevision.Current : TideAtmosphereRevision.ReducedAcid;
         this.captureOrbitalOutpost = captureOrbitalOutpost;
         this.captureOpenBerth = captureOpenBerth;
         this.captureRodStrikes = captureRodStrikes;
@@ -161,6 +183,27 @@ internal sealed class TidePersistence : IDisposable
         }
     }
 
+    // This is the saved choice. Session overrides belong to TideSeasonSettings.
+    internal static bool SeasonsEnabled
+    {
+        get => instance?.worldWithoutSeasons == null || !ReferenceEquals(instance.worldWithoutSeasons, OrbitalSimulation.System);
+        set
+        {
+            if (instance != null)
+                instance.worldWithoutSeasons = value ? null : OrbitalSimulation.System;
+        }
+    }
+
+    // The atmosphere worker reads the current world's opt-out while the host can change it.
+    internal static bool SeepageEnabled => instance?.worldWithoutSeepage is not { } disabled ||
+        !ReferenceEquals(disabled, OrbitalSimulation.System);
+
+    internal static void SetSeepage(bool enabled)
+    {
+        if (instance is { } owner)
+            owner.worldWithoutSeepage = enabled ? null : OrbitalSimulation.System;
+    }
+
     internal int DiveProgress
     {
         get => ReferenceEquals(diveProgress.System, OrbitalSimulation.System) ? diveProgress.Mask : 0;
@@ -185,6 +228,19 @@ internal sealed class TidePersistence : IDisposable
         get => ReferenceEquals(seaweed.Planet, OrbitalSimulation.System?.PlayerBody) ? seaweed.State : null;
         set => seaweed = (OrbitalSimulation.System?.PlayerBody, value);
     }
+
+    internal string WinterIceProgress
+    {
+        get => winterIce.System != null && ReferenceEquals(winterIce.System, OrbitalSimulation.System) &&
+            ReferenceEquals(winterIce.Planet, winterIce.System.PlayerBody) ? winterIce.State : null;
+        set => winterIce = ValidIceSnapshot(value)
+            ? (OrbitalSimulation.System, OrbitalSimulation.System?.PlayerBody, value) : default;
+    }
+
+    // Keep the snapshot inside its XML processing instruction.
+    private static bool ValidIceSnapshot(string value) =>
+        value is { Length: > 0 and <= MaximumWinterIceLength } && !value.Contains("?>") &&
+        value.All(static c => c >= ' ' && c <= '~');
 
     internal bool TryTakeLoadedState(out TidePersistedSweepState state)
     {
@@ -217,16 +273,23 @@ internal sealed class TidePersistence : IDisposable
         if (instance == null || !IsTideWorld(__result) || !GameManager.RunSimulation)
             return;
 
-        // Snapshot the option here. The archive writer may finish after switching worlds.
+        // Snapshot the options here. The archive writer may finish after switching worlds.
         if (CorrosionEnabled)
             instance.worldsWithCorrosion.GetValue(__result, static _ => CorrosionStamp);
+        if (!SeasonsEnabled)
+            instance.worldsWithoutSeasons.GetValue(__result, static _ => NoSeasonsStamp);
+        if (!SeepageEnabled)
+            instance.worldsWithoutSeepage.GetValue(__result, static _ => NoSeepageStamp);
+        else
+            instance.worldsWithoutSeepage.Remove(__result);
         int sites = instance.ExpeditionMask;
         if (sites != 0)
             instance.worldsWithExpeditions.GetValue(__result, _ => sites.ToString("X2"));
 
-        var pendingPreset = instance.pendingPresetRetry;
-        var preset = pendingPreset.System != null && ReferenceEquals(pendingPreset.System, OrbitalSimulation.System)
-            ? pendingPreset.Revision : TideAtmosphereRevision.Current;
+        // Retain the loaded revision for grandfathered saves and any unsuccessful upgrade.
+        var loadedPreset = instance.loadedPreset;
+        var preset = loadedPreset.System != null && ReferenceEquals(loadedPreset.System, OrbitalSimulation.System)
+            ? loadedPreset.Revision : TideAtmosphereRevision.Current;
         if (preset != TideAtmosphereRevision.Original)
             instance.worldsWithPreset.GetValue(__result, _ => preset);
 
@@ -246,6 +309,8 @@ internal sealed class TidePersistence : IDisposable
         {
             if (instance.SeaweedProgress is { Length: SeaweedSnapshotLength } harvest)
                 instance.worldsWithSeaweed.GetValue(__result, _ => harvest);
+            if (instance.WinterIceProgress is string ice)
+                instance.worldsWithWinterIce.GetValue(__result, _ => ice);
             if (instance.CaptureDeposits?.Invoke() is { Length: > 0 and <= MaxDepositsLength } ore)
                 instance.impactOre.GetValue(__result, _ => ore);
             long moon = TideFirstLanding.MoonId, planet = TideFirstLanding.PlanetId;
@@ -369,7 +434,7 @@ internal sealed class TidePersistence : IDisposable
                     WriteIds(writer, state.Wave.LockerDropIds, MaximumLockerDrops);
                 writer.Flush();
                 extension = Encoding.ASCII.GetBytes("\n" + Marker + Convert.ToBase64String(payload.ToArray()) + "?>\n");
-                if (extension.Length > MaximumTideTailBytes - AtmosphereStamp.Length - OxygenAndSteamStamp.Length -
+                if (extension.Length > MaximumTideTailBytes - AtmosphereStamp.Length - ReducedAcidStamp.Length - OxygenAndSteamStamp.Length -
                     OzoneStamp.Length - PollutantStamp.Length - LegacyAtmosphereStamp.Length -
                     OpenBerthStamp.Length - OrbitalOutpostStamp.Length - CentralHubStamp.Length - FirstRingStamp.Length - LegacyOutpostStamp.Length)
                     throw new InvalidDataException("The tide snapshot exceeds its archive limit.");
@@ -405,6 +470,12 @@ internal sealed class TidePersistence : IDisposable
                 byte[] stamp = Encoding.ASCII.GetBytes($"\n{seaweedHeader}{harvest}?>\n");
                 stream.Write(stamp, 0, stamp.Length);
             }
+            if (owner.worldsWithWinterIce.TryGetValue(worldData, out var ice) &&
+                SnapshotHeader(worldData, WinterIceMarker) is string iceHeader)
+            {
+                byte[] stamp = Encoding.ASCII.GetBytes($"\n{iceHeader}{ice}?>\n");
+                stream.Write(stamp, 0, stamp.Length);
+            }
             if (owner.savedArrivals.TryGetValue(worldData, out var arrivals) && SnapshotHeader(worldData, ArrivalMarker) is string header)
             {
                 byte[] stamp = Encoding.ASCII.GetBytes($"\n{header}{arrivals}?>\n");
@@ -412,6 +483,10 @@ internal sealed class TidePersistence : IDisposable
             }
             if (owner.worldsWithCorrosion.TryGetValue(worldData, out var corrosion))
                 stream.Write(corrosion, 0, corrosion.Length);
+            if (owner.worldsWithoutSeasons.TryGetValue(worldData, out var seasons))
+                stream.Write(seasons, 0, seasons.Length);
+            if (owner.worldsWithoutSeepage.TryGetValue(worldData, out var seepage))
+                stream.Write(seepage, 0, seepage.Length);
             if (owner.worldsWithExpeditions.TryGetValue(worldData, out var expeditions))
             {
                 byte[] stamp = Encoding.ASCII.GetBytes($"\n{ExpeditionMarker}{expeditions}?>\n");
@@ -448,6 +523,8 @@ internal sealed class TidePersistence : IDisposable
                     stream.Write(OzoneStamp, 0, OzoneStamp.Length);
                 if (preset.Version >= TideAtmosphereRevision.OxygenAndSteam.Version)
                     stream.Write(OxygenAndSteamStamp, 0, OxygenAndSteamStamp.Length);
+                if (preset.Version >= TideAtmosphereRevision.ReducedAcid.Version)
+                    stream.Write(ReducedAcidStamp, 0, ReducedAcidStamp.Length);
                 if (preset == TideAtmosphereRevision.Current)
                     stream.Write(AtmosphereStamp, 0, AtmosphereStamp.Length);
             }
@@ -491,11 +568,18 @@ internal sealed class TidePersistence : IDisposable
         if (tail.IndexOf(SeaweedMarker, StringComparison.Ordinal) >= 0 && SnapshotHeader(world, SeaweedMarker) is string seaweedHeader &&
             ReadSnapshot(tail, seaweedHeader, SeaweedSnapshotLength) is { Length: SeaweedSnapshotLength } harvest)
             instance.worldsWithSeaweed.GetValue(world, _ => harvest);
+        if (tail.IndexOf(WinterIceMarker, StringComparison.Ordinal) >= 0 && SnapshotHeader(world, WinterIceMarker) is string iceHeader &&
+            ReadSnapshot(tail, iceHeader, MaximumWinterIceLength) is string ice && ValidIceSnapshot(ice))
+            instance.worldsWithWinterIce.GetValue(world, _ => ice);
         if (tail.IndexOf(ArrivalMarker, StringComparison.Ordinal) >= 0 && SnapshotHeader(world, ArrivalMarker) is string header &&
             ReadSnapshot(tail, header, TideArrivalProtection.MaximumSnapshotLength) is string arrivals)
             instance.loadedArrivals.GetValue(world, _ => arrivals);
         if (tail.IndexOf(CorrosionMarker, StringComparison.Ordinal) >= 0)
             instance.worldsWithCorrosion.GetValue(world, static _ => CorrosionStamp);
+        if (tail.IndexOf(NoSeasonsMarker, StringComparison.Ordinal) >= 0)
+            instance.worldsWithoutSeasons.GetValue(world, static _ => NoSeasonsStamp);
+        if (tail.IndexOf(NoSeepageMarker, StringComparison.Ordinal) >= 0)
+            instance.worldsWithoutSeepage.GetValue(world, static _ => NoSeepageStamp);
         if (tail.IndexOf(ExpeditionMarker, StringComparison.Ordinal) >= 0)
             instance.worldsWithExpeditions.GetValue(world, _ => ReadSnapshot(tail, ExpeditionMarker, 2) ?? "FF");
         int mask = TideDivePlan.ReadStamp(tail);
@@ -557,10 +641,11 @@ internal sealed class TidePersistence : IDisposable
             TideAtmosphereRevision revision = ReadAtmosphereRevision(tail);
             if (revision != TideAtmosphereRevision.Original)
                 instance.worldsWithPreset.Add(world, revision);
-            if (revision != TideAtmosphereRevision.Current && instance.upgradeAtmosphere(world, revision))
+            var upgrade = new TideAtmosphereUpgrade(revision, instance.savedWorldTarget);
+            if (upgrade.Needed && instance.upgradeAtmosphere(world, upgrade))
             {
                 instance.worldsWithPreset.Remove(world);
-                instance.worldsWithPreset.Add(world, TideAtmosphereRevision.Current);
+                instance.worldsWithPreset.Add(world, upgrade.Target);
             }
         }
         catch (Exception error)
@@ -573,6 +658,8 @@ internal sealed class TidePersistence : IDisposable
     {
         if (tail.IndexOf(AtmosphereMarker, StringComparison.Ordinal) >= 0)
             return TideAtmosphereRevision.Current;
+        if (tail.IndexOf(ReducedAcidMarker, StringComparison.Ordinal) >= 0)
+            return TideAtmosphereRevision.ReducedAcid;
         if (tail.IndexOf(OxygenAndSteamMarker, StringComparison.Ordinal) >= 0)
             return TideAtmosphereRevision.OxygenAndSteam;
         if (tail.IndexOf(OzoneMarker, StringComparison.Ordinal) >= 0)
@@ -598,6 +685,10 @@ internal sealed class TidePersistence : IDisposable
         if (instance != null)
         {
             CorrosionEnabled = IsTideWorld(__0) && instance.worldsWithCorrosion.TryGetValue(__0, out _);
+            SeasonsEnabled = !IsTideWorld(__0) || !instance.worldsWithoutSeasons.TryGetValue(__0, out _);
+            SetSeepage(!IsTideWorld(__0) || !instance.worldsWithoutSeepage.TryGetValue(__0, out _));
+            instance.WinterIceProgress = IsTideWorld(__0) && instance.worldsWithWinterIce.TryGetValue(__0, out var ice)
+                ? ice : null;
             instance.loadedOre = IsTideWorld(__0) && instance.impactOre.TryGetValue(__0, out var ore)
                 ? (OrbitalSimulation.System?.PlayerBody, ore) : default;
             instance.SeaweedProgress = IsTideWorld(__0) && instance.worldsWithSeaweed.TryGetValue(__0, out var harvest)
@@ -606,12 +697,12 @@ internal sealed class TidePersistence : IDisposable
                 ? (OrbitalSimulation.System, state) : default;
             instance.loadedRodStrikes = __0 != null && instance.worldsWithRodStrikes.TryGetValue(__0, out var strikes)
                 ? (OrbitalSimulation.System, strikes) : default;
-            instance.pendingPresetRetry = default;
+            instance.loadedPreset = default;
             if (IsTideWorld(__0))
             {
                 instance.worldsWithPreset.TryGetValue(__0, out var preset);
                 if (preset != TideAtmosphereRevision.Current)
-                    instance.pendingPresetRetry = (OrbitalSimulation.System, preset ?? TideAtmosphereRevision.Original);
+                    instance.loadedPreset = (OrbitalSimulation.System, preset ?? TideAtmosphereRevision.Original);
             }
             instance.loadedOutpost = IsTideWorld(__0) && instance.worldsWithOutpost.TryGetValue(__0, out var outpost)
                 ? (OrbitalSimulation.System, outpost.Version) : default;
@@ -701,7 +792,7 @@ internal sealed class TidePersistence : IDisposable
                 TidePersistedCell cell = ReadCell(reader);
                 float releaseFront = reader.ReadSingle();
                 if (!TideSchedule.IsFinite(releaseFront) || releaseFront < -TideSchedule.HalfReach ||
-                    releaseFront > TideSchedule.HalfReach + TideSchedule.WaveTailReach)
+                    releaseFront > TideSchedule.HalfReach + TideSchedule.MaximumTailReach)
                     throw new InvalidDataException("The room flood release is outside the wave's reach.");
                 wave.FloodedCells[i] = new TidePersistedFloodCell(cell, releaseFront);
             }

@@ -19,9 +19,11 @@ internal sealed class TideWindowWater : IDisposable
 {
     private const float Range = 48f;
     private const int Segments = 4;
-    private readonly record struct Pane(Structure Part, Grid3 Face, Vector3 Center, Vector3 Normal,
-        WorldGrid Front, WorldGrid Back);
-    private readonly List<Pane> nearby = new();
+    private readonly List<(Structure Part, TidePaneLayout Pane)> nearby = new();
+    private readonly record struct ViewPane(Structure Part, Grid3 Face, Vector3 Center, Vector3 Normal,
+        WorldGrid Other, float Bottom, int Steps);
+    private readonly List<ViewPane> inView = new();
+    private readonly TidePaneView view = new();
     private readonly record struct VisiblePane(Vector3 Center, Vector3 Normal, float Liquid, bool Ocean, bool Surge, int Steps);
     private readonly List<VisiblePane> visible = new();
     private readonly List<(int Stride, int Rows)> layout = new();
@@ -30,7 +32,6 @@ internal sealed class TideWindowWater : IDisposable
     private Vector3 projectedEye;
     private float lastDaylight;
     private readonly HashSet<Grid3> drawn = new();
-    private readonly Plane[] frustum = new Plane[6];
     private readonly List<Vector3> vertices = new();
     private readonly List<Color> colors = new();
     private readonly List<int> indices = new();
@@ -55,34 +56,27 @@ internal sealed class TideWindowWater : IDisposable
         if (world?.RoomController == null)
             return;
         Vector3 eye = camera.transform.position;
-        if (world != lastWorld || Time.unscaledTime >= refreshAt || (eye - lastEye).sqrMagnitude > 16f)
-            FindPanes(world, eye);
+        bool refreshed = world != lastWorld || Time.unscaledTime >= refreshAt || (eye - lastEye).sqrMagnitude > 16f;
+        if (refreshed) FindPanes(world, eye);
         if (nearby.Count == 0)
             return;
+
+        if (view.Changed(camera, eye, refreshed)) SelectPanes(eye);
+        if (inView.Count == 0) return;
 
         int count = 0;
         bool changed = !mesh;
         drawn.Clear();
-        GeometryUtility.CalculateFrustumPlanes(camera, frustum);
         float daylight = TideDayCycle.DaylightAt(sunElevation);
-        foreach (var pane in nearby)
+        foreach (var pane in inView)
         {
             Vector3 center = pane.Center;
-            float distanceSquared = (eye - center).sqrMagnitude;
-            if (distanceSquared > Range * Range ||
-                !GeometryUtility.TestPlanesAABB(frustum, new Bounds(center, Vector3.one * 2f)))
-                continue;
-
-            // Two padded panes can share one physical face. Always sample the
-            // cell beyond the glass, even looking into a different sealed room.
-            bool reverse = Vector3.Dot(eye - center, pane.Normal) > 0f;
-            Vector3 normal = reverse ? -pane.Normal : pane.Normal;
-            WorldGrid other = reverse ? pane.Back : pane.Front;
+            WorldGrid other = pane.Other;
             float liquid = TideWaterMotion.LiquidSurface(AtmosphericsController.World, other.Value);
             // Drawdown can only lower the ocean. Always check the actual liquid
             // first, since even a high, sealed tank can flood against glass.
-            float bottom = center.y - (normal.y == 0f ? 1f : 0.005f);
-            bool nearWave = visuals.WaveAtPane(center.x);
+            float bottom = pane.Bottom;
+            bool nearWave = visuals.WaveAtPane(center.x, bottom);
             if (!nearWave && liquid < bottom &&
                 (!visuals.WaterVisible || bottom > TideSchedule.SeaLevel + TideSurfProfile.MaximumCrest))
                 continue;
@@ -90,17 +84,18 @@ internal sealed class TideWindowWater : IDisposable
             // structural and atmosphere containment queries until a pane can
             // actually draw. Keep the first wet frame and door changes live.
             Structure part = pane.Part;
-            if (!part || part.IsBeingDestroyed || part.IsBroken || part.CanAirPass || part.GridController != world ||
+            if (!part || part.IsCursor || part.IsBeingDestroyed || part.IsBroken || part.CanAirPass || part.GridController != world ||
                 !world.GetFaceStructures(pane.Face).Contains(part) || !drawn.Add(pane.Face) ||
                 !world.CanContainAtmos(other, allowCrewModules: false))
                 continue;
             bool outside = !RoomController.IsRoomValid(world.RoomController.GetRoom(other));
             bool ocean = outside && visuals.WaterVisible &&
                 bottom <= TideSchedule.SeaLevel + TideSurfProfile.MaximumCrest &&
-                liquid < TideSchedule.SeaLevel + TideSurfProfile.MaximumCrest;
+                liquid < TideSchedule.SeaLevel + TideSurfProfile.MaximumCrest &&
+                TideOpenOcean.HasSurface(world, other, TideSchedule.SeaLevelAt(center.x));
             bool surge = outside && nearWave;
             if (!ocean && !surge && liquid < bottom) continue;
-            var state = new VisiblePane(center, normal, liquid, ocean, surge, distanceSquared < 16f * 16f ? Segments : 2);
+            var state = new VisiblePane(center, pane.Normal, liquid, ocean, surge, pane.Steps);
             if (count == visible.Count)
             {
                 visible.Add(state);
@@ -155,22 +150,34 @@ internal sealed class TideWindowWater : IDisposable
             ShadowCastingMode.Off, receiveShadows: false, probeAnchor: null, lightProbeUsage: LightProbeUsage.Off);
     }
 
+    private void SelectPanes(Vector3 eye)
+    {
+        inView.Clear();
+        foreach (var (part, pane) in nearby)
+        {
+            Vector3 delta = eye - pane.Center;
+            float distance = delta.sqrMagnitude;
+            if (distance > Range * Range || view.Outside(pane.Center, pane.Normal)) continue;
+            bool reverse = Vector3.Dot(delta, pane.Normal) > 0f;
+            inView.Add(new ViewPane(part, pane.Face, pane.Center, reverse ? -pane.Normal : pane.Normal,
+                reverse ? pane.Back : pane.Front, pane.Center.y - (pane.Normal.y == 0f ? 1f : .005f),
+                distance < 16f * 16f ? Segments : 2));
+        }
+    }
+
     private void FindPanes(GridController world, Vector3 eye)
     {
+        inView.Clear();
         nearby.Clear();
-        foreach (Structure part in GridController.AllStructuresPool.Active())
+        foreach (var entry in world.FaceLookup)
         {
-            if (part is not (Wall or Door) || !part || part.IsCursor || part.GridController != world || part.BlockingGrids == null)
-                continue;
-            foreach (Grid3 face in part.BlockingGrids)
+            Vector3 center = entry.Key.ToVector3();
+            if ((center - eye).sqrMagnitude > (Range + 4f) * (Range + 4f)) continue;
+            foreach (Structure part in entry.Value)
             {
-                Vector3 center = face.ToVector3();
-                if ((center - eye).sqrMagnitude > (Range + 4f) * (Range + 4f)) continue;
-                if (!IsWindow(part)) break;
-                var front = new WorldGrid(face);
-                Vector3 normal = (front.Value - face).ToVector3();
-                if (Mathf.Abs(normal.sqrMagnitude - 1f) <= 0.001f)
-                    nearby.Add(new Pane(part, face, center, normal, front, new WorldGrid(center - normal)));
+                if (part is not (Wall or Door) || !part || part.IsCursor || part.GridController != world || !IsWindow(part))
+                    continue;
+                if (TidePaneLayout.TryGet(entry.Key, center, out var pane)) nearby.Add((part, pane));
             }
         }
         lastWorld = world;
@@ -337,6 +344,7 @@ internal sealed class TideWindowWater : IDisposable
     {
         if (mesh) Object.Destroy(mesh);
         if (material) Object.Destroy(material);
+        inView.Clear();
         nearby.Clear();
         lastWorld = null;
     }

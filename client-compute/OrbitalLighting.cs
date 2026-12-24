@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using UnityEngine;
 
-[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.5.1.0")]
 [assembly: AssemblyTitle("Compute Shaders")]
 
 namespace ComputeShaders;

@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../runtime/TideLunarDefense.cs" />
+    <Compile Include="../../runtime/TideLunarDefenseIndicator.cs" />
     <Compile Include="../../runtime/TideLunarDefenseMesh.cs" />
     <Compile Include="../../runtime/TideLunarDefensePlacement.cs" />
     <Compile Include="../../runtime/TideLunarSite.cs" />

@@ -71,7 +71,10 @@ internal static class Program
                 path.max.y > drop.y && path.min.y > spawn.y, "Drop off target or beyond gravity");
             Check(!TryColumn(target, spawn.y, p => p.x == -739 && p.z == -740 ? 0 : Flat(p), out _, out _), "Hole allowed");
             Check(!TryColumn(target, spawn.y, p => p.y == spawn.y + 6 ? 1f : Flat(p), out _, out _), "Roof allowed");
-            Check(!TryColumn(target, spawn.y + 70, p => p.y < spawn.y + 70 ? 1f : 0f, out _, out _), "Zero-g drop allowed");
+            Check(TryColumn(target, spawn.y + 70, p => p.y < spawn.y + 70 ? 1f : 0f, out var high, out _) &&
+                high.y == spawn.y + 78 && TideLunarSite.Gravity(high).y == -1.62f, "Elevated drop inside lunar field");
+            Check(!TryColumn(target, spawn.y + 100, p => p.y < spawn.y + 100 ? 1f : 0f, out _, out _),
+                "Drop released into zero gravity at 108 m");
             Check(!TryColumn(target, 14f, p => p.y < 14f ? 1f : 0f, out _, out _), "Wrong destination");
             Console.WriteLine($"PASS labeled deliveries and rejection tests at Y{spawn.y}");
         }

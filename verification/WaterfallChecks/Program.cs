@@ -159,3 +159,4 @@ Check(water.Max(p => p.a) - water.Min(p => p.a) > 75, "No texture contrast");
 Check(Enumerable.Range(0, 3 * size / 4).Average(i => Math.Abs(atlas[i].a - atlas[i + size * (size - 1)].a)) < 10f,
     "Vertical texture seam");
 Console.WriteLine($"Waterfall passed {count} checks. {maximum} vertices at maximum detail and zero per-frame geometry allocations.");
+LeakEffectChecks.Run(Check);

@@ -40,12 +40,50 @@ internal static class TideLunar
     }
 
     // Long tidal ribbons with smaller, independently shifting knots of plankton.
+    // Individual sparks still sample the field directly.
     internal static float Bloom(float x, float z, double seconds)
     {
         double u = x * 0.108 - seconds * 0.065;
         double v = z * 0.071 + seconds * 0.031;
-        double band = Math.Sin(u + 1.7 * Math.Sin(v) + 0.46 * Math.Cos(v * 3.1 - u * 0.53));
-        double knot = Math.Sin(4.8 * u + 2.2 * v + Math.Cos(u * 7.7 + v * 8.9));
+        return BloomIntensity(u, v, 1.7 * Math.Sin(v), Math.Cos(v * 3.1 - u * 0.53), Math.Cos(u * 7.7 + v * 8.9));
+    }
+
+    // The mesh samples an entire grid at one instant. Expand the two
+    // cosines of sums/differences to reuse their factors along each axis.
+    internal readonly struct BloomColumn
+    {
+        internal readonly double U, BandCos, BandSin, KnotCos, KnotSin;
+        internal BloomColumn(float x, double seconds)
+        {
+            U = x * 0.108 - seconds * 0.065;
+            BandCos = Math.Cos(U * 0.53);
+            BandSin = Math.Sin(U * 0.53);
+            KnotCos = Math.Cos(U * 7.7);
+            KnotSin = Math.Sin(U * 7.7);
+        }
+    }
+
+    internal readonly struct BloomRow
+    {
+        private readonly double v, bend, bandCos, bandSin, knotCos, knotSin;
+        internal BloomRow(float z, double seconds)
+        {
+            v = z * 0.071 + seconds * 0.031;
+            bend = 1.7 * Math.Sin(v);
+            bandCos = Math.Cos(v * 3.1);
+            bandSin = Math.Sin(v * 3.1);
+            knotCos = Math.Cos(v * 8.9);
+            knotSin = Math.Sin(v * 8.9);
+        }
+
+        internal float At(in BloomColumn x) => BloomIntensity(x.U, v, bend,
+            bandCos * x.BandCos + bandSin * x.BandSin, x.KnotCos * knotCos - x.KnotSin * knotSin);
+    }
+
+    private static float BloomIntensity(double u, double v, double bend, double bandOffset, double knotOffset)
+    {
+        double band = Math.Sin(u + bend + 0.46 * bandOffset);
+        double knot = Math.Sin(4.8 * u + 2.2 * v + knotOffset);
         double amount = Math.Clamp(0.62 * band + 0.21 * knot + 0.30, 0d, 1d);
         return (float)(amount * amount);
     }

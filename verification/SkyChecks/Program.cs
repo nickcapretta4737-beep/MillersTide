@@ -145,8 +145,12 @@ Check(full[0].Points.Zip(full[0].Colors).All(p => p.First.y > 0f || p.Second.a =
     "Lower hemisphere leaked through the surface");
 Check(Frame(default).Length == 2 && TideMoon.Visibility(default) == 0f, "Invalid orbit drew a night sky");
 Check(Frame(midnight)[1].Colors == full[1].Colors, "Moon colors uploaded every frame");
+int previousWrites = Material.ColorWrites;
+Frame(midnight);
+Check(Material.ColorWrites == previousWrites, "Steady moon and stars rewrote their materials");
 Assets.Scripts.CameraController.IsUnderWater = true;
 var crossing = Frame(midnight, immersion: 0.5f);
+Check(Material.ColorWrites == previousWrites + 2, "Waterline changed without updating both sky materials");
 Check(crossing[0].Opacity == 0.5f && crossing[1].Opacity == 0.5f &&
     crossing[2].Colors.Max(c => c.a) > 0 && crossing[2].Colors.Max(c => c.a) < full[2].Colors.Max(c => c.a),
     "Stars, moon and night haze must fade through the moving waterline");
@@ -272,6 +276,11 @@ for (float far = 2500; far <= 25000; far += 25)
     safeFraction = MathF.Min(safeFraction, 2f * near / (far - near) / (coefficient - 1f));
 }
 clouds = new TideSkyClouds();
+int moonLoads = ImageConversion.MoonLoads;
+TideAsteroidView.IsReady = true;
+Check(Frame(midnight).Length == 1 && ImageConversion.MoonLoads == moonLoads,
+    "Loading directly beside the lunar globe decoded the surface Moon");
+TideAsteroidView.IsReady = false;
 for (int date = 1; date <= 9; date++)
 {
     TideMoon.SetNight(date);
@@ -302,6 +311,7 @@ for (int date = 1; date <= 9; date++)
         "Orbital night changed the sky geometry or re-uploaded lunar shading");
 }
 Check(Frame(default).Length == 1, "A missing solar direction should defer the moon without losing the stars");
+Check(ImageConversion.MoonLoads == moonLoads + 1, "Missing or repeatedly decoded the surface Moon");
 TideAsteroidView.IsReady = true;
 Check(Frame(midnight).Length == 1, "Second sky Moon on direct load in orbit before the clock syncs");
 view.transform.position = new Vector3(1f, 1720f, 1f);

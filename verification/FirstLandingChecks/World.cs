@@ -8,7 +8,13 @@ using UnityEngine;
 namespace MillersTide
 {
     internal static class TidePlugin { internal const string WorldId = "MillerTide", ModId = "Test"; }
-    internal static class TideLunarSite { internal static bool Legacy => false; }
+    internal static class TideLunarSite { internal static bool Legacy; }
+    internal static class TideLunarRoute
+    {
+        internal static bool Inside(Vector3 point) =>
+            MathF.Abs(point.y - (TideLunarSite.Legacy ? 2361 : 3385)) < 90 &&
+            (point.x + 768) * (point.x + 768) + (point.z + 768) * (point.z + 768) < 1000 * 1000;
+    }
 }
 namespace UnityEngine
 {
@@ -57,7 +63,7 @@ namespace HarmonyLib
     internal class Harmony
     {
         internal Harmony(string id) { }
-        internal void Patch(string name, HarmonyMethod prefix) { }
+        internal void Patch(string name, HarmonyMethod prefix = null, HarmonyMethod postfix = null) { }
         internal void UnpatchSelf() { }
     }
     internal class HarmonyMethod { internal HarmonyMethod(Type type, string method) { } }
@@ -68,11 +74,11 @@ namespace HarmonyLib
 }
 namespace Assets.Scripts
 {
-    internal enum GameState { Running }
+    internal enum GameState { Running, Loading }
     internal static class GameManager
     {
         internal static bool RunSimulation = true;
-        internal static GameState GameState => GameState.Running;
+        internal static GameState GameState = GameState.Running;
     }
     internal static class WorldManager
     {
@@ -114,7 +120,8 @@ namespace Assets.Scripts.Objects
         internal long ReferenceId;
         internal Vector3 CenterPosition => Position;
         internal Bounds Bounds => new(Position, Vector3.one * 2f);
-        internal bool IsBeingDestroyed => false;
+        internal bool IsBeingDestroyed;
+        internal Vector3 ThingTransformPosition => Position;
         internal bool IsCursor => false;
         internal int PrefabHash => PrefabName.GetHashCode();
         public static implicit operator bool(Thing t) => t != null;
@@ -136,10 +143,15 @@ namespace Assets.Scripts.Objects
     internal class Structure : Thing
     {
         internal int CurrentBuildStateIndex;
-        internal bool IsBroken => false;
-        internal bool IsStructureCompleted => CurrentBuildStateIndex == BuildStates.Count - 1;
+        internal bool IsBroken;
+        internal int Updates;
+        internal bool IsStructureCompleted => CurrentBuildStateIndex > 0;
         internal List<int> BuildStates => PrefabName.EndsWith("Orbital") ? [0, 1] : [0, 1, 2];
-        internal void UpdateBuildStateAndVisualizer(int stage, int _) => CurrentBuildStateIndex = stage;
+        internal void UpdateBuildStateAndVisualizer(int stage, int _)
+        {
+            Updates++;
+            CurrentBuildStateIndex = stage;
+        }
     }
     internal static class Prefab
     {
@@ -161,12 +173,26 @@ namespace Objects.Structures
 namespace Objects.Rockets
 {
     internal enum RocketState { None, OnLaunchMount, Landing, Launching }
+    internal class RocketNetwork { internal Structure Anchor; }
+    internal class NodeTransit { internal SpaceMapNode Destination; }
     internal class Rocket
     {
+        internal static readonly List<Rocket> AllRockets = new();
+        internal RocketNetwork RocketNetwork;
+        internal NodeTransit CurrentTransit;
+        internal float Velocity;
+        internal LaunchMount SizedTo;
+        internal void SetRocketSizeToLaunchMount(LaunchMount pad) => SizedTo = pad;
+        internal void SetCurrentNode(SpaceMapNode node)
+        {
+            CurrentNode?.RocketsHere.Remove(this);
+            CurrentNode = node;
+            node?.RocketsHere.Add(this);
+        }
         internal RocketState RocketState;
         internal SpaceMapNode TargetNode, CurrentNode;
         internal float Progress;
-        internal bool BeingDestroyed => false;
+        internal bool BeingDestroyed;
         internal void PhysicsUpdate() { }
         internal void ChangeTarget(SpaceMapNode node) => TargetNode = node == CurrentNode ? null : node;
     }
@@ -180,6 +206,8 @@ namespace Objects.Rockets
     {
         internal static readonly List<SpaceMapNode> AllSpaceMapNodes = new();
         internal int OtherNodes;
+        internal bool BeingDestroyed;
+        internal readonly List<Rocket> RocketsHere = new();
         internal object Owner;
         internal int DynamicNodeCount() => OtherNodes;
     }

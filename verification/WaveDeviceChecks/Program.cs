@@ -29,6 +29,7 @@ var destroyed = OnServer.Destroyed;
 var rooms = GridController.World.RoomController.Sealed;
 var center = new Vector3(1, 21, 1);
 var cell = new WorldGrid(center);
+SweepCostChecks.Run(Check, args.Contains("--bench"));
 long id = 0;
 Structure Place(Structure target, string prefab, Vector3? point = null)
 {
@@ -51,10 +52,28 @@ foreach (var normal in new[] { Vector3.right, Vector3.left })
         !Skip(new Frame(), 66f, 292f) && !Skip(new Wall(), -603f) &&
         Skip(new Wall(), -604f) && Skip(new Frame(), 66f, apertures: false),
         $"the {normal.x:+0;-0} sweep preserves open door and shell search margins");
-    Check(!Skip(new Cable(), 1000f) && !Skip(new Hull(), 1000f) &&
-        !Skip(new Fitting(), 1000f) && !Skip(new LandingPadCenter(), 1000f) &&
+    var network = new RocketNetwork(RocketState.Launching);
+    var run = new Cable { IsStraight = true, StraightUnitLength = 10 };
+    Check(Skip(new Cable(), 1000f) && Skip(new Fitting(), 1000f) &&
+        !Skip(run, 7.5f) && Skip(run, 7.51f) && Skip(run, -5.5f) && !Skip(run, -5.49f) &&
+        !Skip(run, 1f, 233.49f) && Skip(run, 1f, 233.5f) &&
+        !Skip(new Cable { RocketNetwork = network }, 1000f) && !Skip(new Hull(), 1000f) &&
+        !Skip(new Fitting { RocketNetwork = network }, 1000f) && !Skip(new LandingPadCenter(), 1000f) &&
         Skip(new SolarPanel(), 0f) && !Skip(new SolarPanel(), 2f),
         $"the {normal.x:+0;-0} sweep preserves long cables, rockets, visitors and the exact arrival edge");
+    bool SkipDuringFlood(Structure part)
+    {
+        part.CenterPosition = new Vector3(-1000 * normal.x, 21f, 1f);
+        return WaveImpact.OutsideSweep(part, normal, 0f, 2f, 228f, true, flooding: true);
+    }
+    Check(SkipDuringFlood(new Wall()) && SkipDuringFlood(new Door()) && SkipDuringFlood(new Frame()) &&
+        !SkipDuringFlood(new WindTurbineGenerator()) && !SkipDuringFlood(new Transformer()) &&
+        !SkipDuringFlood(new Autolathe { PrefabName = "StructureAutolathe" }) &&
+        !SkipDuringFlood(new Structure { PrefabName = "StructureStorageLocker" }) &&
+        SkipDuringFlood(new Cable()) && !SkipDuringFlood(new Cable { RocketNetwork = network }) &&
+        !SkipDuringFlood(new Hull()),
+        $"the {normal.x:+0;-0} sweep skips distant shell work during floods and keeps late damage checks");
+    Rocket.AllRockets.Remove(network.Rocket);
 }
 
 Structure[] targets =
@@ -79,6 +98,7 @@ Structure[] targets =
 ];
 Place(new Battery(), "StructureBattery");
 var weatherStation = Place(new Structure(), "StructureWeatherStation");
+var tideStation = Place(new Structure(), "StructureTidalWeatherStation");
 var miningHub = Place(new Structure(), "StructureNaniteMiningHub");
 Place(new Structure(), "StructurePipe");
 Place(new FiltrationMachine(), "StructureFiltrationLiquid");
@@ -104,6 +124,7 @@ Check(destroyed.Count == 0, "clients, other worlds and early fronts are inert");
 Sweep(0.5f, 1);
 Check(destroyed.SequenceEqual(targets), "only exposed devices in the crest are removed once, in sweep order");
 Check(pool.Contains(weatherStation) && weatherStation.DamageState.Total == 0, "exposed Weather Station survives the crest undamaged");
+Check(pool.Contains(tideStation) && tideStation.DamageState.Total == 0, "exposed Tidal Weather Station survives the crest undamaged");
 Check(pool.Contains(miningHub) && miningHub.DamageState.Total == 0, "Marvin's Mining Hub survives the crest undamaged");
 
 var fromEast = Place(new Transformer(), "StructureTransformerMediumReversed", new(-1, 21, 1));
@@ -160,6 +181,7 @@ var protectedTurbine = Place(new WindTurbineGenerator(), "StructureUprightWindTu
 TideArrivalProtection.Ids.Add(protectedTurbine.ReferenceId);
 var tidal = Place(new Structure(), "StructureMillerTideTidalTurbine", new(3, 21, 1));
 var station = Place(new Structure(), "StructureWeatherStation", new(3, 21, 1));
+var wetStation = Place(new Structure(), "StructureTidalWeatherStation", new(3, 21, 1));
 var wetHub = Place(new Structure(), "StructureNaniteMiningHub", new(3, 21, 1));
 TideRoomWater.Held[otherCell] = 20;
 TideRoomWater.Surface[cell] = 22;
@@ -174,7 +196,8 @@ Sweep(5, 6);
 Sweep(6, 7);
 Check(destroyed.SequenceEqual([upright, tall, lower]),
     "side-entry wave destroys upright, tall stand and submerged rotor exactly once after the crest");
-Check(wetHub.DamageState.Total == 0 && pool.SequenceEqual([roof, neighboring, protectedTurbine, tidal, station, wetHub]),
+Check(wetHub.DamageState.Total == 0 && wetStation.DamageState.Total == 0 &&
+    pool.SequenceEqual([roof, neighboring, protectedTurbine, tidal, station, wetStation, wetHub]),
     "dry roof, neighbor, arrival protection, tidal generator and weather station survive");
 TideArrivalProtection.Ids.Clear();
 TideRoomWater.Held.Clear();
@@ -187,6 +210,7 @@ rooms.Clear();
 TideRoomWater.Surface.Clear();
 WallSupportChecks.Run();
 CladdingChecks.Run();
+WaveDamageChecks.Run(Check);
 LockerChecks.Run(Check);
 ArrivalChecks.Run(Check);
 PlayerShelterChecks.Run(Check);
@@ -661,19 +685,35 @@ var drySoil = AtmosphericsController.World.Cells[soilGrid] = new Atmosphere { Vo
 Check(wash.CheckWashIn(soilGrid) && drySoil.LastAdded == null,
     "a breach over soil finishes without queuing fresh wash-in water");
 TerrainSystem.VoxelTerrain.Density.Remove(soilSample);
+foreach (int y in new[] { 17, 19 })
+{
+    var ground = new WorldGrid(new Vector3(103f, y, -11f));
+    var sample = new Vector3Int(102, y - 2, -12);
+    TerrainSystem.VoxelTerrain.Density.Add(sample, 255);
+    rooms[ground] = new();
+    Check(TideSoil.Touches(GridController.World, ground) &&
+        TideSoil.Absorbs(GridController.World, ground) == (y == 19),
+        $"a registered room absorbs water on exposed soil only at or above sea level (floor at {y - 1} m)");
+    rooms.Remove(ground);
+    Check(TideSoil.Absorbs(GridController.World, ground),
+        $"the same soil absorbs water outdoors (floor at {y - 1} m)");
+    TerrainSystem.VoxelTerrain.Density.Remove(sample);
+}
 foreach (double kelvin in new[] { 283.15d, 423.15d })
 {
     PlanetaryAtmosphereSimulation.AggregateTemperature = new(kelvin);
     var grid = new WorldGrid(new Vector3(101f, 3f, (float)kelvin));
     var atmosphere = AtmosphericsController.World.Cells[grid] = new Atmosphere { Volume = new(8000d) };
     Check(wash.CheckWashIn(grid) && atmosphere.LastAdded is { } water &&
-        Math.Abs(water.Water.Amount.Value - 160d / 9d) < 1e-8 &&
-        Math.Abs(water.PollutedWater.Amount.Value - 1440d / 9d) < 1e-8 &&
+        Math.Abs(water.Water.Amount.Value - 16d / 9d) < 1e-8 &&
+        Math.Abs(water.PollutedWater.Amount.Value - 1584d / 9d) < 1e-8 &&
         Math.Abs(water.TotalEnergy / water.HeatCapacity - kelvin) < 1e-8,
         $"breach wash-in adds 1,600 litres at the current {kelvin} K during the same wave");
 }
 
 TerrainShelterChecks.Run(Check);
+BuriedEquipmentChecks.Run(Check);
+MountShelterChecks.Run(Check);
 RollCoverChecks.Run(Check);
 
 internal class DynamicShuttleStandIn : DynamicThing;

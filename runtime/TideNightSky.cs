@@ -15,14 +15,17 @@ internal sealed class TideNightSky : IDisposable
     private const int Columns = 128, Rows = 64;
     private const int Sectors = 96, Rings = 40;
     private const float Disc = 0.62f;
-    private readonly Texture2D skyTexture, moonTexture;
-    private readonly Material stars, moon;
-    private readonly Mesh dome, face;
+    private readonly Texture2D skyTexture;
+    private readonly Material stars;
+    private readonly Mesh dome;
+    private Texture2D moonTexture;
+    private Material moon;
+    private Mesh face;
     private readonly int[] domeTriangles = GridTriangles(Columns, Rows);
     private readonly Color32[] skyColors = new Color32[(Rows + 1) * (Columns + 1)];
     private readonly float[] horizonFade = new float[Rows + 1];
-    private readonly Color32[] shades = new Color32[(Rings + 3) * (Sectors + 1)];
-    private readonly Vector2[] normals = new Vector2[(Rings + 1) * (Sectors + 1)];
+    private Color32[] shades;
+    private Vector2[] normals;
     private readonly List<MeshRenderer> nativeStars = new(2);
     private Camera skyCamera;
     private int coverage = -1;
@@ -43,12 +46,8 @@ internal sealed class TideNightSky : IDisposable
             Shader shader = Shader.Find("Sprites/Default");
             skyTexture = TideSkyClouds.LoadTexture(folder, Textures + "MidnightSky.png", "Miller's Tide stars");
             skyTexture.wrapModeV = TextureWrapMode.Clamp;
-            moonTexture = TideSkyClouds.LoadTexture(folder, Textures + "TideMoon.png", "Miller's Tide moon");
-            moonTexture.wrapMode = TextureWrapMode.Clamp;
             stars = TideSkyClouds.MakeMaterial(shader, skyTexture, (int)RenderQueue.Transparent - 52);
-            moon = TideSkyClouds.MakeMaterial(shader, moonTexture, (int)RenderQueue.Transparent - 51);
             dome = MakeDome();
-            face = MakeFace();
             Camera.onPostRender += RestoreNativeStars;
         }
         catch
@@ -122,6 +121,9 @@ internal sealed class TideNightSky : IDisposable
         // so stars can't bleed through both layers halfway through the fade.
         opacity = Mathf.Max(opacity, TideMoon.Eclipse);
         if (opacity <= 0.003f) return;
+        // An orbital start or a rocket in transit can draw thousands of
+        // star frames without ever using the surface Moon.
+        if (!face) LoadMoon();
         byte haloAlpha = (byte)(255f * TideMoon.Fraction * (1f - approach) + 0.5f);
         bool updateFace = phase != TideMoon.Phase || linearColors != linear;
         if (updateFace)
@@ -184,6 +186,12 @@ internal sealed class TideNightSky : IDisposable
     {
         var points = new Vector3[(Columns + 1) * (Rows + 1)];
         var uv = new Vector2[points.Length];
+        Span<Vector2> bearings = stackalloc Vector2[Columns + 1];
+        for (int k = 0; k <= Columns; k++)
+        {
+            float angle = k == Columns ? -Mathf.PI : ((float)k / Columns - 0.5f) * 2f * Mathf.PI;
+            bearings[k] = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
+        }
         for (int j = 0, i = 0; j <= Rows; j++)
         {
             float v = (float)j / Rows;
@@ -193,8 +201,7 @@ internal sealed class TideNightSky : IDisposable
             for (int k = 0; k <= Columns; k++, i++)
             {
                 float u = (float)k / Columns;
-                float angle = k == Columns ? -Mathf.PI : (u - 0.5f) * 2f * Mathf.PI;
-                points[i] = new Vector3(Mathf.Sin(angle) * radius, height, Mathf.Cos(angle) * radius);
+                points[i] = new Vector3(bearings[k].x * radius, height, bearings[k].y * radius);
                 uv[i] = new Vector2(u, v);
             }
         }
@@ -202,24 +209,36 @@ internal sealed class TideNightSky : IDisposable
             vertices = points, uv = uv, triangles = domeTriangles };
     }
 
-    private Mesh MakeFace()
+    private void LoadMoon()
     {
+        string folder = Path.GetDirectoryName(typeof(TideNightSky).Assembly.Location);
+        moonTexture = TideSkyClouds.LoadTexture(folder, Textures + "TideMoon.png", "Miller's Tide moon");
+        moonTexture.wrapMode = TextureWrapMode.Clamp;
+        moon = TideSkyClouds.MakeMaterial(Shader.Find("Sprites/Default"), moonTexture, (int)RenderQueue.Transparent - 51);
+        shades = new Color32[(Rings + 3) * (Sectors + 1)];
+        normals = new Vector2[(Rings + 1) * (Sectors + 1)];
         var points = new Vector3[shades.Length];
         var uv = new Vector2[points.Length];
+        Span<Vector2> bearings = stackalloc Vector2[Sectors + 1];
+        for (int k = 0; k <= Sectors; k++)
+        {
+            float angle = k * (2f * Mathf.PI / Sectors);
+            bearings[k] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+        }
         for (int j = 0, i = 0; j <= Rings + 2; j++)
         {
             float latitude = j * (0.5f * Mathf.PI / Rings);
             float radius = j <= Rings ? Disc * Mathf.Sin(latitude) : j == Rings + 1 ? Disc + 0.002f : 1f;
+            float elevation = Mathf.Cos(latitude);
             for (int k = 0; k <= Sectors; k++, i++)
             {
-                float angle = k * (2f * Mathf.PI / Sectors);
-                float x = radius * Mathf.Cos(angle), y = radius * Mathf.Sin(angle);
+                float x = radius * bearings[k].x, y = radius * bearings[k].y;
                 points[i] = new Vector3(x, y, 0f);
                 uv[i] = new Vector2(0.5f + x * 0.5f, 0.5f + y * 0.5f);
-                if (j <= Rings) normals[i] = new Vector2(x / Disc, Mathf.Cos(latitude));
+                if (j <= Rings) normals[i] = new Vector2(x / Disc, elevation);
             }
         }
-        return new Mesh { name = "Miller's Tide lunar disc", hideFlags = HideFlags.HideAndDontSave,
+        face = new Mesh { name = "Miller's Tide lunar disc", hideFlags = HideFlags.HideAndDontSave,
             vertices = points, uv = uv, triangles = GridTriangles(Sectors, Rings + 2) };
     }
 

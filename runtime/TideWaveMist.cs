@@ -52,7 +52,7 @@ internal sealed class TideWaveMist : IDisposable
         float waveAnchor, float waveTime, Vector3[] waveVertices, int columns,
         float daylight, float crosswind, Bounds? shelter,
         float compressionStart, float compressionEnd, TideOceanCoast coast, TideStructureImpactFeedback.SprayContact? structureContact,
-        IReadOnlyList<Bounds> roomVolumes = null)
+        IReadOnlyList<Bounds> roomVolumes = null, bool king = false)
     {
         if (lastFrame == Time.frameCount && lastCamera == camera)
             return;
@@ -66,6 +66,7 @@ internal sealed class TideWaveMist : IDisposable
             Mathf.Max(0.1f, camera.nearClipPlane), compressionStart, compressionEnd - compressionStart);
         Vector3 across = Vector3.Cross(Vector3.up, forward);
         Vector3 origin = across * waveAnchor + forward * front + Vector3.up * seaLevel;
+        float tailSeconds = (float)TideSchedule.TailSeconds * (king ? 2f : 1f);
         float observerLateral = Vector3.Dot(view.Eye, across);
         int nearestLane = Mathf.RoundToInt(observerLateral / LaneSpacing);
         byte light = (byte)Mathf.RoundToInt(Mathf.Lerp(182f, 236f, daylight));
@@ -97,6 +98,11 @@ internal sealed class TideWaveMist : IDisposable
 
                 band.Place(waveVertices, columns, origin, forward, across, source.Lateral - waveAnchor,
                     age, variation, crosswind, out Vector3 center, out Vector3 span, out Vector3 vertical);
+                if (king)
+                {
+                    vertical *= 1.25f;
+                    fade = Mathf.Min(1f, fade * 1.3f);
+                }
                 Vector3 relative = center - view.Eye;
                 float distance = relative.magnitude;
                 float halfWidth = .5f * span.magnitude;
@@ -114,12 +120,12 @@ internal sealed class TideWaveMist : IDisposable
         }
 
         AddBowFoam(waveVertices, columns, forward, across, front, seaLevel, waveAnchor, waveTime, light, shelter, view);
-        foreach (TideWaveShore.ShoreContact contact in shore.ContactsNear(coast, view.Eye, forward, across, front, seaLevel))
+        foreach (TideWaveShore.ShoreContact contact in shore.ContactsNear(coast, view.Eye, forward, across, front, seaLevel, tailSeconds))
         {
             float age = (front - Vector3.Dot(contact.Point, forward)) / TideWaveShore.CrestSpeed;
             AddImpactSpray(contact.Point, forward, across, age + 0.28f, Mathf.Lerp(0.45f, 1f, contact.Steepness),
                 contact.Seed, light, shelter, view);
-            AddRetreatFoam(contact, TideWaveShore.FoamAge(age), light, shelter, view);
+            AddRetreatFoam(contact, TideWaveShore.FoamAge(age, tailSeconds), light, shelter, view);
         }
 
         if (structureContact is TideStructureImpactFeedback.SprayContact hit && hit.Direction == forward.x)

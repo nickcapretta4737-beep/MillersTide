@@ -5,7 +5,6 @@ using System.Reflection;
 using Assets.Scripts;
 using Assets.Scripts.GridSystem;
 using Assets.Scripts.Networking;
-using Assets.Scripts.Objects.Entities;
 using LaunchPadBooster.Networking;
 using UnityEngine;
 
@@ -22,6 +21,7 @@ internal sealed class TideSurgeNetwork : IDisposable
     private static volatile TideSurgeNetwork active;
     private static bool registered;
     private readonly List<TideSurgeCell> pending = new();
+    private readonly TideWaterObservers observers = new();
     private readonly TideSurgeCell[] outgoing = new TideSurgeCell[MaxPacket];
     private bool accepting, warned;
     private long sequence, received, senderId;
@@ -49,6 +49,7 @@ internal sealed class TideSurgeNetwork : IDisposable
             return;
         var clients = NetworkBase.Clients;
         if (clients.Count == 0 || !TideSurgeMessage.Valid(batch)) return;
+        observers.Begin();
         for (int i = clients.Count - 1; i >= 0; i--)
         {
             try
@@ -57,24 +58,17 @@ internal sealed class TideSurgeNetwork : IDisposable
                 var client = clients[i];
                 if (client == null || client.IsHost || client.state != ClientState.Ready || client.ClientId == 0)
                     continue;
-                foreach (Human player in Human.AllHumans)
+                if (!observers.Find(client.ClientId, out Vector3 eye)) continue;
+                int count = 0;
+                foreach (var cell in batch)
                 {
-                    if (!player || player.OwnerClientId != client.ClientId || player.IsBeingDestroyed || player.IsDead)
-                        continue;
-                    Vector3 eye = player.CenterPosition;
-                    if (!float.IsFinite(eye.sqrMagnitude)) continue;
-                    int count = 0;
-                    foreach (var cell in batch)
-                    {
-                        if ((cell.Grid.ToVector3() - eye).sqrMagnitude > Radius * Radius) continue;
-                        outgoing[count++] = cell;
-                        if (count != MaxPacket) continue;
-                        SendPacket(client, count);
-                        count = 0;
-                    }
-                    if (count > 0) SendPacket(client, count);
-                    break;
+                    if ((cell.Grid.ToVector3() - eye).sqrMagnitude > Radius * Radius) continue;
+                    outgoing[count++] = cell;
+                    if (count != MaxPacket) continue;
+                    SendPacket(client, count);
+                    count = 0;
                 }
+                if (count > 0) SendPacket(client, count);
             }
             catch (Exception error)
             {

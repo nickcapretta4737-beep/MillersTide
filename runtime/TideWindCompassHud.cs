@@ -28,9 +28,9 @@ internal sealed class TideWindCompassHud : IDisposable
         if (heading != lastHeading || lastSpeed != displayedSpeed || lastGale != gale ||
             !ReferenceEquals(measuredStyle, statusStyle))
         {
-            string headingText = FormatHeading(heading);
-            label.text = gale ? $"DAWN GALE  •  {displayedSpeed} m/s  •  {headingText}" :
-                $"{(displayedSpeed / 10f).ToString("F1", CultureInfo.InvariantCulture)} m/s  •  {headingText}";
+            label.text = heading < 0 && displayedSpeed == 0 ? "0.0 m/s  •  CALM" :
+                gale ? $"DAWN GALE  •  {displayedSpeed} m/s  •  {FormatHeading(heading)}" :
+                $"{(displayedSpeed / 10f).ToString("F1", CultureInfo.InvariantCulture)} m/s  •  {FormatHeading(heading)}";
             lastSpeed = displayedSpeed;
             lastGale = gale;
             labelWidth = Mathf.Ceil(statusStyle.CalcSize(label).x);

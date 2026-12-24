@@ -1,3 +1,11 @@
+using System;
+using System.Collections.Generic;
+using Assets.Scripts;
+using Assets.Scripts.GridSystem;
+using Assets.Scripts.Objects;
+using Assets.Scripts.Objects.Structures;
+using Assets.Scripts.Util;
+using Objects.Structures;
 using TerrainSystem;
 using UnityEngine;
 
@@ -126,6 +134,87 @@ internal static class TideTerrainShelter
         if (natural.Depth > depth)
             depth = natural.Depth;
         return natural.Density;
+    }
+
+    // A rock shelter is not necessarily a Stationeers Room. For targets
+    // that require a closed hangar, follow side passages too. A cliff or
+    // an overhang by itself does not count. Never cache across wave slices.
+    internal sealed class Enclosures
+    {
+        private const int SearchLimit = 2048;
+        private readonly Dictionary<Grid3, bool> results = new();
+        private readonly HashSet<Grid3> seen = new();
+        private readonly List<Grid3> queue = new();
+        private int remaining;
+
+        internal void BeginSweep()
+        {
+            Invalidate();
+            remaining = SearchLimit * 2;
+        }
+
+        internal void Invalidate() => results.Clear();
+
+        internal bool Contains(Vector3 point)
+        {
+            if (!float.IsFinite(point.sqrMagnitude) || VoxelTerrain.Octree?.Root == null ||
+                VoxelTerrain.ReadOnlyOctree == null || !TryGetCell(point, out _)) return false;
+            if (IsPackedInRock(point)) return true;
+            Grid3 start = new WorldGrid(point).Value;
+            if (results.TryGetValue(start, out bool enclosed)) return enclosed;
+            if (remaining <= 0) return false;
+            if (!HasRockRoof(start.ToVector3())) return results[start] = false;
+
+            var world = GridController.World;
+            Span<Grid3> adjacent = stackalloc Grid3[GridController.CARDINAL_NEIGHBOUR_COUNT];
+            Span<Vector3> samples = stackalloc Vector3[4];
+            seen.Clear();
+            queue.Clear();
+            seen.Add(start);
+            queue.Add(start);
+            for (int i = 0; i < queue.Count; i++)
+            {
+                // On an incomplete search leave the normal exposure rules in
+                // force. Never infer safety just because the work limit ran out.
+                if (remaining-- <= 0) return false;
+                Grid3 from = queue[i];
+                int count = 0;
+                GridController.PopulateGridNeighbours(adjacent, ref count, from);
+                for (int j = 0; j < count; j++)
+                {
+                    Grid3 next = adjacent[j];
+                    if (next.y < 0 || seen.Contains(next)) continue;
+                    Grid3 face = from.Middle(next);
+                    if (!world.IsVoxelFaceOpen(from, next, face, samples) ||
+                        Sealed(world, face, next)) continue;
+                    if (results.TryGetValue(next, out enclosed)) return Remember(enclosed);
+                    if (!TryGetCell(next.ToVector3(), out _) ||
+                        next.y > from.y && !HasRockRoof(next.ToVector3())) return Remember(false);
+                    if (queue.Count >= SearchLimit) return false;
+                    seen.Add(next);
+                    queue.Add(next);
+                }
+            }
+            return Remember(true);
+        }
+
+        private static bool Sealed(GridController world, Grid3 face, Grid3 next)
+        {
+            // The equipment being checked may itself fill its cell. Only
+            // architecture can close a path, never a machine or ship hull.
+            if (world.Get<Structure>(next, StructureElement.Center) is Frame frame &&
+                WaveImpact.IsIntactSeal(frame)) return true;
+            foreach (var panel in world.GetFaceStructures(face))
+                if (panel is Wall or Door or Cladding && panel is not Door { IsOpen: true } &&
+                    WaveImpact.IsIntactSeal(panel)) return true;
+            return false;
+        }
+
+        private bool Remember(bool enclosed)
+        {
+            foreach (Grid3 cell in queue) results[cell] = enclosed;
+            return enclosed;
+        }
     }
 
     internal static bool IsTerrainLocked(Vector3 center)

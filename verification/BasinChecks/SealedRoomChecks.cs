@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using Assets.Scripts;
 using Assets.Scripts.Atmospherics;
@@ -41,7 +42,7 @@ internal static class SealedRoomChecks
                 AtmosphericsController.World.CloneGlobalAtmosphere(grid, allowCrewModules: false);
     }
 
-    private static void Seal(Basin basin)
+    internal static void Seal(Basin basin)
     {
         BeforeRoomChecks(new RoomEvaluator());
         Register(basin.Volume);
@@ -103,9 +104,11 @@ internal static class SealedRoomChecks
         double retained = RoomLitres();
         check(!TideRoomWater.TakeCurrents(basin.World).Any(c => c.Grid == doorway.Value),
             "the active sea feed is excluded even when an inlet samples it");
+        check(basin.Water.Winter.Supplied(doorway), "the open ocean doorway cannot continuously produce ice");
         door.IsOpen = false;
         neighbors.Remove(ocean);
         for (int i = 0; i < 4; i++) Basin.Mix();
+        check(!basin.Water.Winter.Supplied(doorway), "a closed ocean doorway restores normal room freezing");
         check(Math.Abs(RoomLitres() - retained) < 1e-6,
             "closing a partially flooded room immediately cuts off the ocean supply");
         door.IsOpen = true;
@@ -128,8 +131,85 @@ internal static class SealedRoomChecks
         check(basin.Volume.All(Full), "reopening the submerged doorway after draining floods the room again");
     }
 
+    private static void SubmergedBoundary(Action<bool, string> check)
+    {
+        var basin = new Basin(x: -289, y: 3, width: 16, length: 16, depth: 8, roof: true);
+        RegisterConnectedRoom(basin);
+        var rooms = RoomController.World;
+        var air = AtmosphericsController.World;
+        var evaluator = new RoomEvaluator();
+        Basin.Mix();
+        if (Environment.GetEnvironmentVariable("TIDE_INGRESS_BENCH") == "1")
+        {
+            foreach (bool edit in new[] { true, false })
+            {
+                var samples = new double[61];
+                for (int i = -10; i < samples.Length; i++)
+                {
+                    rooms.RoomReads = air.LocalLookups = 0;
+                    long start = Stopwatch.GetTimestamp();
+                    if (edit) BeforeRoomChecks(evaluator);
+                    Basin.Mix();
+                    if (i >= 0) samples[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                }
+                Array.Sort(samples);
+                Console.WriteLine($"BENCH dry submerged {basin.Volume.Count} cells, edit={edit}, median {samples[30]:F3}ms, " +
+                    $"{rooms.RoomReads} room reads, {air.LocalLookups} atmosphere reads");
+            }
+        }
+
+        BeforeRoomChecks(evaluator);
+        rooms.RoomReads = air.LocalLookups = 0;
+        Basin.Mix();
+        int afterEdit = rooms.RoomReads;
+        Basin.Mix();
+        rooms.RoomReads = air.LocalLookups = 0;
+        Basin.Mix();
+        check(basin.Volume.All(Dry) && afterEdit <= basin.Volume.Count &&
+            rooms.RoomReads <= 676 && air.LocalLookups <= 676,
+            "a dry submerged room looks up at most its 256 floor and seven 60-cell rim layers between edits");
+
+        // Move a hole without changing the number of cells. Its only
+        // unobstructed opening is on the top layer, just below sea level.
+        var first = basin.At(4, 7, 4);
+        var room = rooms.RoomLookup[first];
+        BeforeRoomChecks(evaluator);
+        rooms.RoomLookup.Remove(first);
+        // Use a sealed plug to isolate the doorway test. A rock face would seep.
+        foreach (var side in Grid3.Cardinal)
+            basin.World.AssignFace(first.Middle(first + side), new Assets.Scripts.Objects.Structure());
+        Basin.Mix();
+        var hole = basin.At(7, 7, 8);
+        var entry = hole + Grid3.East;
+        BeforeRoomChecks(evaluator);
+        rooms.RoomLookup[first] = room;
+        foreach (var side in Grid3.Cardinal) basin.World.AssignFace(first.Middle(first + side), null);
+        rooms.RoomLookup.Remove(hole);
+        foreach (var side in Grid3.Cardinal)
+            if (side != Grid3.East)
+                basin.World.AssignFace(hole.Middle(hole + side), new Assets.Scripts.Objects.Structure());
+        var door = basin.World.AddDoor(hole.Middle(entry));
+        door.IsOpen = false;
+        Basin.Mix();
+        Basin.Mix();
+        check(basin.Volume.All(Dry), "a new hole with a closed inner door leaves the base dry");
+        door.IsOpen = true;
+        double crossing = (TideSchedule.HalfReach + entry.ToVector3().x) / TideSchedule.CrestSpeed;
+        try
+        {
+            TideSchedule.SetOceanFrame(new TideSchedule.Frame(100, 0, crossing - 20, 1200));
+            Basin.Mix();
+            check(basin.Volume.All(Dry), "drawdown exposes the new opening without another room edit");
+        }
+        finally { TideSchedule.SetOceanFrame(null); }
+        Basin.Mix();
+        check(!Dry(new WorldGrid(entry)) && Dry(new WorldGrid(hole)),
+            "the returning sea reaches a moved opening even when the submerged cell count stays the same");
+    }
+
     internal static void Run(Action<bool, string> check)
     {
+        SubmergedBoundary(check);
         var dirt = new Basin(y: 15, depth: 1, omit: (0, -1, 0));
         var patch = new WorldGrid(dirt.At(0, 0, 0));
         var voxel = new UnityEngine.Vector3Int(patch.Value.x / 10, 13, patch.Value.z / 10);
@@ -137,9 +217,8 @@ internal static class SealedRoomChecks
         try
         {
             Seal(dirt);
-            check(Dry(patch) && CellAt(patch).GasMixture.Gas.Quantity.Value == 350d &&
-                dirt.Volume.Where(g => g != patch).All(Full),
-                "a newly sealed room keeps floodwater over its frames without expelling air over exposed earth");
+            check(dirt.Volume.All(Full),
+                "a newly sealed ocean room traps existing water even over saturated soil");
         }
         finally { TerrainSystem.VoxelTerrain.Live.Remove(voxel); }
 
@@ -185,6 +264,15 @@ internal static class SealedRoomChecks
         basin.World.SolidCells.Remove(frame.Value);
         Seal(basin);
         check(basin.Volume.All(Dry), "removing an internal frame in a dry underwater room creates no seawater");
+
+        basin = new Basin(y: 17, width: 1, length: 1);
+        Register([new WorldGrid(basin.At(0, 1, 0))]);
+        BeforeRoomChecks(new RoomEvaluator());
+        RoomController.World.RoomLookup.Clear();
+        Register(basin.Volume);
+        Basin.Mix();
+        check(basin.Volume.All(Dry),
+            "a newly listed underwater cell stays dry when a later above-water cell belonged to the old room");
 
         basin = new Basin(y: 17);
         Seal(basin);

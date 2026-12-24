@@ -60,6 +60,9 @@ internal sealed partial class TideSkyClouds : IDisposable
     private Vector3? horizonView;
     private int horizonStart;
     private float lastNightGlow = -1f;
+    private Vector2 lastSunward;
+    private Color lastSunlight;
+    private float lastDaylight, lastOpacity, lastNightHaze;
     private bool horizonLinear;
     private float stormCover;
     private float galeBlend;
@@ -268,10 +271,20 @@ internal sealed partial class TideSkyClouds : IDisposable
         // After twilight, only the blue haze remains. Preserve it on the mesh
         // until weather, immersion, altitude or color space changes.
         float glow = opacity * nightHaze;
-        if (sunlight.a != 0f || glow != lastNightGlow || linear != horizonLinear)
+        // During twilight camera rotation still changes projection every
+        // frame, even when the sky clock has not advanced since the last draw.
+        bool changed = sunlight.a == 0f ? glow != lastNightGlow :
+            lastNightGlow >= 0f || !sunward.Equals(lastSunward) || !sunlight.Equals(lastSunlight) ||
+            daylight != lastDaylight || opacity != lastOpacity || nightHaze != lastNightHaze;
+        if (changed || linear != horizonLinear)
         {
             UpdateHorizonColors(sunward, sunlight, daylight, opacity, nightHaze, linear);
             lastNightGlow = sunlight.a == 0f ? glow : -1f;
+            lastSunward = sunward;
+            lastSunlight = sunlight;
+            lastDaylight = daylight;
+            lastOpacity = opacity;
+            lastNightHaze = nightHaze;
             horizonLinear = linear;
         }
         Matrix4x4 world = Matrix4x4.TRS(camera.transform.position, Quaternion.identity, Vector3.one * camera.farClipPlane);
@@ -419,7 +432,19 @@ internal sealed partial class TideSkyClouds : IDisposable
             !SameTint(sunKey, upload.SunColor) || (lit && (sunward - upload.Sunward).sqrMagnitude > 0.00001f))
         {
             float flashReachSquared = flashReach * flashReach;
-            for (int index = 0; index < Surface.Length; index++)
+            float rimFade = 1f - Mathf.Clamp01(flash);
+            if (!lit && !hasFlash)
+            {
+                // All vertices in a ring share an edge fade. Without a
+                // directional light their packed colors are identical.
+                for (int start = 0, end = 1; start < Surface.Length; start = end, end += Segments)
+                {
+                    baseColor.a = opacity * EdgeFade[start];
+                    Color32 packed = baseColor;
+                    for (int j = start; j < end; j++) colors[j] = packed;
+                }
+            }
+            else for (int index = 0; index < Surface.Length; index++)
             {
                 Vector3 point = Surface[index];
                 Color tint = baseColor;
@@ -435,7 +460,7 @@ internal sealed partial class TideSkyClouds : IDisposable
                     if (showRim)
                     {
                         Color edge = sunlight;
-                        edge.a *= (0.18f + 0.82f * amount) * opacity * EdgeFade[index] * (1f - Mathf.Clamp01(flash));
+                        edge.a *= (0.18f + 0.82f * amount) * opacity * EdgeFade[index] * rimFade;
                         rimColors[index] = edge;
                     }
                 }

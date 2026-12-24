@@ -7,13 +7,16 @@
     <NoWarn>$(NoWarn);0649</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../runtime/TideClimate.cs" />
     <Compile Include="../../runtime/TideOceanTemperature.cs" />
     <Compile Include="../../runtime/TideSeawater.cs" />
     <Compile Include="../../runtime/TideTerrainShelter.cs" />
     <Compile Include="../../runtime/TideSchedule.cs" />
     <Compile Include="../../runtime/WaveImpact.cs" />
+    <Compile Include="../../runtime/CableWaveImpact.cs" />
     <Compile Include="../../runtime/TideSoil.cs" />
     <Compile Include="../../runtime/TideFrameProtection.cs" />
+    <Compile Include="../../runtime/TideFloodPrinterDamage.cs" />
     <Compile Include="../../runtime/PlayerWaveImpact.cs" />
     <Compile Include="../../runtime/RocketWaveImpact.cs" />
     <Compile Include="../../runtime/TradeWaveImpact.cs" />

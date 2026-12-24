@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace MillersTide;
 
-internal sealed class TideMannedRoutes : IDisposable
+internal sealed partial class TideMannedRoutes : IDisposable
 {
     private const string SpaceMapId = "MillerTideSpaceMap";
 
@@ -51,6 +51,7 @@ internal sealed class TideMannedRoutes : IDisposable
             Dispose();
             throw;
         }
+        InstallTargetChecks();
     }
 
     // Both map panels, the host avionics and boarding checks use this method
@@ -88,25 +89,42 @@ internal sealed class TideMannedRoutes : IDisposable
         }
     }
 
-    private static bool UsableMount(SpaceMap map, SpaceMapNode node)
+    private static bool UsableMount(SpaceMap map, SpaceMapNode node) => MountProblem(map, node) == null;
+
+    // Use the same validation for the map hint and for host permission.
+    internal static string MountProblem(SpaceMap map, SpaceMapNode node)
     {
+        const string unavailable = "Launch mount unavailable. Reopen the chart after the mount syncs.";
         if (node?.NodeType is not (NodeType.LaunchPad or NodeType.LowOrbitLaunchPad) ||
             node.BeingDestroyed || !node.IsCharted || node.Owner is not LaunchMount mount || !mount ||
-            mount.IsBeingDestroyed || mount.IsBroken || mount.SpaceMapNode != node ||
-            mount.BuildStates is not { Count: > 0 } || mount.CurrentBuildStateIndex < 0)
-            return false;
+            mount.IsBeingDestroyed || mount.SpaceMapNode != node ||
+            mount.BuildStates is not { Count: > 0 }) return unavailable;
+        if (mount.IsBroken || mount.CurrentBuildStateIndex < 0)
+            return "Repair the launch mount before a crewed landing.";
 
+        // The mount prefab determines its chart link. A regular pad built
+        // on an asteroid still goes through Entry, regardless of altitude.
+        // Joining clients deserialize the graph without caching LowOrbitHubNode.
         bool orbital = node.NodeType == NodeType.LowOrbitLaunchPad;
-        var parent = orbital ? map.LowOrbitHubNode : map.EntryNode;
-        if (parent == null || parent.BeingDestroyed || node.ParentConnection?.Parent != parent ||
-            mount.IsOrbital != orbital || WorldManager.HasGravityAtHeight(mount.Position.y) == orbital)
-            return false;
+        var parent = node.ParentConnection?.Parent;
+        if (mount.IsOrbital != orbital || parent == null || parent.BeingDestroyed ||
+            map.EntryNode is not { BeingDestroyed: false }) return unavailable;
+        if (orbital)
+        {
+            if (parent.NodeType != NodeType.LowOrbitHub || parent.ParentConnection?.Parent != map.EntryNode ||
+                !map.Nodes.Contains(parent)) return unavailable;
+        }
+        else if (parent != map.EntryNode) return unavailable;
 
         // IsStructureCompleted also accepts intermediate manufacturing stages.
         // The designated first Moon landing alone allows an unfinished pad.
         int last = mount.BuildStates.Count - 1;
-        return mount.CurrentBuildStateIndex == last ? mount.IsStructureCompleted :
-            orbital && mount.CurrentBuildStateIndex < last && TideFirstLanding.IsUnfinishedStarter(mount);
+        if (mount.CurrentBuildStateIndex == last) return mount.IsStructureCompleted ? null : unavailable;
+        if (mount.CurrentBuildStateIndex > last) return unavailable;
+        if (orbital && TideFirstLanding.IsUnfinishedStarter(mount)) return null;
+        return orbital
+            ? "Crewed landing requires a finished orbital mount. Weld this fitting or deploy a new payload."
+            : "Finish building this launch mount before a crewed landing.";
     }
 
     private static void CheckQueuedDeparture(Rocket __instance)

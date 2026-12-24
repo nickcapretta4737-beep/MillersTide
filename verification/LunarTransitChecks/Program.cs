@@ -62,7 +62,7 @@ static class Program
         Tick(1.1f);
         Check(!Transit.Draw() && root.Snaps == 1, "arrival did not settle");
 
-        root.Position = Spawn + Vector3.up * DepartureHeight;
+        root.Position = Spawn + Vector3.up * TideLunarRoute.DepartureHeight;
         Tick();
         Check(Transit.OnMap && !Transit.Draw(), "early departure");
         root.Position += Vector3.up;

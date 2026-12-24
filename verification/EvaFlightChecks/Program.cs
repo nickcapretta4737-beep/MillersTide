@@ -99,8 +99,7 @@ internal static class Program
         Guard(b => InputWindowBase.IsInputWindow = b);
         Guard(b => Stationpedia.IsOpenAndLocked = b);
         Guard(b => CharacterCustomisation.CharacterCustomisationManager.IsSceneLoaded = b);
-        Check(!Capture(false, false, true, false, true) && Capture(true, false, false, true, false) &&
-            !Capture(true, false, false, false, true), "Capture began mid-hold or outlived key-up");
+        Check(RollLeft == KeyCode.Q && RollRight == KeyCode.E && DescendKey == KeyCode.C, "Default EVA bindings");
         Console.WriteLine("PASS local pitch, yaw, Q/E roll, frame cap, authority, gravity, inventory and UI guards");
 
         var poll = Hook<Action>("Poll");
@@ -173,5 +172,86 @@ internal static class Program
         Check(cam.RotationY == 42f, "Rocket exit stole cinematic camera");
         CameraController.CinematicMode = false;
         Console.WriteLine("PASS C descent, tool conflict, one rotation per frame, suit camera, orbit up and key-up across landing");
+
+        pilot.Position.x = 0;
+        CameraController.IsThirdPerson = false;
+        cam.RotationX = cam.RotationY = 0;
+        RollLeft = KeyCode.J;
+        RollRight = KeyCode.L;
+        DescendKey = KeyCode.I;
+        Input.Down.UnionWith([KeyCode.Q, KeyCode.E, KeyCode.C]);
+        Input.Held.UnionWith(Input.Down);
+        poll();
+        value = 0;
+        descend(ref value);
+        Check(allow(KeyMap._Drop) && allow(KeyMap._SwapHands) && value == 0, "Former shortcuts still captured");
+        Input.Held.Clear();
+        Input.Down.Clear();
+        Input.Down.UnionWith([KeyCode.I, KeyCode.L]);
+        Input.Held.UnionWith(Input.Down);
+        for (int tick = 0; tick < 10; tick++)
+        {
+            Time.frameCount++;
+            poll();
+            Input.Down.Clear();
+            begin(cam);
+            look(cam);
+            end(cam);
+            finish(cam);
+        }
+        descend(ref value);
+        Check(Near(cam.MainCameraTransform.rotation * Vector3.up, Vector3.right) && value == 1, "Custom roll and descent");
+        Input.Held.Clear();
+        poll();
+        DescendKey = KeyCode.Q;
+        Input.Down.Add(KeyCode.Q);
+        Input.Held.UnionWith([KeyCode.Q, KeyCode.RightAlt]);
+        poll();
+        Check(allow(KeyMap._Drop), "Custom descent ignored Alt");
+        Input.Down.Clear();
+        Input.Held.Remove(KeyCode.RightAlt);
+        poll();
+        Check(allow(KeyMap._Drop), "Releasing Alt captured an existing hold");
+        Input.Down.Add(KeyCode.Q);
+        poll();
+        Check(!allow(KeyMap._Drop), "Custom descent dropped the held tool");
+        DescendKey = KeyCode.I;
+        Input.Down.Clear();
+        Input.Held.Add(KeyCode.I);
+        poll();
+        value = 0;
+        descend(ref value);
+        Check(!allow(KeyMap._Drop) && value == 0, "Rebinding transferred a held key or dropped the tool");
+        Input.Held.Clear();
+        Input.Up.Add(KeyCode.Q);
+        poll();
+        Check(!allow(KeyMap._Drop), "Rebinding leaked key-up");
+        Input.Up.Clear();
+        poll();
+        Check(allow(KeyMap._Drop), "Rebinding left hand action suppressed");
+        Console.WriteLine("PASS remapped roll, descent, Alt bypass, hand controls and rebinding mid-hold");
+
+        TideRocketEva.EvaKey = KeyCode.Q;
+        Input.Down.Add(KeyCode.Q);
+        Input.Held.Add(KeyCode.Q);
+        poll();
+        Check(allow(KeyMap._Drop), "Rebound rocket key blocked a normal hand action away from the rocket");
+        TideRocketEva.HasPrompt = true;
+        Input.Held.Add(KeyCode.LeftAlt);
+        poll();
+        Check(allow(KeyMap._Drop), "Rebound rocket key ignored Alt");
+        Input.Held.Remove(KeyCode.LeftAlt);
+        poll();
+        Check(!allow(KeyMap._Drop), "Rebound rocket key dropped a tool while boarding");
+        TideRocketEva.HasPrompt = false;
+        Input.Down.Clear();
+        Input.Held.Clear();
+        Input.Up.Add(KeyCode.Q);
+        poll();
+        Check(!allow(KeyMap._Drop), "Boarding key release dropped a tool");
+        Input.Up.Clear();
+        poll();
+        Check(allow(KeyMap._Drop), "Boarding key stayed suppressed");
+        Console.WriteLine("PASS rocket key swapped with hand action, Alt bypass and release after boarding");
     }
 }

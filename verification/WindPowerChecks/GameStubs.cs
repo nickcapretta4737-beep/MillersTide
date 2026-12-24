@@ -50,16 +50,47 @@ namespace UnityEngine
         public static readonly List<string> Warnings = new();
         public static void LogWarning(string message) => Warnings.Add(message);
     }
+    internal readonly record struct Quaternion(System.Numerics.Quaternion Value)
+    {
+        public static int Lookups, Interpolations;
+        public static Quaternion LookRotation(Vector3 direction, Vector3 up)
+        {
+            Lookups++;
+            return new(System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY,
+                MathF.Atan2(direction.x, direction.z)));
+        }
+        public static Quaternion Lerp(Quaternion from, Quaternion to, float fraction)
+        {
+            Interpolations++;
+            return new(System.Numerics.Quaternion.Lerp(from.Value, to.Value, Math.Clamp(fraction, 0, 1)));
+        }
+    }
     internal sealed record Transform(Vector3 position)
     {
+        public int RotationWrites;
+        public Quaternion rotation
+        {
+            get;
+            set { field = value; RotationWrites++; }
+        } = new(System.Numerics.Quaternion.Identity);
         public static implicit operator bool(Transform value) => value != null;
     }
     internal enum ForceMode { Acceleration }
     internal sealed class Rigidbody
     {
-        public Vector3 velocity => default;
+        public Vector3 velocity;
+        public bool useGravity = true;
+        public bool Sleeping;
+        public bool IsSleeping() => Sleeping;
         public bool isKinematic => false;
-        public void AddForce(Vector3 force, ForceMode mode) { }
+        public int Forces;
+        public Vector3 Applied;
+        public void AddForce(Vector3 force, ForceMode mode)
+        {
+            Sleeping = false;
+            Forces++;
+            Applied = force;
+        }
         public static implicit operator bool(Rigidbody value) => value != null;
     }
 }
@@ -85,7 +116,8 @@ namespace Assets.Scripts
     internal static class GameManager
     {
         public static GameState GameState = GameState.Running;
-        public static int FixedUpdateFrame => 1;
+        public static float DeltaTime = 1f / 60f;
+        public static int FixedUpdateFrame = 1;
         public static bool RunSimulation = true;
     }
     internal static class OrbitalSimulation
@@ -147,15 +179,18 @@ namespace Assets.Scripts.Objects
     internal class Item : DynamicThing;
     internal class DynamicThing : Thing
     {
+        public string PrefabName;
         public bool AtmosControl => true;
         public bool HasAuthority => true;
-        public bool IsBeingDragged => false;
+        public bool IsBeingDragged;
         public bool Joint => false;
         public bool OnConveyor => false;
         public bool IsForceKinematic => false;
         public object ParentSlot => null;
-        public Rigidbody ActiveRigidbody => null;
-        public Atmosphere WorldAtmosphere => null;
+        public readonly Rigidbody ActiveRigidbody = new();
+        private static readonly Atmosphere Air = new(new(100));
+        public int AirReads;
+        public Atmosphere WorldAtmosphere { get { AirReads++; return Air; } }
         public void PhysicsUpdate() { }
         public Vector3 GetStormWindVector() => default;
     }
@@ -211,5 +246,6 @@ namespace Objects
             Harmony.Callback<Rotation>(nameof(SetTurbineRotationSpeed))(this, ref speed);
             return speed;
         }
+        private void SetTurbineDirection(Vector3 direction) { }
     }
 }

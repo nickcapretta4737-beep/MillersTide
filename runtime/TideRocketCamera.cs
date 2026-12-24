@@ -164,21 +164,25 @@ internal sealed class TideRocketCamera : IDisposable
             partCount = count;
             clearance = HullRadius(seat, center);
         }
-        string stop = TideDestinationView.Flying ? "Flight" : TideDestinationView.ActiveId;
-        if (stop != lastStop)
+        bool travelling = TideDestinationView.Travelling;
+        string stop = travelling ? "Flight" : TideDestinationView.ActiveId;
+        if (entering || stop != lastStop)
         {
             lastStop = stop;
-            manualLook = false;
-            if (stop != null) TideDestinationView.Aim(out yaw, out pitch);
+            if (entering || !travelling)
+            {
+                manualLook = false;
+                if (stop != null) TideDestinationView.Aim(out yaw, out pitch);
+            }
         }
 
         // CacheCameraPosition can run several times per frame. Apply look once,
         // but always follow the current hull transform, even with a UI open.
-        if (lastLookFrame != Time.frameCount && !WorldManager.IsGamePaused && Application.isFocused &&
-            KeyManager.InputState == KeyInputState.Game && !Cursor.visible && !ConsoleWindow.IsOpen &&
-            !InputWindowBase.IsInputWindow && !Stationpedia.IsOpenAndLocked)
+        bool advance = lastLookFrame != Time.frameCount && !WorldManager.IsGamePaused && Application.isFocused;
+        if (advance) lastLookFrame = Time.frameCount;
+        if (advance && KeyManager.InputState == KeyInputState.Game && !Cursor.visible &&
+            !ConsoleWindow.IsOpen && !InputWindowBase.IsInputWindow && !Stationpedia.IsOpenAndLocked)
         {
-            lastLookFrame = Time.frameCount;
             if (Settings.CurrentData.MouseWheelZoom && (!EventSystem.current || !EventSystem.current.IsPointerOverGameObject()) &&
                 !InventoryManager.Instance.ActiveHand.Slot.Contains<Tablet>() &&
                 zoom.Scroll(Time.frameCount, Input.mouseScrollDelta.y, KeyManager.GetButton(KeyMap.ThirdPersonControl)))
@@ -197,22 +201,27 @@ internal sealed class TideRocketCamera : IDisposable
             if (KeyManager.HasAxis(ControllerMap.VerticalLook))
                 y = Mathf.Clamp(y + ControllerMap.VerticalLook.Output, -1f, 1f);
             if (Mathf.Abs(x) + Mathf.Abs(y) > .01f) manualLook = true;
-            if (!manualLook && TideDestinationView.Flying)
-            {
-                TideDestinationView.Aim(out float targetYaw, out float targetPitch);
-                float step = 80f * Mathf.Min(.05f, Time.unscaledDeltaTime);
-                yaw = Mathf.MoveTowardsAngle(yaw, targetYaw, step);
-                pitch = Mathf.MoveTowards(pitch, targetPitch, step);
-            }
             yaw = Mathf.Repeat(yaw + x * CameraController.CameraSensitivity, 360f);
             pitch = Mathf.Clamp(pitch + (Settings.CurrentData.InvertMouse ? y : -y) *
                 CameraController.CameraSensitivity, -60f, 60f);
+        }
+        if (advance && travelling && !manualLook)
+        {
+            TideDestinationView.Aim(out float targetYaw, out float targetPitch);
+            float step = 65f * Mathf.Min(.05f, Time.unscaledDeltaTime);
+            yaw = Mathf.MoveTowardsAngle(yaw, targetYaw, step);
+            pitch = Mathf.MoveTowards(pitch, targetPitch, step);
         }
 
         float distance = Mathf.Max(clearance, zoom.Advance(Time.frameCount, Time.unscaledDeltaTime));
         float limit = PitchLimit(clearance, distance);
         Quaternion rotation = Quaternion.Euler(Mathf.Clamp(pitch, -limit, limit), yaw, 0f);
-        camera.MainCameraTransform.SetPositionAndRotation(OrbitPosition(center, rotation, distance), rotation);
+        Vector3 eye = OrbitPosition(center, rotation, distance);
+        // Lag the framing a few degrees behind vertical motion, without
+        // changing the camera's distance from the hull or its clearance.
+        if (!manualLook && TideDestinationView.Vertical.Active)
+            rotation *= Quaternion.Euler(4f * TideDestinationView.Vertical.Trail, 0f, 0f);
+        camera.MainCameraTransform.SetPositionAndRotation(eye, rotation);
         CameraController.CameraRotation = rotation;
         return true;
     }

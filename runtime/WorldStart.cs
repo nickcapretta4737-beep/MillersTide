@@ -61,7 +61,10 @@ internal sealed class WorldStart : IDisposable
         if (__instance.Id != TidePlugin.WorldId)
             return;
 
-        TidePersistence.CorrosionEnabled = TideCorrosionChoice.Take();
+        var options = TideCorrosionChoice.Take();
+        TidePersistence.CorrosionEnabled = options.Corrosion;
+        TidePersistence.SeasonsEnabled = options.Seasons;
+        TidePersistence.SetSeepage(options.Seepage);
         // Only the new-world spawn path runs here. Keep world age at zero and
         // leave the XML clock reference intact for old saves and the dawn calendar.
         OrbitalSimulation.System.TotalRealTimeSeconds = 0d;

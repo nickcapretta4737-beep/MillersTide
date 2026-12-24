@@ -12,7 +12,7 @@
     <Compile Include="../../runtime/TideExpeditionLayout.cs;../../runtime/TideLunarFlight.cs" />
     <Compile Include="../../runtime/TideRocketEvaBerths.cs;../../runtime/TideRocketBerthService.cs" />
     <Compile Include="../../runtime/TideOrbitalClearance.cs;../../runtime/TideAsteroidLayout.Generated.cs;../../runtime/TideLunarSite.cs;../../runtime/TideLunarProjection.cs;../../runtime/TideLunarRoute.cs" />
-    <Compile Include="../../runtime/TideExpeditionPayload.cs" />
+    <Compile Include="../../runtime/TideExpeditionPayload.cs;../../runtime/TideLunarChart.cs" />
     <None Include="../../Mod/GameData/MillerTideCelestials.xml" Link="Nodes.xml" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="$(Managed)\Assembly-CSharp.dll" />
     <Reference Include="$(Managed)\UnityEngine.CoreModule.dll" />

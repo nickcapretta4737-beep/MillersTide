@@ -1,0 +1,73 @@
+define WS HASH("StructureWeatherStation")
+define Sensor HASH("Tide Sensor")
+define Gate HASH("StructureAirlockGate")
+define A HASH("Tide Gate")
+define B HASH("Storm Gate")
+move r6 -1
+loop:
+yield
+move r1 0
+move r2 0
+move r3 -1
+lbn r0 WS Sensor PrefabHash Sum
+bne r0 WS reset
+lbn r0 WS Sensor Power Maximum
+bne r0 1 reset
+lbn r0 WS Sensor On Maximum
+bne r0 1 reset
+lbn r0 WS Sensor Setting Maximum
+bnez r0 reset
+lbn r4 WS Sensor Time Minimum
+sub r0 r4 r4
+bnan r0 reset
+bltz r4 reset
+lbn r0 WS Sensor NextWeatherHash Maximum
+ble r4 30 wave
+beq r0 HASH("Wave") wave
+bgt r4 r6 prime
+blt r4 r6 live
+add r7 r7 1
+bge r7 3 drive
+j ready
+prime:
+move r6 r4
+move r7 3
+j drive
+live:
+move r6 r4
+move r7 0
+ready:
+move r1 1
+move r3 2
+beq r0 HASH("MillerTideDawnGale") drive
+move r2 1
+move r3 0
+j drive
+wave:
+move r3 1
+reset:
+move r6 -1
+drive:
+s db Setting r3
+beqz r1 moveA
+lbn r0 Gate A Open Minimum
+bne r0 1 moveA
+lbn r0 Gate A Idle Minimum
+bne r0 1 moveA
+sbn Gate A On 0
+j groupB
+moveA:
+sbn Gate A On 1
+sbn Gate A Open r1
+groupB:
+beqz r2 moveB
+lbn r0 Gate B Open Minimum
+bne r0 1 moveB
+lbn r0 Gate B Idle Minimum
+bne r0 1 moveB
+sbn Gate B On 0
+j loop
+moveB:
+sbn Gate B On 1
+sbn Gate B Open r2
+j loop

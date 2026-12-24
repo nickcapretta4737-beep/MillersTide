@@ -1,100 +1,110 @@
 # Miller's Tide changelog
 
-## 0.3.22 · Optional graphics
+## 0.3.50 · Weather Station IC10
 
-- Optional Compute Shaders 0.2.0 adds ocean, sky, underwater and orbital effects. Press F8 to compare and F9 for performance details.
-- The map and server run independently. No changes to saves or simulation.
+- Open the Storm Lookup Table or search Stationpedia by storm name, event ID or signed hash. Each event has an IC10 example.
+- Open IC10 Door Controls to program two Small Hangar Door groups. WaveAndGaleDoors.ic10 also turns off idle motors once the doors open.
 
-## 0.3.21 · Rocket journeys and orbital bases
+## 0.3.49 · Water seepage controls
 
-- Watch planets recede and approach as you fly. Creative chart travel runs at triple speed.
-- Spacewalk at eight remote sites, including a salvageable satellite near Mann.
-- Survival crews need an orbital mount at every space stop, including Endurance. Send an uncrewed rocket with an Orbital Launch Mount Payload and deploy it there first.
-- On the Moon, follow the glowing outline to the starter fitting. Weld it before leaving in Survival. Creative finishes it at touchdown.
+- Water seepage starts on. Uncheck it on the difficulty screen or use F3 to run seepage off or seepage on. The world remembers your choice.
+- Hosts can run clearroomwater in F3 to remove loose clean and polluted water from all rooms once. Stored water stays put. Waves and open breaches can refill rooms.
 
-## 0.3.20 · Water and sky performance
+## 0.3.48 · Frozen puddles
 
-- Reduced the work of drawing flooded windows, moving water, ocean shorelines and clouds.
-- The `tideperf` command now reports the 99th percentile frame time and the share of frames that meet the 90 FPS target.
+- Winter air arrives dry. Existing moisture clears as outdoor air mixes.
+- Aim a powered mining drill at a frozen polluted puddle and hold Primary Action. Release before digging the ground beneath it.
+- At 30 loose water ice stacks, collect some before more can form. Coastal floes keep their usual mix.
 
-## 0.3.19 · Rocket views and spacewalks
+## 0.3.47 · Launch mount foundations
 
-- Hold Left Shift and scroll out from a crew seat. The exterior view follows the rocket from the pad through landing. Scroll to zoom between 10 and 30 m.
-- Press K to leave a stopped rocket in orbit. Get within 6 m of the crew module with a clear path and press K to board a free seat.
-- Orbital stops bring you near real asteroids or the Endurance. Look out at Mann, Edmunds, Saturn, the wormhole and Gargantua from the rocket or your suit.
+- Terrain resting against the foot of a launch mount protects it from waves. Keep the rocket and towers sheltered separately.
+- Waves respect enclosed rock chambers even if Stationeers gives them no room number. A passage around a corner can still open the chamber to the sea.
 
-## 0.3.18 · Soil absorption and gas relief
+## 0.3.46 · Groundwater
 
-- Let exposed ground absorb clean and polluted water inside and outside. Built floors, welded frames and closed hatches still hold water.
-- Stop waterfalls at the first exposed soil and skip wave pool searches over dirt. Other liquids, steam, pipes and stored water keep their normal behavior.
-- The Pop-up Overflow vents gas above 1 MPa of absolute line pressure, regardless of liquid level. The liquid threshold stays at 95%. A pressurized outlet can limit relief.
+- Exposed ground and unfinished or damaged frames seep faster at depth. Weld or repair, then drain the room.
+- Dry tunnels no longer count as ocean breaches.
 
-## 0.3.17 · Smoother coastlines and busy bases
+## 0.3.45 · Lunar ore
 
-- Reuse shoreline surveys as the tide moves. Still pools, dry windows and distant spray take less work to draw.
-- Reduce repeated flood and drainage checks in large bases.
-- Type `tideperf` in the F3 console to sample ten seconds of local performance.
+- Doubled iron, copper, silicon, coal, nickel, lead, silver and gold veins on the Moon. Look for all eight within 100 m of the landing area.
+- Existing saves gain veins in intact rock. Mined veins stay depleted.
 
-## 0.3.16 · Pop-up Overflow
+## 0.3.44 · Lunar gravity
 
-- Snap to open liquid pipes on all six sides. Use the usual pipe rotation and smart placement controls.
-- Spill at 95% capacity and check again after pumps run, before pressure damage. A clear outlet can discharge more than 20 L at once.
+- The lunar plateau now matches the stock Moon's 1.62 m/s² from arrival to touchdown. Jumps and jetpacks follow lunar gravity. Walking indoors keeps 1 g.
 
-## 0.3.15 · Lightning protection and terrain refill
+## 0.3.43 · Gas Fuel Generator flow
 
-- Rods intercept every bolt within 25 m, even in gales. Each grid collects up to five strikes per storm for 25 kJ total.
-- Waves restore more exposed ground near builds and tunnels, check fresh digs and retry once players move clear.
+- A fully supplied Gas Fuel Generator is back to about 12.8 kW on a 20 °C hydrogen and oxygen mix. Full flow uses 7.1× the fuel and sends 7.1× the steam into the exhaust compared with 0.3.42.
+- One 3.6 kW electrolyzer still supports 1.8 kW of generation. Allow enough exhaust capacity before opening a stored fuel supply.
+- Methane and other hydrogen-free fuels use vanilla rates again.
 
-## 0.3.14 · Faster floods and stronger waves
+## 0.3.42 · Generator output and room heat
 
-- Wave hits carry players 80–96 m in the open. Breaches push horizontally at up to 18 m/s.
-- Water moves three times as fast between blocks and through doors.
-- Wading follows each step with ripples and spray across shorelines and doorways.
+- All starts now recover 50% of electrolysis power at 20 °C. A 3.6 kW electrolyzer supplies 1.8 kW of generation, including on Brutal Brutal.
+- At full load the electrolyzer releases about 1.02 kW into room air. Its gases leave at 20 °C. The Gas Fuel Generator keeps its normal cooling and exhaust behavior.
+- Electrolyzers warm thin air, too. Heated cells report small temperature changes more often in multiplayer.
 
-## 0.3.13 · Wave impacts and spray
+## 0.3.41 · Gas Fuel Generators
 
-- Spray follows the curved wave front in either direction and stays aligned as you turn.
-- Wave knockback starts on contact and continues while a player is unconscious. A breach can throw players in the direction the water enters their cell, even around corners and in partly flooded rooms.
-- The Mining Hub survives direct lightning strikes, the crest and wave flooding. Electrical trips can still interrupt power.
-- Return borrowed sounds to the game before deleting world objects on map exit. This prevents a fading sound from losing its audio source during cleanup.
+- Gas Fuel Generators meter the fuel they burn. Electrolyzer production and power use stay the same.
+- Generators stop reporting power when disconnected or unable to burn fuel.
 
-## 0.3.12 · Breaking waves, swimming and Pop-up Overflow
+## 0.3.40 · Moon landings
 
-- A low swell rolls along the foot of the giant wave with a band of broken foam. Both ends curve back and sink into the horizon.
-- Swimmers tread water and reach, pull and kick in time with their movement through the water. Swimming leaves a wake, with a splash as your head breaks the surface in the ocean or a flooded room.
-- Water draining through openings and passive inlets pulls swimmers and loose gear toward the outlet. Closed barriers and dry cells stop the pull.
-- Added an unpowered, one-way overflow to the standard liquid pipe kit on Miller's Tide. Its green lid lifts when liquid spills and reseats afterward. One pipe builds the elbow and dismantling returns it.
-- The valve spills liquid with 0.11 L of headspace left and vents gas above a 4.80 MPa pressure difference. Each release preserves the mixture and its heat.
-- Passive Liquid Inlets limit intake as backpressure builds, including in ocean lines with trapped gas.
-- Crossing a flooded doorway briefly blocks the displaced air that could launch a swimmer. Incoming waves give a stronger horizontal shove. A hard collision during a throw can crack a suit.
-- The Tidal Backup Turbine accepts a working pop-up on the return line. Other returns keep their existing fill limit.
+- The Moon launch mount builds itself around the rocket on touchdown in Survival and Creative. No welding or steel sheets required.
+- Loading an existing save finishes incomplete lunar mounts under parked rockets and keeps their destination codes.
 
-## 0.3.11 · Swimming in flooded rooms
+## 0.3.39 · Steel wave protection
 
-- Swimmers in flooded bases keep neutral buoyancy when an opening breaks the room seal. Displaced air no longer throws them upward. An incoming wave can still knock them deeper inside.
-- Wave water reaches each exposed door at its own time and advances through connected passages at 46 m/s. The foam and camera follow the moving edge even when liquid updates arrive in batches. Floods through overhead hatches are visible from below.
-- Slower currents enter through submerged doors and between rooms. The underwater sound and fog follow the visible waterline.
+- Stock steel frames and Advanced Airtight Frames steel supports, stairs, solid ramps, fillers and end caps survive waves at every stage. Open faces still let water in.
+- Exposed thin steel pieces from Advanced Airtight Frames lose 20 health points per hit, even in a King Tide. Brace them against a full frame.
 
-## 0.3.10 · Sharper main menu
+## 0.3.38 · Seasons and sea ice
 
-- Remastered the coast for a 3840 × 2160 backdrop and doubled the foam texture resolution on each axis.
-- The menu keeps its full texture detail even when you turn down world textures. The camera still filters the background to your screen size.
+- Seasons start enabled. Use the checkbox on the difficulty screen or set Seasons = false under [Server] in local.millerstide.cfg.
+- Watch the autumn forecast. Winter brings snow, freezing pools and weaker sunlight. The open ocean stays liquid and waves continue.
+- Mine coastal ice with a pickaxe or powered drill. Melt or crush it for 99% polluted water and 1% clean water.
 
-## 0.3.9 · Wave flooding
+## 0.3.37 · Electrolyzer output
 
-- Wave water now moves through open passages at 46 m/s. A foam crest and wake follow the flow around corners. The underwater view changes as the front reaches you.
-- Wind turbines caught in active wave flooding now break even inside a building. The stand, body and rotor are checked separately.
-- Reduced repeated work on cloud and star rendering, spray, surf, windows, waterfalls and liquid redistribution. Nearby multiplayer clients receive the timing and direction of incoming water.
-- Added links to the source code and Steam bug discussions.
+- Electrolyzers turn 2 mol of clean water into 2 mol of hydrogen and 1 mol of oxygen. Filter the shared outlet and cool the room.
+- Only Brutal Brutal and Brutal Brutal Community use realistic electrolysis, including existing saves. At 3.6 kW, each machine makes 0.54 mol of hydrogen and 0.27 mol of oxygen per minute.
 
-## 0.3.8 · Continuous waterfalls
+## 0.3.36 · King Tides and structural leaks
 
-- Fixed intermittent drainage when Stationeers creates outdoor air cells between flow checks. The host now checks new cells as soon as the stream reaches them.
-- Water in free fall no longer blocks or shortens a waterfall. The stream carries it to the receiving pool, ground or deck. Closing the outlet still stops discharge immediately.
+- King Tides bring a 300 m crest, a 6 m drawdown and twice the wake. Check your HUD or weather station for the next tide. Existing Wave alerts cover the longer wake.
+- Exposed iron frames lose 50% health per wave and 100% on a King Tide. A single wave breaks exposed, unsupported iron walls and iron wall-kit windows.
+- Nearby damaged structures glow yellow. Follow the sound and spray of a leak and aim an Atmos Analyser at it to check integrity and flow.
 
-## 0.3.7 · Waterfalls from raised tanks
+## 0.3.35 · Island survival
 
-- Removing a wall frame or opening a raised door now lets water spill over the edge into dry air. A hole in the floor drains straight down. Water lands on the first pool or solid surface along the open path.
-- Falling water forms a curved sheet with moving streaks, spray and foam. Multiplayer clients receive the stream locations from the host.
-- Trace condensate travels with the clean and polluted water instead of blocking the outlet. Repeated flow checks keep the tank feeding the opening as it drains.
-- A spreading pool wets new ground while it has enough depth. Active outlets keep draining when many other parts of the map are wet.
+- New worlds start with 2% oxygen and 0.2% steam. Existing saves retain their air unless the host opts in with -MillerTideLowOxygen. Back up before conversion.
+- New seawater is 99% polluted. Passive open-ocean intake runs at 25% of the previous rate. Stored water, pumps and room drainage are unchanged.
+- Dead calms stop wind for 2–5 minutes with 60 seconds of warning. Use HASH("MillerTideDeadCalm") to monitor them during rain. Solar still works in sunlight.
+- Brutal Brutal island starts get 20 frames, 40 sheets, one manual hatch, one turbine and a 75% welder cell. Humans have 12 MPa oxygen, a personal bottle and an emergency bottle per crate. Print the Active Vent. Moon and Nightfall supplies stay the same.
+
+## 0.3.34 · Daytime fog and island supplies
+
+- Waves leave one potato per drop, with the same odds as before. Inventory stacking stays the same.
+- Solar panels generate half their previous power.
+- Fog only rolls in during daylight. Wind drops to 0 m/s and wind turbines stop. Surface solar panels supply 10% of their new output for three minutes. Watch for the 45-second warning.
+
+## 0.3.33 · Rocket controls and airlocks
+
+- Low Orbit mounts appear above Miller. Look for a Moon icon on lunar mounts and hover for landing guidance.
+- Keep the selected rocket when data links reorder. Match avionics and engines to their own ship. Send route requests for server validation while the client display catches up.
+- Floor inlets in closed standard and advanced airlocks isolate pipe gas during the cycle while still collecting liquid.
+- Steel AAF frames, stairs and solid ramps resist waves and direct lightning. Exposed iron still takes wave damage.
+
+## 0.3.32 · Orbital mounts and lunar alerts
+
+- New orbital payloads at Miller deploy a finished mount. Hover over a chart stop for deployment instructions.
+- Standard stations on the Moon report asteroid showers and solar storms. The defense laser shows green when ready.
+- Opening impacts land across a wider area. Nearby cobalt glints until mined or expired.
+
+## 0.3.31 · Weather stations
+
+- Fixed Tidal Weather Station registration. Standard stations on default or Wave hold an existing local wave alert through clock retries.

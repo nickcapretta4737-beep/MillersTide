@@ -22,10 +22,10 @@ internal readonly struct TideWaveCountdown
         double since = TideSchedule.SecondsSinceCrest(frame, east);
         // The next-crest forecast rolls over as soon as the front passes. Keep the
         // current wave on the display until its tail has cleared this location.
-        if (since >= 0d && since < TideSchedule.TailSeconds)
+        if (since >= 0d && since < TideSchedule.TailSecondsForPass(frame.Pass))
             return since < TideSchedule.CrestContactSeconds
                 ? new(Stage.Crest, 0d)
-                : new(Stage.Wake, TideSchedule.TailSeconds - since);
+                : new(Stage.Wake, TideSchedule.TailSecondsForPass(frame.Pass) - since);
 
         double next = TideSchedule.SecondsToNextCrest(frame, east);
         return next > 0d && TideSchedule.IsFinite(next) ? new(Stage.Incoming, next) : default;

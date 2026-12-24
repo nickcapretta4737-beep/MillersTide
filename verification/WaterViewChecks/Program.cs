@@ -49,6 +49,23 @@ for (int i = 0; i < 8; i++)
             "Currents remain swimmable and light stays bounded");
     }
 }
+// Compare the separable grid calculation to the individual spark field,
+// including fractional coordinates at room edges and long-running saves.
+float worstGlowError = 0f;
+foreach (double t in new[] { 0d, 5360.42, 126000d, 1200000d, 30_000_000d })
+for (int j = -36; j <= 36; j++)
+{
+    float z = 1958.125f + j * 1.25f;
+    var row = new TideLunar.BloomRow(z, t);
+    for (int i = -36; i <= 36; i++)
+    {
+        float x = -1588.5f + i * 1.25f;
+        var column = new TideLunar.BloomColumn(x, t);
+        worstGlowError = MathF.Max(worstGlowError, MathF.Abs(row.At(column) - TideLunar.Bloom(x, z, t)));
+    }
+}
+Require(worstGlowError <= 1e-6f, "Plankton ribbons and sparks diverged");
+Console.WriteLine($"PASS 26,645 bloom samples, peak intensity difference {worstGlowError:G3}");
 TideSchedule.SetOceanFrame(new TideSchedule.Frame(1110d, 0, 30, 1200d));
 Require(TideLunar.WaterLevelAt(Vector3.zero) == 14.5f && TideVents.Heat(new Vector3(-156, 16, -204)) == 0,
     "A vent cannot heat exposed air during withdrawal");

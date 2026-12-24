@@ -23,6 +23,21 @@ internal sealed partial class TideLunarDeposits : IDisposable
     private bool ready, warned, changed;
     private double nextDecay;
 
+    // Use the same active nodes the mining tool sees, including partial
+    // depletion on a joining client. A forecast impact is not a deposit.
+    internal bool TryGlint(int slot, out Vector3Int point)
+    {
+        if (slots[slot] is Deposit deposit)
+            for (int i = 0; i < Nodes; ++i)
+                if (deposit.Minables[i].IsActive)
+                {
+                    point = deposit.Positions[i];
+                    return true;
+                }
+        point = default;
+        return false;
+    }
+
     private sealed class Deposit
     {
         internal readonly Vector3Int[] Positions = new Vector3Int[Nodes];
@@ -45,11 +60,14 @@ internal sealed partial class TideLunarDeposits : IDisposable
             var data = DataCollection.Get<VeinGenerationData>(Id);
             if (data == null) return false;
             var root = Positions[0];
+            // A saved impact can predate new seams. Even a mined-out impact
+            // center would reserve its root and block a permanent vein on load.
+            if (NaturalSeam(root)) return false;
             for (int i = 0; i < Nodes; ++i)
             {
                 var p = Positions[i];
                 bool present = (mask & (1 << i)) != 0 && VoxelTerrain.GetDensityWorldSpace(p) >= 0.5f &&
-                    Vein.GetVeinAtPosition(p) == null;
+                    (i == 0 || !NaturalSeam(p)) && Vein.GetVeinAtPosition(p) == null;
                 Minables[i] = new Minable((byte)(127 + X[i]), (byte)(127 + p.y - root.y),
                     (byte)(127 + Z[i]), 0, present);
             }
@@ -132,7 +150,7 @@ internal sealed partial class TideLunarDeposits : IDisposable
                         var p = new Vector3Int(x, y, z);
                         if (VoxelTerrain.GetDensityWorldSpace(p) < 0.5f) continue;
                         if ((i == 0 || Math.Abs(y - deposit.Positions[0].y) <= 5) && TideLunarSite.Contains(p) &&
-                            !NaturalSeam(p) && Vein.GetVeinAtPosition(p) == null)
+                            Vein.GetVeinAtPosition(p) == null)
                         {
                             point = p;
                             mask |= 1 << i;

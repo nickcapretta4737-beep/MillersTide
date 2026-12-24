@@ -13,6 +13,7 @@ internal sealed class TideRoomWaveBounds
     private const int NearbyMetres = 96;
 
     private readonly List<Bounds> volumes = new();
+    private readonly List<Grid3> scanned = new();
     private readonly List<(int x, int y, int z)> ordered = new();
     private readonly HashSet<(int x, int y, int z)> remaining = new();
     internal IReadOnlyList<Bounds> Volumes => volumes;
@@ -20,6 +21,7 @@ internal sealed class TideRoomWaveBounds
     private Room cachedRoom;
     private List<WorldGrid> cachedGrids;
     private Bounds cachedBounds;
+    private Grid3 cachedCell;
     private int cachedCount;
     private float lastScan;
 
@@ -31,18 +33,29 @@ internal sealed class TideRoomWaveBounds
         int count = grids?.Count ?? 0;
         bool sameRoom = ReferenceEquals(room, cachedRoom);
         if (sameRoom && ReferenceEquals(grids, cachedGrids) && count == cachedCount &&
-            now >= lastScan && now - lastScan < MaximumCacheAge && Contains(center))
+            now >= lastScan && now - lastScan < MaximumCacheAge && (occupied == cachedCell || Contains(center)))
+        {
+            cachedCell = occupied;
             return cachedBounds;
+        }
 
         // Treat connected compartments as one dry space, including rooms
         // seen through interior glass. Preserve gaps such as open courtyards.
-        remaining.Clear();
-        Add(occupied);
+        // The two sources overlap. Compare their exact sequence in a flat
+        // buffer before rebuilding and hashing thousands of duplicate cells.
+        // Even a same-count move or lookup reorder triggers revalidation.
+        int index = 0;
+        bool unchanged = true;
+        bool foundObserver = false;
         bool retry = false;
         try
         {
             for (int i = 0; i < count; i++)
-                Add(grids[i].Value);
+            {
+                Grid3 cell = grids[i].Value;
+                if (!foundObserver && cell == occupied) foundObserver = true;
+                Observe(cell);
+            }
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -50,31 +63,41 @@ internal sealed class TideRoomWaveBounds
             retry = true;
         }
 
+        // Keep a fallback during room edits, but avoid making a walk across
+        // unchanged cells look like a topology change on every rescan.
+        if (!foundObserver) Observe(occupied);
         var lookup = RoomController.World?.RoomLookup;
         if (lookup != null)
         {
             foreach (var entry in lookup)
             {
                 Grid3 cell = entry.Key;
-                if (!RoomController.IsRoomValid(entry.Value)) continue;
-                if (ReferenceEquals(entry.Value, room) ||
+                if ((ReferenceEquals(entry.Value, room) ||
                     (Math.Abs(cell.x - occupied.x) <= NearbyMetres * 10 &&
                      Math.Abs(cell.y - occupied.y) <= NearbyMetres * 10 &&
-                     Math.Abs(cell.z - occupied.z) <= NearbyMetres * 10))
-                    Add(cell);
+                     Math.Abs(cell.z - occupied.z) <= NearbyMetres * 10)) && RoomController.IsRoomValid(entry.Value))
+                    Observe(cell);
             }
         }
 
+        if (index < scanned.Count)
+        {
+            scanned.RemoveRange(index, scanned.Count - index);
+            unchanged = false;
+        }
+        cachedCell = occupied;
+        cachedRoom = retry ? null : room;
+        cachedGrids = grids;
+        cachedCount = count;
+        lastScan = now;
+        if (unchanged) return cachedBounds;
+
+        remaining.Clear();
+        foreach (Grid3 grid in scanned)
+            remaining.Add((grid.x / 10, grid.y / 10, grid.z / 10));
         // Revalidate membership even if the room count is unchanged. An
         // unaltered set has the same clipping boxes regardless of scan order.
-        if (SameCells())
-        {
-            cachedRoom = retry ? null : room;
-            cachedGrids = grids;
-            cachedCount = count;
-            lastScan = now;
-            return cachedBounds;
-        }
+        if (SameCells()) return cachedBounds;
         var bounds = new Bounds(center, Vector3.zero);
         volumes.Clear();
         ordered.Clear();
@@ -102,12 +125,23 @@ internal sealed class TideRoomWaveBounds
             bounds.Encapsulate(box.min);
             bounds.Encapsulate(box.max);
         }
-        cachedRoom = retry ? null : room;
-        cachedGrids = grids;
         cachedBounds = bounds;
-        cachedCount = count;
-        lastScan = now;
         return bounds;
+
+        void Observe(Grid3 cell)
+        {
+            if (index == scanned.Count)
+            {
+                scanned.Add(cell);
+                unchanged = false;
+            }
+            else if (scanned[index] != cell)
+            {
+                scanned[index] = cell;
+                unchanged = false;
+            }
+            index++;
+        }
     }
 
     private bool SameCells()
@@ -118,7 +152,6 @@ internal sealed class TideRoomWaveBounds
         return true;
     }
 
-    private void Add(Grid3 grid) => remaining.Add((grid.x / 10, grid.y / 10, grid.z / 10));
     private bool FullRow(int left, int right, int y, int z)
     {
         for (int x = left; x <= right; x += 2)
@@ -144,6 +177,7 @@ internal sealed class TideRoomWaveBounds
     {
         cachedRoom = null;
         cachedGrids = null;
+        scanned.Clear();
         volumes.Clear();
         ordered.Clear();
         remaining.Clear();

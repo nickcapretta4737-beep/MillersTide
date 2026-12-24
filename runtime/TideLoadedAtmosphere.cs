@@ -7,16 +7,17 @@ namespace MillersTide;
 
 internal static class TideLoadedAtmosphere
 {
-    internal static bool Upgrade(XmlSaveLoad.WorldData world, TideAtmosphereRevision revision)
+    internal static bool Upgrade(XmlSaveLoad.WorldData world, TideAtmosphereUpgrade upgrade)
     {
         var planet = world.PlanetaryAtmosphere;
-        if (planet == null || revision == TideAtmosphereRevision.Current)
+        if (planet == null || !upgrade.Needed)
             return true;
 
         var saved = planet.GlobalGasMix;
         if (saved == null)
         {
-            HalveReservoirAcid(planet);
+            if (upgrade.ReduceAcid)
+                HalveReservoirAcid(planet);
             return true;
         }
 
@@ -28,15 +29,15 @@ internal static class TideLoadedAtmosphere
         var source = new TideAtmosphereQuantities(Quantity(Chemistry.GasType.Nitrogen), Quantity(Chemistry.GasType.Oxygen),
             Quantity(Chemistry.GasType.Steam), Quantity(Chemistry.GasType.CarbonDioxide),
             Quantity(Chemistry.GasType.HydrochloricAcid), Quantity(Chemistry.GasType.Ozone), Quantity(Chemistry.GasType.Pollutant));
-        bool seedLegacyAcid = revision == TideAtmosphereRevision.Original && source.Acid == 0d &&
+        bool seedLegacyAcid = upgrade.Source == TideAtmosphereRevision.Original && source.Acid == 0d &&
             !HasAcid(saved) && !HasAcid(planet.LiquidClouds) && !HasAcid(planet.IceClouds) && !HasAcid(planet.IceCaps);
-        if (!TideAtmospherePreset.TryGetQuantities(total, source, revision, out var target, seedLegacyAcid: seedLegacyAcid))
+        if (!TideAtmospherePreset.TryGetQuantities(total, source, upgrade, out var target, seedLegacyAcid: seedLegacyAcid))
         {
             Debug.LogWarning("Miller's Tide could not balance the saved atmosphere against its nitrogen reserve.");
             return false;
         }
 
-        TideOutdoorAtmosphere.Register(world.Atmospheres, revision, total, source, seedLegacyAcid);
+        TideOutdoorAtmosphere.Register(world.Atmospheres, upgrade, total, source, seedLegacyAcid);
         if (source.Nitrogen != target.Nitrogen)
             saved.Nitrogen = new DoubleReference(target.Nitrogen);
         if (source.Oxygen != target.Oxygen)
@@ -51,7 +52,8 @@ internal static class TideLoadedAtmosphere
             saved.HydrochloricAcid = new DoubleReference(target.Acid);
         if (source.Ozone != target.Ozone)
             saved.Ozone = new DoubleReference(target.Ozone);
-        HalveReservoirAcid(planet);
+        if (upgrade.ReduceAcid)
+            HalveReservoirAcid(planet);
         Debug.Log($"Miller's Tide updated the outdoor atmosphere to {target.Oxygen / total:P2} oxygen, " +
             $"{target.Steam / total:P2} steam, and {target.Acid / total:P2} hydrochloric acid gas.");
         return true;

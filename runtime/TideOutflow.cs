@@ -48,7 +48,7 @@ internal sealed partial class TideFloodFlow
     private bool SupportedSill(GridController world, WorldGrid source, Grid3 next, double level)
     {
         Grid3 below = next - Grid3.Up;
-        if (Absorbs(world, new WorldGrid(next))) return true;
+        if (Absorbs(world, Center(next))) return true;
         if (FlowFace(world, next, below, out _)) return false;
         if (level > .19d || world.RoomController.GetRoom(source) != null) return true;
         Grid3 beyond = next + (next - source.Value);
@@ -94,7 +94,7 @@ internal sealed partial class TideFloodFlow
                 // accept a fall. Skip both voxel queries on level floors.
                 // A newly cloned cell with both link buffers empty still
                 // needs the normal shaft check and neighbour refresh.
-                var target = new WorldGrid(next);
+                var target = Center(next);
                 var (adjacent, occupied) = Level(controller, world, target);
                 if (occupied < 0d) continue;
                 if (adjacent != null && adjacent.OpenNeighbors.Count != 0)
@@ -140,7 +140,7 @@ internal sealed partial class TideFloodFlow
         shaft.Clear();
         for (int n = 0; n < MaxDropCells && budget-- > 0; n++)
         {
-            var grid = new WorldGrid(point);
+            var grid = Center(point);
             if (AtmosphericEventInstance.IsGridAwaiting(grid)) return;
             var local = controller.GetAtmosphereLocal(grid, false);
             bool sink = Absorbs(world, grid);
@@ -168,7 +168,7 @@ internal sealed partial class TideFloodFlow
                 // floor below it. Check the upper face again before writing.
                 if (Space(landing) < 1d && previous.y < pos.y)
                 {
-                    var upper = new WorldGrid(previous);
+                    var upper = Center(previous);
                     landing = controller.GetAtmosphereLocal(upper, false) ?? OpenReceiver(world, upper);
                     if (!LinkedAir(landing, world, previous + Grid3.Up)) return;
                 }
@@ -209,7 +209,7 @@ internal sealed partial class TideFloodFlow
         if (!(request >= 1d)) return;
         if (!Move(from, landing, request)) return;
 
-        double left = from.TotalVolumeLiquids.ToDouble();
+        double left = Occupied(from);
         double moved = volume - left;
         if (!(moved > 0d)) return;
         RecordDischarge(from.WorldGrid, vertical ? -Grid3.Up : horizontal, moved);
@@ -247,11 +247,11 @@ internal sealed partial class TideFloodFlow
         {
             continuing.Add(from.WorldGrid);
             continuing.Add(landing.WorldGrid);
-            continuing.Add(new WorldGrid(from.WorldGrid.Value + Grid3.Up));
+            continuing.Add(Center(from.WorldGrid.Value + Grid3.Up));
             foreach (var side in Sides)
             {
-                continuing.Add(new WorldGrid(from.WorldGrid.Value + side));
-                continuing.Add(new WorldGrid(landing.WorldGrid.Value + side));
+                continuing.Add(Center(from.WorldGrid.Value + side));
+                continuing.Add(Center(landing.WorldGrid.Value + side));
             }
         }
     }
@@ -264,7 +264,7 @@ internal sealed partial class TideFloodFlow
         foreach (var side in Sides)
         {
             Grid3 next = point + side;
-            var grid = new WorldGrid(next);
+            var grid = Center(next);
             if (!HasLink(landing, next) || AtmosphericEventInstance.IsGridAwaiting(grid) ||
                 !FlowFace(world, point, next, out _) || FlowFace(world, next, next - Grid3.Up, out _)) continue;
             var to = controller.GetAtmosphereLocal(grid, false) ?? OpenReceiver(world, grid);

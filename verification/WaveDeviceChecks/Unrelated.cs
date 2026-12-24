@@ -11,7 +11,12 @@ namespace MillersTide
     internal static class TideArrivalProtection
     {
         internal static readonly HashSet<long> Ids = [];
-        internal static bool Protects(Thing target) => target && Ids.Contains(target.ReferenceId);
+        internal static int Checks;
+        internal static bool Protects(Thing target)
+        {
+            Checks++;
+            return target && Ids.Contains(target.ReferenceId);
+        }
     }
     internal static class TideRoomWater
     {
@@ -23,11 +28,6 @@ namespace MillersTide
     {
         public static float LiquidSurface(AtmosphericsController atmos, Grid3 grid) =>
             TideRoomWater.Surface.GetValueOrDefault(new WorldGrid(grid), float.NegativeInfinity);
-    }
-    internal static class TideFloodPrinterDamage
-    {
-        public static bool IsPrinter(Structure structure) => structure.PrefabName == "StructureAutolathe";
-        public static void Apply(Structure s, GridController w, HashSet<long> ids) => ids.Add(s.ReferenceId);
     }
     internal class TideShoreForage { public void Deposit(long pass, Vector3 n, float start, float end, float sea) { } }
     internal static class TideCoastalSalvage { public const string CratePrefab = "Crate"; }
@@ -49,6 +49,8 @@ namespace MillersTide
     internal sealed partial class WaveImpact
     {
         private const float FloodDoorSearchMargin = 12f, FloodShellSearchMargin = 64f;
+        internal const int MaximumFloodDamagedPrinters = 2048;
+        private float _activeTailReach = TideSchedule.WaveTailReach;
         internal WaveImpact(Action<Human, Vector3, float, long> notify = null) => _notifyPlayerHit = notify;
         readonly HashSet<long> _floodDamagedPrinterIds = [];
         readonly HashSet<WorldGrid> _surgeWaterCells = [];
@@ -56,17 +58,15 @@ namespace MillersTide
         internal bool CheckWashIn(WorldGrid grid) => TryWashIn(grid);
         void ResetStructureContacts() { }
         void ResetSurgePools() { }
-        void StopRoomFlooding() { }
+        void StopRoomFlooding() => _floodDamagedPrinterIds.Clear();
         void RestoreRoomFlooding(TidePersistedWaveState state) { }
         object CaptureFloodedCells() => null;
         object CaptureFloodDamagedPrinterIds() => _floodDamagedPrinterIds.ToArray();
         bool BeginFloodSearch(float front) => false;
         void ReleaseRoomFlooding(float front) { }
         void CollectStructureImpactWitnesses(Vector3 n, float start, float end) { }
-        void CollectCableContacts(Cable c, Vector3 n, float start, float end, float top) { }
         void CollectFloodEntrance(Door d, float dist, float front, float y, float top) { }
         void CollectFloodSupport(Structure s, float dist, float front, float y, float top) { }
-        void ApplyCableHit(Cable cable, Vector3 p, Vector3 n) { }
         float RecordStructureContact(Structure s, Vector3 p, Vector3 n, Vector3 a, float sea, float height, float psi) => -1;
         void NotifyStructureImpactWitnesses(long pass) { }
         void ApplyRoomFlooding(Vector3 n, float front, float top, bool refresh) { }

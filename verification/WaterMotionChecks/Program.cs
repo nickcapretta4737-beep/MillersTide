@@ -81,6 +81,16 @@ void Dry(string label)
 }
 
 Reset(inside: false);
+TideSeaAccess.Connected = false;
+Dry("A vented dry mine below sea level has no lift or wading penalty");
+Check(!TideWaterMotion.TryGetImmersion(player, center, out _), "Dry mine reports no virtual immersion");
+water[cell] = new Atmosphere { LiquidVolumeRatio = .15f };
+Check(Step(12) is > 0 and < 1 && !TideWaterMotion.TryGetImmersion(player, center, out _) &&
+    TideWaterMotion.TryGetImmersion(player, new(1, 14.15f, 1), out var seep) && seep == water[cell],
+    "A shallow seep wets the player's feet without submerging the body");
+water.Clear();
+TideSeaAccess.Connected = true;
+GameManager.FixedUpdateFrame += 4;
 Check(Near(Step(12), 9.81f * 1.30f), "Open ocean retains passive lift");
 Check(TideWaterMotion.TryGetImmersion(player, center, out var virtualWater) && virtualWater == null,
     "Ocean immersion reports a virtual sea");

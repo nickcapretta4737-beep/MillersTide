@@ -39,6 +39,23 @@ internal static partial class FloodFlowChecks
 
             var world = basin.World;
             world.RoomController.RoomLookup.Clear();
+            try
+            {
+                TideStillWaterBudget.MiningEnabled = true;
+                TideClimate.Update(true, 52, 0, 1200);
+                wet.GasMixture.PollutedWater = new(PollutedWater, new(80d), new(80d * 265d));
+                Basin.Mix();
+                check(wet.GasMixture.PollutedWater.Quantity.Value == 80d,
+                    "a settled frozen outdoor patch survives on soil for mining");
+                wet.GasMixture.PollutedWater = new(PollutedWater, new(80d), new(80d * 285d));
+                Basin.Mix();
+                check(wet.GasMixture.PollutedWater.Quantity.Value == 0d, "thawed water soaks into soil again");
+            }
+            finally
+            {
+                TideStillWaterBudget.MiningEnabled = false;
+                TideClimate.Reset();
+            }
             wet.GasMixture = before;
             world.AddFrame(below, 2);
             VoxelTerrain.Reads = 0;

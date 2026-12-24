@@ -9,5 +9,6 @@
     <Compile Include="../../runtime/TideFlowTiming.cs;../../runtime/TideSchedule.cs" />
     <Compile Include="../../runtime/TideWaterfallGeometry.cs;../../runtime/TideWaterfallAtlas.cs;../../runtime/TideSpillStream.cs" />
     <Compile Include="../../runtime/TideWaterfallTracking.cs" />
+    <Compile Include="../../runtime/TideLeakSource.cs;../../runtime/TideLeakGeometry.cs;../../runtime/TideLeakSamples.cs" />
   </ItemGroup>
 </Project>

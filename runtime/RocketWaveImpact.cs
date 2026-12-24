@@ -62,7 +62,7 @@ internal sealed partial class WaveImpact
         network is not ({ IsDeregistered: true } or { BeingDestroyed: true } or
             { Rocket: { BeingDestroyed: true } or { RocketState: RocketState.InSpace } });
 
-    private bool CollectRocketContact(Structure part, Vector3 normal, float start, float end, float crestTop)
+    private bool CollectRocketContact(Structure part, Vector3 normal, float start, float end, float crestTop, bool kingTide)
     {
         if (!IsRocketHardware(part, out var network))
             return false;
@@ -79,14 +79,20 @@ internal sealed partial class WaveImpact
             _sweepTargets.Add((part, distance, part.ReferenceId, point));
         }
         if (part is RocketManufactory && _floodedCells.Count > 0)
-            TideFloodPrinterDamage.Apply(part, GridController.World, _floodDamagedPrinterIds);
+            TideFloodPrinterDamage.Apply(part, GridController.World, _floodDamagedPrinterIds, kingTide);
         return true;
     }
 
     private void ApplyRocketHit(Structure part, RocketNetwork network, Vector3 point)
     {
-        if (!CanHitRocketHardware(part, network) || InClosedHangar(point))
+        if (!CanHitRocketHardware(part, network)) return;
+        // The foot is one metre below the placement pivot. Mesh centers
+        // differ between mounts. Check the live earth at the central 2 m
+        // cell before touching the node, crew or docked ship. A ship's hull
+        // and adjacent towers still take their own contacts.
+        if (part is LaunchMount && TideSoil.GroundAtFloor(new WorldGrid(part.Position)))
             return;
+        if (InClosedHangar(point)) return;
 
         if (network != null)
         {

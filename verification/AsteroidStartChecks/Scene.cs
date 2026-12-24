@@ -105,7 +105,13 @@ internal class SpawnData
     internal string Id;
     internal SpawnEvent EventType;
     internal List<DynamicSpawnData> DynamicThings = new();
-    internal void Execute() { }
+    internal static readonly List<(string Plan, Human Recipient)> Kits = new();
+
+    internal void Execute(Human parent, Human player)
+    {
+        if (parent == null || parent != player) throw new Exception("Wrong personal kit owner.");
+        Kits.Add((Id, player));
+    }
 }
 
 internal class DynamicSpawnData(string plan, string prefab)

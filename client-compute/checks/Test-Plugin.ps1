@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 [xml]$xml = Get-Content -LiteralPath $About -Raw -Encoding UTF8
 $mod = $xml.ModMetadata
 if ($mod.ModID -cne 'local.millerstide.sphere.compute' -or $mod.Name -cne 'Compute Shaders' -or
-    $mod.ModSide -cne 'Client' -or $mod.WorkshopHandle -cne '0' -or $mod.Version -cnotmatch '^\d+\.\d+\.\d+$') {
+    $mod.ModSide -cne 'Client' -or $mod.WorkshopHandle -cne '3859816054' -or $mod.Version -cnotmatch '^\d+\.\d+\.\d+$') {
     throw 'Invalid LaunchPad client mod metadata.'
 }
 
@@ -49,7 +49,7 @@ try {
             throw 'The lighting plugin may only declare soft dependencies.'
         }
     }
-    foreach ($name in 'OrbitalLighting.cso','Water.cso','Sky.cso','Particles.cso','Orbit.cso') {
+    foreach ($name in 'OrbitalLighting.cso','Water.cso','Sky.cso','Particles.cso','Orbit.cso','WorldColor.cso','Visibility.cso') {
         $resource = @($module.Resources | Where-Object { $_.Name -ceq $name })
         if ($resource.Count -ne 1 -or $resource[0] -isnot [Mono.Cecil.EmbeddedResource]) {
             throw "Missing embedded shader $name."
@@ -66,4 +66,4 @@ try {
     $assembly.Dispose()
     $resolver.Dispose()
 }
-Write-Host "Verified $($mod.Name) $($mod.Version) client entry point, dependencies and five embedded shaders."
+Write-Host "Verified $($mod.Name) $($mod.Version) client entry point, dependencies and seven embedded shaders."
